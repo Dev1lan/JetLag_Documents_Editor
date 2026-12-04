@@ -16,4 +16,4 @@
 
 Локальный каталог `upstream/` хранит прежнюю основу `contradictionchecker` и её тесты для сравнения. Он исключён из Git. Запуск основной версии из `app/` использует зависимости из корневого `uv.lock`. [Происхождение кода](../THIRD_PARTY.md)
 
-Для внешнего провайдера скопируйте `.env.example` в `.env`, задайте `LLM_BASE_URL`, `LLM_MODEL` и `LLM_API_KEY`, затем запустите `uv run --locked --env-file .env uvicorn app.main:app --host 127.0.0.1 --port 8000`. В интерфейсе выберите `openai_compat`. Живой прогон Qwen предстоит проверить.
+Для внешнего провайдера скопируйте `.env.example` в `.env`, задайте `LLM_BASE_URL`, `LLM_MODEL` и `LLM_API_KEY`, затем запустите `uv run --locked --env-file .env uvicorn app.main:app --host 127.0.0.1 --port 8000`. В интерфейсе выберите `openai_compat`. Подключение командного Qwen проверено на одном синтетическом TXT. [Протокол подключения и ограничения проверки](model-decision.md#подключение-командного-шлюза--5-декабря)

@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Сборщик правок — дорожная карта</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f5f4ef;
+      --white: #fffefa;
+      --ink: #1d2b37;
+      --muted: #506072;
+      --border: #cbd4da;
+      --blue: #224d89;
+      --blue-bg: #e9f1fb;
+      --green: #245c49;
+      --green-bg: #e8f4ec;
+      --amber: #805009;
+      --amber-bg: #fff3da;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.48 "Segoe UI", Arial, sans-serif; }
+    main { width: min(100% - 56px, 1360px); margin: 34px auto 38px; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(32px, 4.7vw, 56px); letter-spacing: -.042em; line-height: 1.08; }
+    h2 { font-size: clamp(21px, 2.4vw, 29px); letter-spacing: -.02em; }
+    h3 { line-height: 1.25; font-size: 19px; }
+    a { color: var(--blue); text-underline-offset: .17em; }
+    a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+
+    header { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+    header p { margin-top: 9px; color: var(--muted); }
+    header > a { white-space: nowrap; font-size: 14px; padding-top: 6px; }
+    section { margin-top: 22px; }
+    .timeline {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 17px; margin: 12px 0 0; padding: 0; list-style: none;
+    }
+    .milestone {
+      display: flex; flex-direction: column; min-width: 0;
+      position: relative; border: 1px solid var(--border); border-top: 3px solid var(--blue);
+      border-radius: 10px; background: var(--white); padding: 13px;
+    }
+    .milestone:first-child { border-top-color: var(--green); }
+    .milestone:last-child { border-top-color: var(--amber); }
+    .milestone:not(:last-child)::after {
+      content: "→"; position: absolute; right: -17px; top: 47%; width: 15px;
+      text-align: center; color: var(--blue); font-weight: 700;
+    }
+    .tag {
+      align-self: start; padding: 3px 7px; border-radius: 5px;
+      color: var(--blue); background: var(--blue-bg); font-size: 12px; font-weight: 650;
+    }
+    .milestone:first-child .tag { color: var(--green); background: var(--green-bg); }
+    .milestone:last-child .tag { color: var(--amber); background: var(--amber-bg); }
+    .milestone h3 { margin-top: 8px; }
+    .milestone ul { padding-left: 17px; margin: 8px 0 10px; }
+    .milestone li { margin-bottom: 4px; font-size: 14px; color: var(--muted); }
+    .result { margin-top: auto; padding-top: 9px; border-top: 1px solid var(--border); font-size: 13px; }
+
+    .tracks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 12px; }
+    .track { min-width: 0; padding: 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--white); }
+    .track h3 { font-size: 16px; }
+    .sequence { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 8px 0 6px; }
+    .state { background: #edf0f2; border-radius: 5px; padding: 3px 7px; font-size: 13px; font-weight: 650; }
+    .target { background: var(--blue-bg); color: var(--blue); }
+    .arrow { color: var(--blue); }
+    .track p { color: var(--muted); font-size: 14px; }
+    .track p + p { margin-top: 5px; }
+    footer { display: flex; flex-wrap: wrap; gap: 5px 16px; margin-top: 17px; color: var(--muted); font-size: 13px; }
+
+    @media (max-width: 950px) {
+      .timeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .milestone:nth-child(2)::after { content: none; }
+    }
+    @media (max-width: 590px) {
+      main { width: calc(100% - 28px); margin: 20px auto 26px; }
+      header { flex-wrap: wrap; }
+      .timeline, .tracks { grid-template-columns: 1fr; }
+      .timeline { gap: 22px; }
+      .milestone:not(:last-child)::after {
+        content: "↓"; top: auto; right: 50%; bottom: -21px; transform: translateX(50%);
+      }
+    }
+    @media print {
+      @page { size: A4 landscape; margin: 9mm; }
+      body { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      main { width: 100%; margin: 0; }
+      header > a, footer { display: none; }
+      section, .milestone, .track { break-inside: avoid; }
+      .timeline { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .milestone:nth-child(2)::after { content: "→"; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>Дорожная карта «Сборщика правок»</h1>
+        <p>От сверки учебного комплекта до совместного согласования документации.</p>
+      </div>
+      <a href="architecture.html">Блок-схема архитектуры</a>
+    </header>
+
+    <section aria-labelledby="stages">
+      <h2 id="stages">Этапы разработки</h2>
+      <ol class="timeline">
+        <li class="milestone">
+          <span class="tag">Проверенная основа</span>
+          <h3>Сверка комплекта</h3>
+          <ul>
+            <li>Загрузка, извлечение и поиск расхождений по правилам.</li>
+            <li>Карточки с цитатами, решения эксперта и журнал.</li>
+            <li>Отчёты HTML и JSON, копии TXT и DOCX с правками.</li>
+          </ul>
+          <p class="result"><strong>Результат.</strong> Рабочий прогон без нейросети.</p>
+        </li>
+        <li class="milestone">
+          <span class="tag">К защите</span>
+          <h3>Сверка по эталону</h3>
+          <ul>
+            <li>Подтверждённый оператором пункт и проверка модификации.</li>
+            <li>Дата вступления редакции в силу и ссылки на основания.</li>
+            <li>Раздельные статусы ревью и проверенного исправления.</li>
+          </ul>
+          <p class="result"><strong>Цель.</strong> Две точечные правки и один вопрос эксперту на пяти TXT.</p>
+        </li>
+        <li class="milestone">
+          <span class="tag">После защиты</span>
+          <h3>Пофайловое согласование</h3>
+          <ul>
+            <li>Очередь файлов и пакетное принятие просмотренных правок.</li>
+            <li>Пополнение базы подтверждённых эталонов после ревью.</li>
+            <li>Подсветка PDF и исправленные копии для поддерживаемых замен.</li>
+          </ul>
+          <p class="result"><strong>Цель.</strong> Прогон на размеченных комплектах и замер времени сверки.</p>
+        </li>
+        <li class="milestone">
+          <span class="tag">Командное развёртывание</span>
+          <h3>Общая база и локальная модель</h3>
+          <ul>
+            <li>Перенос документов, находок и журнала в PostgreSQL.</li>
+            <li>Запуск модели на компьютере или сервере команды.</li>
+            <li>Перепроверка затронутых документов после изменения эталона.</li>
+          </ul>
+          <p class="result"><strong>Цель.</strong> Совместная работа и обработка документов внутри контура команды.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section aria-labelledby="changes">
+      <h2 id="changes">Как изменится инфраструктура</h2>
+      <div class="tracks">
+        <article class="track">
+          <h3>Хранение результатов</h3>
+          <div class="sequence"><span class="state">SQLite сейчас</span><span class="arrow" aria-hidden="true">→</span><span class="state target">PostgreSQL для команды</span></div>
+          <p>SQLite позволяет запустить прототип на одном ноутбуке. Для совместного ревью перенесём данные в общую PostgreSQL и проверим сохранность решений и журнала.</p>
+        </article>
+        <article class="track">
+          <h3>Извлечение сложных формулировок</h3>
+          <div class="sequence"><span class="state">Облачный API на прототипе</span><span class="arrow" aria-hidden="true">→</span><span class="state target">Локальная LLM на сервере команды</span></div>
+          <p>На ноутбуке пока не хватает вычислительных ресурсов для подходящей LLM, поэтому для модельного режима команда использовала облачный API с ключом.</p>
+          <p>Когда появятся мощности, заменим облачный вызов локальной моделью через адаптер и сравним качество извлечения и время на одном наборе. Режим правил сохранится.</p>
+        </article>
+      </div>
+    </section>
+    <footer>
+      <a href="../ROADMAP.md">Подробный план</a>
+      <a href="next-steps.md">Ближайшие задачи</a>
+      <a href="baseline.md">Проверенная сборка</a>
+    </footer>
+  </main>
+</body>
+</html>
