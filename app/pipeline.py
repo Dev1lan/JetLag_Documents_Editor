@@ -83,7 +83,6 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
         for d in docs if not d.text.strip()
     ]
     workflow_stats["manual_review"] = manual_review
-    workflow_stats["complete"] = workflow_stats["complete"] and not manual_review
     # упоминания документов корпуса по номеру (отмена / дополнение / ссылка / опечатка в номере)
     link_claims = []
     for ln in links:
@@ -118,6 +117,13 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
     if reference:
         apply_reference(res, claims, {d.doc_id: d for d in docs}, reference)
     claims = claims + res["pair_claims"]
+    if docs and not any(c.in_force for c in claims):
+        manual_review.extend(
+            {"doc_id": d.doc_id, "filename": d.filename,
+             "reason": "Не найдено утверждений для сверки. Проверьте требования вручную."}
+            for d in docs if d.text.strip()
+        )
+    workflow_stats["complete"] = workflow_stats["complete"] and not manual_review
     run_links = [{"src": l.src, "dst": l.dst, "relation": l.relation, "typo": l.typo, "mention": l.mention,
                   "location": l.location} for l in links]
     all_claims = {c.claim_id: c.to_dict() for c in claims + res["registry_claims"]}

@@ -274,7 +274,10 @@ def decide(cid: str, payload: dict = Body(...)):
         new_value = (payload.get("value") or "").strip()
         if not new_value:
             raise HTTPException(400, "Укажите новое значение")
-        target = cm.get(payload.get("claim_id") or c.get("target_claim") or c["claim_b"])
+        target_id = payload.get("claim_id") or c.get("target_claim") or c["claim_b"]
+        if target_id not in (c["claim_a"], c["claim_b"]):
+            raise HTTPException(400, "Выберите утверждение из этой карточки")
+        target = cm.get(target_id)
         if target is None or target.get("source") == "registry":
             raise HTTPException(400, "Это утверждение нельзя править")
     span = None
@@ -282,13 +285,8 @@ def decide(cid: str, payload: dict = Body(...)):
         s, e, nv = edit_span(c, target, winner, new_value, action)
         span = {"start": s, "end": e, "new": nv, "doc_id": target["doc_id"], "claim_id": target["claim_id"]}
     dec = store.add_decision(c, action, payload.get("claim_id"), payload.get("comment", ""), payload.get("user", "эксперт"),
-                             target["doc_id"] if target else None, target["value_raw"] if target else None, new_value)
+                             target["doc_id"] if target else None, target["value_raw"] if target else None, new_value, span)
     c = store.get("conflicts", "conflict_id", cid)
-    c["decision"]["span"] = span
-    with store.lock:
-        import json as _json
-        store.conn.execute("UPDATE conflicts SET data=? WHERE conflict_id=?", (_json.dumps(c, ensure_ascii=False), cid))
-        store.conn.commit()
     # та же правка закрывает родственные коллизии (тот же исправляемый фрагмент, то же новое значение)
     siblings = []
     if span and action in ("accept", "choose", "edit"):
@@ -300,14 +298,7 @@ def decide(cid: str, payload: dict = Body(...)):
                     o.get("target_claim") == target["claim_id"] or o.get("expert_required")) and (
                     o.get("proposed_value") in (None, c.get("proposed_value"), new_value) or target["kind"] == "modality"):
                 store.add_decision(o, action, payload.get("claim_id"), f"та же правка, что в {cid}", "авто",
-                                   target["doc_id"], target["value_raw"], new_value)
-                o = store.get("conflicts", "conflict_id", o["conflict_id"])
-                o["decision"]["span"] = span
-                with store.lock:
-                    import json as _json
-                    store.conn.execute("UPDATE conflicts SET data=? WHERE conflict_id=?",
-                                       (_json.dumps(o, ensure_ascii=False), o["conflict_id"]))
-                    store.conn.commit()
+                                   target["doc_id"], target["value_raw"], new_value, span)
                 siblings.append(o["conflict_id"])
     return {"decision": dec, "conflict": c, "siblings": siblings, "dashboard": dashboard()}
 
@@ -435,13 +426,13 @@ def dashboard():
     total = len(real)
     run = store.last_run() or {}
     workflow = run.get("workflow", {})
-    needs_manual_review = any(not d["text"].strip() for d in docs)
+    needs_manual_review = bool(workflow.get("manual_review")) or any(not d["text"].strip() for d in docs)
     verification = store.last_verification()
     verified = bool(verification and verification.get("signature") == signature(store, OUTPUT))
     resolved = verified and verification.get("all_resolved", False)
     label = ("Коллизии не обнаружены при повторной сверке (в рамках поддерживаемых проверок)" if resolved
              else f"Повторная сверка: осталось {verification['remaining']} находок" if verified and verification['complete']
-             else "Повторная сверка неполна: проверьте ошибки извлечения" if verified
+             else "Повторная сверка неполна: проверьте документы и ошибки извлечения" if verified
              else "Ожидает повторной сверки" if fixed else "Устранение не проверено")
     return {
         "analysis_complete": workflow.get("complete", False) and not needs_manual_review,
