@@ -4,14 +4,14 @@ from __future__ import annotations
 import json
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 
 from . import llm
+from . import indicator_flow
 from .reference import enrich_scope, apply_reference
 from .detect import analyze
-from .extract import build_registry, claims_from_llm, extract_document, merge_claims
+from .extract import build_registry, extract_document
 from .extract import Claim
 from .ingest import Document, load_document, resolve_revisions
 from .links import apply_cancellations, find_links, norm_code
@@ -48,12 +48,12 @@ def fingerprint(c: dict, claims: dict) -> str:
 
 
 def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str | None = None,
-                 registry_extra: list[dict] | None = None, log=print, pair_checker=None, reference: dict | None = None) -> dict:
+                 registry_extra: list[dict] | None = None, log=print, pair_checker=None, reference: dict | None = None, documents_override: list[Document] | None = None) -> dict:
     """pair_checker — подмена проверки пар LLM (для тестов); по умолчанию берётся из бэкенда."""
     t0 = time.time()
     analysis_date = analysis_date or date.today().isoformat()
     backend = llm.resolve_backend(backend)
-    docs = load_corpus(paths)
+    docs = load_corpus(paths) if documents_override is None else documents_override
     resolve_revisions(docs, analysis_date)
     links = find_links(docs)
     apply_cancellations(docs, links, analysis_date)
@@ -66,24 +66,15 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
         rule_claims.extend(extract_document(d, registry))
     llm_stats = {}
     claims = rule_claims
+    discovered_catalog = []
+    workflow_stats = {"mode": "rules", "complete": True, "errors": []}
     if backend != "rules":
-        llm_claims = []
-
-        def one(d):
-            try:
-                raw, info = llm.extract_with_llm(backend, d)
-                got, st = claims_from_llm(d, raw, registry)
-                return d.doc_id, got, {**info, **st}
-            except Exception as e:  # noqa: BLE001 — отказ LLM не должен ронять анализ: остаются правила
-                return d.doc_id, [], {"error": str(e)[:300]}
-
-        workers = 4 if backend in ("claude_cli", "anthropic") else 2
-        with ThreadPoolExecutor(max_workers=workers) as ex:
-            for doc_id, got, st in ex.map(one, docs):
-                llm_stats[doc_id] = st
-                llm_claims.extend(got)
-                log(f"LLM {backend}: {doc_id}: {st}")
-        claims = merge_claims(rule_claims, llm_claims)
+        got, discovered_catalog, workflow_stats = indicator_flow.run(docs, backend)
+        workflow_stats["mode"] = "llm_two_pass"
+        # Source positions identify duplicates, even if yes/no was parsed as modality by rules.
+        covered = {(c.doc_id, c.value_start, c.value_end) for c in got}
+        claims = [c for c in rule_claims if (c.doc_id, c.value_start, c.value_end) not in covered] + got
+        llm_stats = {"workflow": workflow_stats}
     # упоминания документов корпуса по номеру (отмена / дополнение / ссылка / опечатка в номере)
     link_claims = []
     for ln in links:
@@ -123,10 +114,21 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
     all_claims = {c.claim_id: c.to_dict() for c in claims + res["registry_claims"]}
     for cf in res["conflicts"]:
         cf["fingerprint"] = fingerprint(cf, all_claims)
+    # Keep discovered indicators with zero accepted occurrences visible in the catalog.
+    represented = {c.catalog_key for c in claims if c.catalog_key}
+    for spec in discovered_catalog:
+        if spec["catalog_key"] not in represented:
+            res["indicators"].append({"indicator_id": f"IND-{len(res['indicators']) + 1:03d}",
+                "name":spec["name"], "entity":spec["entity"], "attribute":spec["attribute"],
+                "group":spec["group"], "kind":spec["value_type"], "value_type":spec["value_type"],
+                "unit": ", ".join(spec["units"]), "dim_label":"", "aliases":spec["aliases"],
+                "enum_values":spec["enum_values"], "docs":[], "claims":[], "n_mentions":0,
+                "n_conflicts":0, "n_info":0, "score":0, "rank":len(res['indicators']) + 1,
+                "max_severity":None, "warning":"Упоминания не подтверждены; требуется проверка"})
     run = {
         "reference": reference, "backend": backend, "analysis_date": analysis_date, "n_docs": len(docs), "n_claims": len(claims),
         "n_indicators": len(res["indicators"]), "n_conflicts": len(res["conflicts"]),
-        "llm_stats": llm_stats, "llm_pairs": res["pair_checks"], "duration_s": round(time.time() - t0, 2),
+        "workflow": workflow_stats, "discovered_catalog": discovered_catalog, "llm_stats": llm_stats, "llm_pairs": res["pair_checks"], "duration_s": round(time.time() - t0, 2),
         "files": [str(p) for p in paths], "links": run_links,
         "registry": {v["code"]: {"current": v.get("current"), "revisions": v["revisions"]} for v in registry.values()},
     }

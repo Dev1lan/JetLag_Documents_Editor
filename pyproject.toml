@@ -5,6 +5,7 @@ description = "Сборщик правок: поиск смысловых кол
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",
+    "pydantic>=2.9",
     "uvicorn>=0.30",
     "python-multipart>=0.0.9",
     "python-docx>=1.1",

@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS verifications (id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS documents (doc_id TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS claims (claim_id TEXT PRIMARY KEY, doc_id TEXT, indicator_id TEXT, kind TEXT, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS indicators (indicator_id TEXT PRIMARY KEY, grp TEXT, rank INTEGER, data TEXT NOT NULL);
@@ -33,6 +34,16 @@ class Store:
         self.conn = sqlite3.connect(str(self.path), check_same_thread=False)
         self.conn.executescript(SCHEMA)
         self.conn.commit()
+
+    def save_verification(self, data: dict) -> None:
+        with self.lock:
+            self.conn.execute("INSERT INTO verifications(data) VALUES (?)", (_j(data),))
+            self.conn.commit()
+
+    def last_verification(self) -> dict | None:
+        with self.lock:
+            row = self.conn.execute("SELECT data FROM verifications ORDER BY id DESC LIMIT 1").fetchone()
+        return json.loads(row[0]) if row else None
 
     # ---------------------------------------------------------- запись результатов анализа
     def replace_analysis(self, docs: list[dict], claims: list[dict], indicators: list[dict], conflicts: list[dict],

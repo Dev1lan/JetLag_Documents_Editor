@@ -19,7 +19,7 @@ def edit_span(conflict: dict, target: dict, winner: dict | None, new_value: str,
     kind = target["kind"]
     if kind == "modality" and action in ("accept", "choose") and winner:
         return target["quote_start"], target["quote_end"], winner["quote"]
-    if kind in ("term", "reference", "modality"):
+    if kind in ("term", "reference", "modality", "enum"):
         s, e = target["value_start"], target["value_end"]
         if kind == "modality" and action == "edit":
             s, e = target["quote_start"], target["quote_end"]

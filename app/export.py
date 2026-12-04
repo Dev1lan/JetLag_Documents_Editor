@@ -16,12 +16,12 @@ STATUS_LABEL = {"open": "открыта", "accepted": "принята", "edited"
                 "expert": "передана эксперту", "info": "информационная"}
 
 CLAIM_FIELDS = ["claim_id", "doc_id", "location", "indicator_id", "entity", "attribute", "value_raw", "value_display",
-                "unit_label", "dim", "bound", "modality", "condition", "quote", "source", "confidence", "in_force"]
+                "context", "quote_start", "quote_end", "value_start", "value_end", "catalog_key", "enum_value", "scope_known", "modification", "unit_label", "dim", "bound", "modality", "condition", "quote", "source", "confidence", "in_force"]
 
 
 def export_json(state: dict) -> dict:
     docs = [{k: d.get(k) for k in ("doc_id", "title", "filename", "doc_type", "doc_type_label", "version_date",
-                                    "priority_level", "doc_code", "revision", "status", "in_force", "force_note",
+                                    "text", "effective_date", "priority_level", "doc_code", "revision", "status", "in_force", "force_note",
                                     "source_url", "retrieved", "created_for_testing", "sha256")} for d in state["documents"]]
     claims = [{k: c.get(k) for k in CLAIM_FIELDS} | {"value": c.get("value_num"), "unit": c.get("unit_label")}
               for c in state["claims"]]

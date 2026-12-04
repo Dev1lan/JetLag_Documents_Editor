@@ -19,6 +19,7 @@ from .metrics import evaluate
 from .pipeline import SUPPORTED, list_corpus, run_pipeline
 from .rules import SEV_ORDER
 from .store import Store
+from .verification import verify, signature
 
 ROOT = Path(__file__).resolve().parent.parent
 WORK = Path(os.environ.get("SBORSHCHIK_WORKSPACE", ROOT / "workspace"))
@@ -376,6 +377,16 @@ def journal_reset():
 
 # ------------------------------------------------------------------ дашборд / метрики / экспорт
 
+@app.post("/api/recheck")
+def recheck():
+    try:
+        result = verify(store, OUTPUT)
+    except (ValueError, llm.LLMError) as e:
+        raise HTTPException(409, str(e)) from e
+    store.save_verification(result)
+    return {"verification": result, "dashboard": dashboard()}
+
+
 @app.get("/api/dashboard")
 def dashboard():
     inds = store.all("indicators")
@@ -423,16 +434,26 @@ def dashboard():
     by_sev = Counter(c["severity"] for c in real)
     total = len(real)
     run = store.last_run() or {}
+    verification = store.last_verification()
+    verified = bool(verification and verification.get("signature") == signature(store, OUTPUT))
+    resolved = verified and verification.get("all_resolved", False)
+    label = ("Коллизии не обнаружены при повторной сверке (в рамках поддерживаемых проверок)" if resolved
+             else f"Повторная сверка: осталось {verification['remaining']} находок" if verified and verification['complete']
+             else "Повторная сверка неполна: проверьте ошибки извлечения" if verified
+             else "Ожидает повторной сверки" if fixed else "Устранение не проверено")
     return {
+        "analysis_complete": run.get("workflow", {}).get("complete", False),
+        "workflow": run.get("workflow", {}),
+        "verification": verification if verified else None,
         "indicators_total": len(inds), "indicators_with_conflicts": sum(g["with_conflicts"] for g in groups.values()),
         "conflicts_total": total, "critical": by_sev["critical"], "high": by_sev["high"],
         "fixed": fixed, "rejected": st["rejected"], "expert": st["expert"], "open": st["open"], "closed": closed,
         "info": len(cs) - total, "progress": round(closed / total, 3) if total else 1.0,
         "review_complete": bool(run) and st["open"] + st["expert"] == 0,
         "approved": approved, "applied": fixed, "pending_application": approved - fixed,
-        "verification_status": "pending_recheck" if fixed else "not_verified",
-        "resolution_label": "Ожидает повторной сверки" if fixed else "Устранение не проверено",
-        "all_resolved": False,
+        "verification_status": "verified" if verified else "pending_recheck" if fixed else "not_verified",
+        "resolution_label": label,
+        "all_resolved": bool(resolved),
         "groups": sorted(groups.values(), key=lambda g: (-g["conflicts"], g["group"])),
         "by_type": dict(by_type), "by_severity": dict(by_sev), "by_status": dict(st), "per_doc": per_doc,
         "compatible": len([n for n in store.all("notes") if n.get("kind") == "compatible"]),

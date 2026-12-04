@@ -44,7 +44,7 @@
       </div>
       <div class="panel">
         <h2>Запуск анализа</h2>
-        <label class="lbl">Извлечение утверждений (LLM-бэкенд)</label>
+        <label class="lbl">Каталог и упоминания (LLM-бэкенд)</label>
         <select id="backendSel"></select>
         <label class="lbl">Дата анализа (какая редакция действует)</label>
         <input type="date" id="analysisDate">
@@ -55,7 +55,7 @@
         <button class="primary big" id="runBtn">Запустить анализ</button>
         <div id="runMsg" class="muted"></div>
         <p class="muted small">Вердикт «коллизия / совместимо» и выбор приоритетного значения принимают правила в коде.
-          LLM (если выбрана) только извлекает утверждения; каждая цитата проверяется на дословное совпадение с текстом.</p>
+          LLM сначала составляет каталог по всем документам, затем собирает упоминания каждого показателя. В режиме rules LLM не вызывается; каждая цитата проверяется на дословное совпадение с текстом.</p>
       </div>
     </div>
     <div class="panel">
@@ -107,6 +107,7 @@
   <!-- 4. Дашборд -->
   <section id="tab-dashboard" class="tab">
     <div class="kpis" id="kpis"></div>
+    <button id="recheckBtn" class="primary">Повторно сверить исправленные копии</button><div id="recheckMsg" class="muted"></div>
     <div class="panel" id="progressPanel"></div>
     <div class="grid2">
       <div class="panel"><h3>Коллизии по группам показателей</h3><div id="chartGroups" class="chart"></div></div>

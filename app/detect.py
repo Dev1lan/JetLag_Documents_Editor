@@ -18,7 +18,7 @@ TIME_DIMS = {"calendar", "duration", "flight_hours", "cycles"}
 COMPARE_DIM = {"flight_hours": "duration"}
 
 TYPE_LABEL = {
-    "numeric": "Числовое значение", "unit": "Единицы измерения", "date_term": "Даты и сроки",
+    "enum": "Списковое значение", "numeric": "Числовое значение", "unit": "Единицы измерения", "date_term": "Даты и сроки",
     "terminology": "Терминология", "revision": "Ссылка на редакцию", "modality": "Логика требований",
     "internal": "Внутреннее противоречие документа", "revision_superseded": "Смена редакции (значение изменено)",
     "supersession": "Отмена / дополнение документа",
@@ -31,6 +31,8 @@ MODALITY_CONFLICTS = {frozenset({"must", "may_not"}), frozenset({"must", "prohib
 
 
 def group_of(c: Claim) -> str:
+    if c.catalog_group:
+        return c.catalog_group
     if c.kind == "term":
         return "Термины и определения"
     if c.kind == "reference":
@@ -70,6 +72,8 @@ def _attr_canon(c: Claim) -> str:
 def _same_indicator(a: Claim, b: Claim) -> bool:
     if a.kind != b.kind:
         return False
+    if a.catalog_key and b.catalog_key:
+        return a.catalog_key == b.catalog_key
     if a.kind == "reference":
         return a.key_entity == b.key_entity
     if a.kind == "term":
@@ -162,9 +166,15 @@ def build_catalog(claims: list[Claim], docs: dict) -> list[dict]:
             i = parent[i]
         return i
 
+    root_keys = [{c.catalog_key} if c.catalog_key else set() for c in claims]
     for i, j in itertools.combinations(range(len(claims)), 2):
         if _same_indicator(claims[i], claims[j]):
-            parent[find(i)] = find(j)
+            a, b = find(i), find(j)
+            keys = root_keys[a] | root_keys[b]
+            if len(keys) > 1:
+                continue  # a rule-only bridge must not merge different catalog indicators
+            parent[a] = b
+            root_keys[b] = keys
     groups: dict[int, list[Claim]] = defaultdict(list)
     for i, c in enumerate(claims):
         groups[find(i)].append(c)
@@ -183,10 +193,10 @@ def build_catalog(claims: list[Claim], docs: dict) -> list[dict]:
         inds.append({
             "indicator_id": "", "name": head.name, "aliases": names[1:], "attribute": head.key_attr if head.kind == "numeric" else head.attribute,
             "entity": head.entity, "kind": head.kind, "group": group_of(head),
-            "unit": units.BASE.get(main_dim, "") if head.kind == "numeric" else ("перечисление" if head.kind == "modality" else ""),
+            "unit": units.BASE.get(main_dim, "") if head.kind == "numeric" else ("перечисление" if head.kind in ("modality", "enum") else ""),
             "dim": main_dim, "dim_label": units.DIM_LABEL.get(main_dim, main_dim), "dims": dims,
             "value_type": vt[0] if len(vt) == 1 else "/".join(vt),
-            "enum_values": ["обязательно", "допускается", "запрещено", "допускается не выполнять"] if head.kind == "modality" else [],
+            "enum_values": ["обязательно", "допускается", "запрещено", "допускается не выполнять"] if head.kind == "modality" else sorted({c.value_raw for c in members}) if head.kind == "enum" else [],
             "docs": sorted({c.doc_id for c in members}),
             "claims": [c.claim_id for c in members],
             "_members": members,
@@ -294,6 +304,8 @@ def rel_diff(a: Claim, b: Claim) -> float:
 def _ctype(a: Claim, b: Claim) -> str:
     if a.doc_id == b.doc_id:
         return "internal"
+    if a.kind == "enum":
+        return "enum"
     if a.kind == "modality":
         return "modality"
     if a.kind == "term":
@@ -425,6 +437,10 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
             if a.kind == "numeric" and COMPARE_DIM.get(a.dim, a.dim) != COMPARE_DIM.get(b.dim, b.dim):
                 compatibles.append(_mk_note(a, b, ind, f"Разные основания показателя ({units.DIM_LABEL.get(a.dim)} / {units.DIM_LABEL.get(b.dim)}) — "
                                                        f"сравнение невозможно без правила «что наступит раньше»"))
+                continue
+            if not a.scope_known or not b.scope_known:
+                conflicts.append(_mk_conflict(a, b, _ctype(a, b), ind["group"], docs,
+                    "expert_required", None, "Область применения не установлена; требуется проверка эксперта."))
                 continue
             rel = condition_relation(a, b)
             verdict, note = _compare(a, b, term_checker)
@@ -721,6 +737,8 @@ _ABBR_LEMMAS = {nlp.lemma(w) for v in nlp.ABBR.values() for w in v.split()}
 
 
 def _compare(a: Claim, b: Claim, term_checker) -> tuple[str, str]:
+    if a.kind == "enum":
+        return ("equal", "списковые значения совпадают") if a.enum_value == b.enum_value else ("conflict", "разные значения одного спискового показателя")
     if a.kind == "numeric":
         return compare_numeric(a, b)
     if a.kind == "modality":
@@ -772,6 +790,8 @@ def _polarity_flip(a: str, b: str) -> str:
 def _agrees(c: Claim, ref: Claim) -> bool:
     if c.kind != ref.kind:
         return False
+    if c.kind == "enum":
+        return c.enum_value == ref.enum_value
     if c.kind == "numeric":
         if COMPARE_DIM.get(c.dim, c.dim) != COMPARE_DIM.get(ref.dim, ref.dim):
             return False
@@ -969,7 +989,7 @@ def _mk_conflict(a: Claim, b: Claim | None, ctype: str, group: str, docs: dict, 
         loser = b if winner is a else a
     if ctype == "revision":
         loser = a
-    conf = {"numeric": 0.95, "unit": 0.92, "date_term": 0.94, "internal": 0.93, "modality": 0.85,
+    conf = {"enum": 0.85, "numeric": 0.95, "unit": 0.92, "date_term": 0.94, "internal": 0.93, "modality": 0.85,
             "terminology": 0.7, "revision": 0.95, "revision_superseded": 0.97, "supersession": 0.9}[ctype]
     conf *= min(1.0, min(c.confidence for c in (a, b) if c is not None) / 0.92)
     if rule == "corroboration":
@@ -1043,6 +1063,8 @@ def _comparison_text(a: Claim, b: Claim | None, ctype: str, note: str = "") -> s
     """Что именно сравнивалось и какое условие решило вывод — для объяснения находки."""
     if b is None:
         return ""
+    if a.kind == "enum" and b.kind == "enum":
+        return f"Списковые значения: «{a.value_raw}» и «{b.value_raw}»."
     if a.kind == "numeric" and b.kind == "numeric":
         conv = a.unit_key != b.unit_key
         txt = (f"Сравнение: {a.doc_id} ({a.location}) «{_flat(a.value_raw)}» и {b.doc_id} ({b.location}) "

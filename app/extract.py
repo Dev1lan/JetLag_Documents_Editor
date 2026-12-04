@@ -76,6 +76,10 @@ class Claim:
     definition: str = ""
     ref_code: str = ""
     ref_rev: str = ""
+    catalog_key: str = ""
+    catalog_group: str = ""
+    enum_value: str = ""
+    scope_known: bool = True
     modification: str = ""
     source: str = "rules"
     confidence: float = 0.9
