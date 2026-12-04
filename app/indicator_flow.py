@@ -86,6 +86,16 @@ def occurrence(doc, spec, catalog_key, row, chunk_start, text):
         if len(matches) != 1:
             return None
         value_offset = matches[0]
+    before = quote[:value_offset]
+    after = quote[value_offset + len(value):]
+    if (value[0].isalnum() and before and before[-1].isalnum()) or (
+            value[-1].isalnum() and after and after[0].isalnum()):
+        return None  # a substring of a word/number is not an occurrence
+    if spec.value_type == 'numeric':
+        if before and (before[-1] in '+-−' or (len(before) > 1 and before[-1] in '.,' and before[-2].isdigit())):
+            return None
+        if len(after) > 1 and after[0] in '.,' and after[1].isdigit():
+            return None
     vp = pos + value_offset
     c = Claim('', doc.doc_id, fr.frag_id, 'enum' if spec.value_type == 'enum' else 'numeric',
               location_label(fr), fr.clause, fr.line_no, quote, pos, pos + len(quote), fr.paragraph,
