@@ -111,6 +111,7 @@ class Document:
     in_force: bool = True
     force_note: str = ""
     path: str = ""
+    revision_end: str = ""
 
     def meta(self) -> dict:
         return {k: getattr(self, k) for k in (
@@ -485,9 +486,10 @@ def resolve_revisions(docs: list[Document], analysis_date: str | None = None) ->
             continue
         valid.sort(key=lambda d: ((d.effective_date or d.version_date) or "", _rev_num(d.revision)))
         latest = valid[-1]
-        for d in valid[:-1]:
+        for d, successor in zip(valid, valid[1:]):
             if d.in_force:
                 d.in_force = False
+                d.revision_end = successor.effective_date or successor.version_date
                 d.force_note = f"заменена редакцией {latest.doc_code} ред. {latest.revision} с {latest.effective_date or latest.version_date} ({latest.doc_id})"
             if not d.superseded_by:
                 d.superseded_by = latest.doc_id
@@ -503,6 +505,7 @@ def resolve_revisions(docs: list[Document], analysis_date: str | None = None) ->
                 if _code_key(d.supersedes) in (_code_key(f"{o.doc_code} ред. {o.revision}"), _code_key(f"{o.doc_code}-{o.revision}"), _code_key(o.doc_id)):
                     if o.in_force:
                         o.in_force = False
+                        o.revision_end = d.effective_date or d.version_date
                         o.force_note = f"заменён документом {d.doc_id} с {(d.effective_date or d.version_date)} (поле «заменяет»: {d.supersedes})"
                     o.superseded_by = o.superseded_by or d.doc_id
 

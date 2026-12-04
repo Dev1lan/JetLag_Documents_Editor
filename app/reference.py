@@ -42,11 +42,25 @@ def apply_reference(res, claims, docs, reference):
         members = [c for c in claims if c.indicator_id == ref.indicator_id and c is not ref]
         if any(c.doc_id == ref.doc_id for c in members):
             raise ValueError('В выбранной области несколько значений эталона: уточните пункт')
-        res['conflicts'] = [c for c in res['conflicts'] if c['indicator_id'] != ref.indicator_id]
-        for key in ('compatible', 'consistent'):
-            res[key] = [n for n in res[key] if n['indicator_id'] != ref.indicator_id]
+        member_ids = {c.claim_id for c in members if c.in_force and c.kind == 'numeric'}
+        same_condition = [c for c in members if c.claim_id in member_ids and c.condition_key == ref.condition_key]
+        same_condition_ids = {c.claim_id for c in same_condition}
+        scoped_ids = {c.claim_id for c in same_condition if c.modification in ('', ref.modification)}
+        unknown_ids = {c.claim_id for c in same_condition if not c.modification}
+        for key in ('conflicts', 'compatible', 'consistent'):
+            retained = []
+            for row in res[key]:
+                pair = {row['claim_a'], row['claim_b']}
+                replace = (
+                    (ref.claim_id in pair and bool(pair & member_ids))
+                    or pair <= scoped_ids
+                    or (pair <= same_condition_ids and bool(pair & unknown_ids))
+                )
+                if row['indicator_id'] != ref.indicator_id or not replace:
+                    retained.append(row)
+            res[key] = retained
         for c in members:
-            if not c.in_force:
+            if c.claim_id not in member_ids:
                 continue
             if c.modification and c.modification != ref.modification:
                 res['compatible'].append(_mk_note(ref, c, ind, 'Другая модификация: эталон не применим.', 'specific_scope'))

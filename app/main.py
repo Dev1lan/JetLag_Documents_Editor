@@ -434,6 +434,8 @@ def dashboard():
     by_sev = Counter(c["severity"] for c in real)
     total = len(real)
     run = store.last_run() or {}
+    workflow = run.get("workflow", {})
+    needs_manual_review = any(not d["text"].strip() for d in docs)
     verification = store.last_verification()
     verified = bool(verification and verification.get("signature") == signature(store, OUTPUT))
     resolved = verified and verification.get("all_resolved", False)
@@ -442,16 +444,19 @@ def dashboard():
              else "Повторная сверка неполна: проверьте ошибки извлечения" if verified
              else "Ожидает повторной сверки" if fixed else "Устранение не проверено")
     return {
-        "analysis_complete": run.get("workflow", {}).get("complete", False),
-        "workflow": run.get("workflow", {}),
+        "analysis_complete": workflow.get("complete", False) and not needs_manual_review,
+        "workflow": workflow,
         "verification": verification if verified else None,
         "indicators_total": len(inds), "indicators_with_conflicts": sum(g["with_conflicts"] for g in groups.values()),
         "conflicts_total": total, "critical": by_sev["critical"], "high": by_sev["high"],
         "fixed": fixed, "rejected": st["rejected"], "expert": st["expert"], "open": st["open"], "closed": closed,
         "info": len(cs) - total, "progress": round(closed / total, 3) if total else 1.0,
-        "review_complete": bool(run) and st["open"] + st["expert"] == 0,
+        "review_complete": bool(run) and not needs_manual_review and st["open"] + st["expert"] == 0,
         "approved": approved, "applied": fixed, "pending_application": approved - fixed,
-        "verification_status": "verified" if verified else "pending_recheck" if fixed else "not_verified",
+        "verification_status": (
+            ("verified" if verification["complete"] else "incomplete") if verified
+            else "pending_recheck" if fixed else "not_verified"
+        ),
         "resolution_label": label,
         "all_resolved": bool(resolved),
         "groups": sorted(groups.values(), key=lambda g: (-g["conflicts"], g["group"])),

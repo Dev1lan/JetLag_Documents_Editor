@@ -23,7 +23,7 @@ def signature(store, output):
         p = output / (name or '')
         copies.append((name, digest(p.read_text('utf-8')) if name and p.is_file() else None))
     run = store.last_run() or {}
-    payload = [docs, decisions, copies, run.get('backend'), run.get('analysis_date'), run.get('reference')]
+    payload = [2, docs, decisions, copies, run.get('backend'), run.get('analysis_date'), run.get('reference')]
     return digest(json.dumps(payload, sort_keys=True, ensure_ascii=False))
 
 

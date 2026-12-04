@@ -75,6 +75,15 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
         covered = {(c.doc_id, c.value_start, c.value_end) for c in got}
         claims = [c for c in rule_claims if (c.doc_id, c.value_start, c.value_end) not in covered] + got
         llm_stats = {"workflow": workflow_stats}
+    manual_review = [
+        {"doc_id": d.doc_id, "filename": d.filename,
+         "reason": "В PDF не извлечён текст. Нужна копия с текстовым слоем или ручная сверка."
+                   if Path(d.filename).suffix.lower() == ".pdf"
+                   else "В документе не извлечён текст. Проверьте исходный файл вручную."}
+        for d in docs if not d.text.strip()
+    ]
+    workflow_stats["manual_review"] = manual_review
+    workflow_stats["complete"] = workflow_stats["complete"] and not manual_review
     # упоминания документов корпуса по номеру (отмена / дополнение / ссылка / опечатка в номере)
     link_claims = []
     for ln in links:
@@ -133,6 +142,7 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
         "registry": {v["code"]: {"current": v.get("current"), "revisions": v["revisions"]} for v in registry.values()},
     }
     doc_dicts = []
+    review_reasons = {item["doc_id"]: item["reason"] for item in manual_review}
     for d in docs:
         m = d.meta()
         m["text"] = d.text
@@ -140,8 +150,10 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
         m["retrieved"] = d.header.get("retrieved", "")
         m["n_claims"] = sum(1 for c in claims if c.doc_id == d.doc_id)
         m["language"] = lang[d.doc_id]
-        m["warning"] = ("Документ не на русском языке: детерминированные правила извлекают из него только номера "
-                        "документов; для показателей используйте LLM-бэкенд." if lang[d.doc_id] != "ru" else "")
+        m["needs_manual_review"] = d.doc_id in review_reasons
+        m["warning"] = review_reasons.get(d.doc_id) or (
+            "Документ не на русском языке: детерминированные правила извлекают из него только номера "
+            "документов; для показателей используйте LLM-бэкенд." if lang[d.doc_id] != "ru" else "")
         doc_dicts.append(m)
     for n in res["compatible"]:
         n["kind"] = "compatible"

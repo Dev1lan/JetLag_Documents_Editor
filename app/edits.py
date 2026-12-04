@@ -1,13 +1,14 @@
 """«Внести правку»: принятые решения применяются к КОПИИ документа (исходные файлы не меняются).
 
 Выход в каталоге output/:
-  <имя>_правки.txt   — исправленная копия;
-  <имя>_правки.diff  — unified diff относительно оригинала;
-  <имя>_правки.docx  — копия с отслеживаемыми исправлениями Word (w:del / w:ins), автор «Сборщик правок».
+  <имя>_<идентификатор>_правки.txt   — исправленная копия;
+  <имя>_<идентификатор>_правки.diff  — unified diff относительно оригинала;
+  <имя>_<идентификатор>_правки.docx  — копия с отслеживаемыми исправлениями Word (w:del / w:ins), автор «Сборщик правок».
 """
 from __future__ import annotations
 
 import difflib
+import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -54,14 +55,17 @@ def write_outputs(doc: dict, edits: list[dict], out_dir: Path) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     original = doc["text"]
     new_text, applied = apply_edits(original, edits)
-    stem = Path(doc["filename"]).stem
-    txt = out_dir / f"{stem}_правки.txt"
+    stem = Path(doc["filename"]).stem[:80]
+    source_key = "\0".join((doc["doc_id"], doc["filename"], original))
+    source_id = hashlib.sha256(source_key.encode("utf-8")).hexdigest()[:16]
+    basename = f"{stem}_{source_id}_правки"
+    txt = out_dir / f"{basename}.txt"
     txt.write_text(new_text, "utf-8")
     diff = "".join(difflib.unified_diff(original.splitlines(True), new_text.splitlines(True),
                                         fromfile=f"{doc['filename']} (оригинал)", tofile=f"{txt.name} (копия с правками)"))
-    dpath = out_dir / f"{stem}_правки.diff"
+    dpath = out_dir / f"{basename}.diff"
     dpath.write_text(diff, "utf-8")
-    docx_path = out_dir / f"{stem}_правки.docx"
+    docx_path = out_dir / f"{basename}.docx"
     _tracked_docx(original, [a for a in applied if "skipped" not in a], docx_path, doc)
     return {"txt": str(txt), "diff": str(dpath), "docx": str(docx_path), "applied": applied, "diff_text": diff}
 

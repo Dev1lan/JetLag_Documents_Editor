@@ -128,14 +128,23 @@ def find_links(docs: list[Document]) -> list[Link]:
 
 def apply_cancellations(docs: list[Document], links: list[Link], analysis_date: str) -> None:
     by_id = {d.doc_id: d for d in docs}
-    for ln in links:
-        if ln.relation != "cancels" or ln.typo:
-            continue
+    dates = {d.doc_id: d.effective_date or d.version_date for d in docs}
+    cancellations = sorted(
+        (ln for ln in links if ln.relation == "cancels" and not ln.typo),
+        key=lambda ln: dates[ln.src],
+    )
+    cancelled_on = {}
+    for ln in cancellations:
         a, b = by_id[ln.src], by_id[ln.dst]
-        if not a.in_force or not (a.effective_date or a.version_date) or (a.effective_date or a.version_date) > analysis_date:
+        effective = dates[a.doc_id]
+        if not effective or effective > analysis_date or effective >= cancelled_on.get(a.doc_id, "9999-12-31"):
             continue
-        if b.version_date and a.version_date and b.version_date > a.version_date:
+        # A replacement ends the source's term, but preserves cancellations already in force.
+        if not a.in_force and not (a.revision_end and effective < a.revision_end):
             continue
+        if (dates[b.doc_id] and dates[b.doc_id] > effective) or b.doc_id in cancelled_on:
+            continue
+        cancelled_on[b.doc_id] = effective
         if b.in_force:
             b.in_force = False
             b.force_note = f"отменён документом {a.doc_id} ({doc_code_of(a)}), {ln.location}"

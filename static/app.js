@@ -75,7 +75,7 @@ async function loadDocs() {
   try { docs = await api("/api/documents"); } catch (e) { /* пусто */ }
   state.docs = docs;
   $("#docsTbl").innerHTML = docs.length ? `<tr><th>ID</th><th>Документ</th><th>Тип</th><th class="num">Уровень</th><th>Редакция</th><th>Статус</th><th class="num">Утверждений</th><th class="num">Коллизий</th><th>Источник</th></tr>` +
-    docs.map((d) => `<tr class="click" data-doc="${esc(d.doc_id)}"><td>${esc(d.doc_id)}</td><td><b>${esc(d.title)}</b><div class="muted small">${esc(d.filename)}</div>${d.warning ? `<div class="small">${badge("st-expert", "язык: " + esc(d.language))} ${esc(d.warning)}</div>` : ""}</td>
+    docs.map((d) => `<tr class="click" data-doc="${esc(d.doc_id)}"><td>${esc(d.doc_id)}</td><td><b>${esc(d.title)}</b><div class="muted small">${esc(d.filename)}</div>${d.warning ? `<div class="small">${badge("st-expert", d.needs_manual_review ? "ручная проверка" : "язык: " + esc(d.language))} ${esc(d.warning)}</div>` : ""}</td>
       <td>${esc(d.doc_type_label)}</td><td class="num">${d.priority_level}</td><td>${esc(d.doc_code)} ред. ${esc(d.revision)}<div class="muted small">${esc(d.version_date)}</div></td>
       <td>${d.in_force ? badge("st-accepted", "действует") : badge("st-open", "не действует") + `<div class="muted small">${esc(d.force_note)}</div>`}</td>
       <td class="num">${d.n_claims}</td><td class="num">${d.n_conflicts}</td>
@@ -96,13 +96,14 @@ $("#runBtn").addEventListener("click", async () => {
   try {
     const r = await api("/api/analyze", { method: "POST", body: JSON.stringify({ corpus: $("#corpusSel").value, backend, analysis_date: $("#analysisDate").value, reference: $("#referenceFile").value.trim() ? {filename: $("#referenceFile").value.trim(), clause: $("#referenceClause").value.trim(), confirmed: $("#referenceConfirmed").checked} : null }) });
     const errs = r.run.workflow?.errors || [];
-    $("#runMsg").innerHTML = `Готово: ${r.run.n_docs} документов, ${r.run.n_claims} утверждений, ${r.run.n_indicators} показателей, ${r.run.n_conflicts} коллизий за ${r.run.duration_s} с.` +
+    const complete = r.run.workflow?.complete;
+    $("#runMsg").innerHTML = `${complete ? "Анализ завершён" : "Анализ неполный"}: ${r.run.n_docs} документов, ${r.run.n_claims} утверждений, ${r.run.n_indicators} показателей, ${r.run.n_conflicts} коллизий за ${r.run.duration_s} с.` +
       (errs.length ? `<br><span class="bad-ic">Неполный анализ: ${errs.length} ошибок этапов LLM; сохранены результаты правил.</span>` : "");
     if (r.run.workflow?.mode === "llm_two_pass") {
       $("#runMsg").innerHTML += `<br>Каталог: ${r.run.workflow.catalog_count}; запросов поиска: ${r.run.workflow.discovery_calls}; сбора: ${r.run.workflow.collection_calls}; отклонено непроверенных записей: ${r.run.workflow.dropped}.`;
     }
     await loadStatus(); await loadDocs();
-    toast("Анализ завершён");
+    toast(complete ? "Анализ завершён" : "Анализ неполный. Проверьте результаты");
   } catch (e) { $("#runMsg").textContent = "Ошибка: " + e.message; }
   btn.disabled = false;
 });
@@ -371,6 +372,8 @@ async function loadDashboard() {
       <span class="ic" style="background:${d.review_complete ? "var(--good)" : "var(--critical)"}">${d.review_complete ? "✓" : "!"}</span>
       Ревью завершено: ${d.review_complete ? "да" : "нет"}. ${esc(d.resolution_label)}</div><div class="muted">${d.closed} из ${d.conflicts_total} закрыто · ${pct}% · копий с правками: ${d.edits}</div></div>
     <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div style="width:${pct}%"></div></div>
+    ${(d.verification?.workflow?.manual_review || d.workflow?.manual_review || []).map(item =>
+      `<div class="card"><b>Ручная проверка · ${esc(item.filename)}</b><p>${esc(item.reason)}</p></div>`).join("")}
     ${d.verification ? `<details><summary>Находки повторной сверки: ${d.verification.remaining}</summary>${d.verification.conflicts.map(c => {
       const cm = Object.fromEntries(d.verification.claims.map(x => [x.claim_id,x]));
       return `<div class="card"><b>${esc(c.type_label)}</b><p>${esc(c.explanation)}</p>${[c.claim_a,c.claim_b].map(id => cm[id] ? `<p>${esc(cm[id].doc_id)} ${esc(cm[id].location)}: «${esc(cm[id].quote)}»</p><details><summary>Контекст</summary>${esc(cm[id].context)}</details>` : "").join("")}</div>`;
