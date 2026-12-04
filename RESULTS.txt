@@ -1,0 +1,131 @@
+=== 6191eee ===
+
+Штатный pytest
+........................................................................ [ 71%]
+.............................                                            [100%]
+101 passed in 5.77s
+
+Восемь прежних приёмочных тестов
+FAILED ../checkpoint-evidence/test_checkpoint_regressions.py::test_reference_keeps_independent_conflict_for_modification_b
+FAILED ../checkpoint-evidence/test_checkpoint_regressions.py::test_reference_selects_only_the_confirmed_clause
+FAILED ../checkpoint-evidence/test_checkpoint_regressions.py::test_unknown_transition_cannot_rewrite_an_existing_reference
+FAILED ../checkpoint-evidence/test_checkpoint_regressions.py::test_historical_date_in_bundled_synthetic_corpus
+FAILED ../checkpoint-evidence/test_checkpoint_regressions.py::test_undated_cancellation_keeps_card_consistent_with_document
+FAILED ../checkpoint-evidence/test_checkpoint_regressions.py::test_accepted_edits_can_still_be_written_after_same_analysis
+FAILED ../checkpoint-evidence/test_checkpoint_regressions.py::test_explicit_effective_date_and_evidence_in_document_body
+7 failed, 1 passed in 0.67s
+
+Контрольные примеры
+...                                                                      [100%]
+3 passed in 1.06s
+
+Размеченные комплекты
+commit 6191eee  backend rules  date 2026-12-01
+set        P     R  found  pred  winner   rule   type  traps  scope  llm
+set8    0.89  0.78   7/9   8/9    7/7    7/7    6/7    7/7    1/1      0
+set9    1.00  0.78   7/9   7/7    7/7    7/7    5/7    7/7    0/1      0
+set10   1.00  0.89   8/9   8/8    8/8    8/8    7/8    7/7    0/1      0
+TOTAL  P=0.96 R=0.81 found=22/27 pred=23/24 winner=22/22 rule=22/22 type=18/22 traps=21/21 scope=1/3
+
+Редакции и режимы
+revisions 04 {'OLD': True, 'NEW': False, 'USE': True} False
+revisions 05 {'OLD': False, 'NEW': True, 'USE': True} True
+revisions 06 {'OLD': False, 'NEW': True, 'USE': True} True
+cancellation 04 True 
+cancellation 05 False отменён документом NEW (DEF-200), п. 3.2, строка 6
+cancellation 06 False отменён документом NEW (DEF-200), п. 3.2, строка 6
+yes_no claims 2 indicators 1 findings 1 recheck missing False
+enum claims 0 indicators 0 findings 0 recheck missing False
+
+Дата в п. 3.2
+2026-12-04 {'OLD': False, 'NEW': True, 'USE': True} [('USE', '1.1', 'Работы выполнять по РТО-77 ред. 1.'), ('NEW', 'шапка', 'revision: 2')]
+2026-12-05 {'OLD': False, 'NEW': True, 'USE': True} [('USE', '1.1', 'Работы выполнять по РТО-77 ред. 1.'), ('NEW', 'шапка', 'revision: 2')]
+
+Проверка Chromium
+ANALYZE ordinary 200
+ANALYZE unconfirmed 400 {'detail': 'Эталон должен быть явно подтверждён оператором'}
+CARDS after reject: всё решено
+REPORTS [True, 0, 0, False, 'Устранение не проверено']
+REPORTS [False, 2, 0, False, 'Устранение не проверено']
+COPIES both downloaded texts exact; ORIGINALS all five byte-identical
+REPORTS [False, 2, 2, False, 'Ожидает повторной сверки']
+REANALYZE originals /apply 400 2 0 {'detail': 'Нет принятых решений с правками'}
+BROWSER COMPLETE old
+
+=== 295f2b5 ===
+
+Штатный pytest
+........................................................................ [ 48%]
+........................................................................ [ 96%]
+.....                                                                    [100%]
+149 passed in 6.42s
+
+Восемь прежних приёмочных тестов
+FAILED ../checkpoint-evidence/test_checkpoint_regressions.py::test_reference_keeps_independent_conflict_for_modification_b
+FAILED ../checkpoint-evidence/test_checkpoint_regressions.py::test_reference_selects_only_the_confirmed_clause
+FAILED ../checkpoint-evidence/test_checkpoint_regressions.py::test_unknown_transition_cannot_rewrite_an_existing_reference
+FAILED ../checkpoint-evidence/test_checkpoint_regressions.py::test_historical_date_in_bundled_synthetic_corpus
+FAILED ../checkpoint-evidence/test_checkpoint_regressions.py::test_undated_cancellation_keeps_card_consistent_with_document
+FAILED ../checkpoint-evidence/test_checkpoint_regressions.py::test_accepted_edits_can_still_be_written_after_same_analysis
+FAILED ../checkpoint-evidence/test_checkpoint_regressions.py::test_explicit_effective_date_and_evidence_in_document_body
+7 failed, 1 passed in 0.63s
+
+Контрольные примеры
+...                                                                      [100%]
+3 passed in 1.16s
+
+Размеченные комплекты
+commit 295f2b5  backend rules  date 2026-12-01
+set        P     R  found  pred  winner   rule   type  traps  scope  llm
+set8    0.89  0.78   7/9   8/9    7/7    7/7    6/7    7/7    1/1      0
+set9    1.00  0.78   7/9   7/7    7/7    7/7    5/7    7/7    0/1      0
+set10   1.00  0.89   8/9   8/8    8/8    8/8    7/8    7/7    0/1      0
+TOTAL  P=0.96 R=0.81 found=22/27 pred=23/24 winner=22/22 rule=22/22 type=18/22 traps=21/21 scope=1/3
+
+Редакции и режимы
+revisions 04 {'OLD': True, 'NEW': False, 'USE': True} False
+revisions 05 {'OLD': False, 'NEW': True, 'USE': True} True
+revisions 06 {'OLD': False, 'NEW': True, 'USE': True} True
+cancellation 04 True 
+cancellation 05 False отменён документом NEW (DEF-200), п. 3.2, строка 6
+cancellation 06 False отменён документом NEW (DEF-200), п. 3.2, строка 6
+yes_no claims 2 indicators 1 findings 1 remaining 1 complete True all_resolved False
+enum claims 0 indicators 0 findings 0 remaining 0 complete True all_resolved True
+
+Дата в п. 3.2
+2026-12-04 {'OLD': False, 'NEW': True, 'USE': True} [('USE', '1.1', 'Работы выполнять по РТО-77 ред. 1.'), ('NEW', 'шапка', 'revision: 2')]
+2026-12-05 {'OLD': False, 'NEW': True, 'USE': True} [('USE', '1.1', 'Работы выполнять по РТО-77 ред. 1.'), ('NEW', 'шапка', 'revision: 2')]
+
+Проверка Chromium
+ANALYZE ordinary 200
+ANALYZE unconfirmed 400 {'detail': 'Эталон должен быть явно подтверждён оператором'}
+CARDS after reject: всё решено
+REPORTS [True, 0, 0, False, 'Устранение не проверено']
+REPORTS [True, 0, 0, False, 'Повторная сверка: осталось 3 находок']
+REPORTS [False, 2, 0, False, 'Устранение не проверено']
+RECHECK before save 409 {'detail': 'Сначала запишите принятые правки в копии документов'}
+COPIES both downloaded texts exact; ORIGINALS all five byte-identical
+REPORTS [False, 2, 2, False, 'Ожидает повторной сверки']
+REPORTS [False, 2, 2, False, 'Повторная сверка: осталось 1 находок']
+REANALYZE originals /apply 400 2 0 {'detail': 'Нет принятых решений с правками'}
+REANALYZE originals /recheck 409 {'detail': 'Для согласованного решения нет правки. Примените решения повторно'}
+BROWSER COMPLETE new
+
+Пять проверок нового режима повторной сверки
+clean remaining = 0 all_resolved = True
+.unknown remaining = 1 all_resolved = False
+.independent_b remaining = 0 all_resolved = True
+FАвтоматический запуск насоса Н-1: да. claims = 2 remaining = 1 all_resolved = False
+.Режим насоса X: автоматический. claims = 0 remaining = 0 all_resolved = True
+F
+=================================== FAILURES ===================================
+E   AssertionError: 0
+    assert {'04-other-modification.txt', '06-second-b.txt'} in []
+workflow-evidence/test_copy_recheck.py:78: AssertionError: 0
+E   AssertionError: Два разных явных режима получили подтверждение устранения
+    assert not True
+workflow-evidence/test_copy_recheck.py:98: AssertionError: Два разных явных режима получили подтверждение устранения
+=========================== short test summary info ============================
+FAILED ../workflow-evidence/test_copy_recheck.py::test_copy_recheck_reports_remaining_issues[independent_b-1]
+FAILED ../workflow-evidence/test_copy_recheck.py::test_empty_catalog_cannot_confirm_resolution[uncovered-enum]
+2 failed, 3 passed in 0.84s
