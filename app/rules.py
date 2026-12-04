@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 
 RULE_LABEL = {
+    "operator_reference": "подтверждённый оператором эталон",
     "valid_revision": "действующая редакция",
     "hierarchy": "иерархия документов",
     "newer_version": "более поздняя редакция",

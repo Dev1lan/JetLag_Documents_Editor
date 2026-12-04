@@ -54,5 +54,6 @@ def test_accept_all_then_resolve_experts(tmp_path):
         ok = any(c.post(f"/api/conflicts/{x['conflict_id']}/decision", json={"action": "choose", "claim_id": k}).status_code == 200
                  for k in (x["claim_b"], x["claim_a"]) if k)
         assert ok
-    assert c.get("/api/dashboard").json()["all_resolved"]
+    assert c.get("/api/dashboard").json()["review_complete"]
+    assert not c.get("/api/dashboard").json()["all_resolved"]
     assert c.post("/api/apply", json={}).status_code == 200

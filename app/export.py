@@ -62,9 +62,9 @@ mark{{background:#fde68a}}.sev-critical{{color:#b91c1c;font-weight:600}}.sev-hig
 <h1>Сборщик правок — отчёт по смысловым коллизиям</h1>
 <p class="small">{_e(DISCLAIMER)}<br>Сформирован: {datetime.now():%Y-%m-%d %H:%M}. Бэкенд извлечения: {_e((state.get('run') or {}).get('backend'))}.
 Дата анализа (для действующих редакций): {_e((state.get('run') or {}).get('analysis_date'))}.</p>
-<h2>Итог</h2><table><tr><th>Документов</th><th>Показателей</th><th>Коллизий</th><th>Критичных</th><th>Устранено/закрыто</th><th>Все коллизии устранены</th></tr>
+<h2>Итог</h2><table><tr><th>Документов</th><th>Показателей</th><th>Коллизий</th><th>Критичных</th><th>Карточек обработано</th><th>Ревью и проверка устранения</th></tr>
 <tr><td>{len(state['documents'])}</td><td>{len(state['indicators'])}</td><td>{dash.get('conflicts_total', 0)}</td>
-<td>{dash.get('critical', 0)}</td><td>{dash.get('closed', 0)}</td><td><b>{'да' if dash.get('all_resolved') else 'нет'}</b></td></tr></table>
+<td>{dash.get('critical', 0)}</td><td>{dash.get('closed', 0)}</td><td><b>{'ревью завершено' if dash.get('review_complete') else 'ревью не завершено'}</b>; {_e(dash.get('resolution_label', 'Устранение не проверено'))}</td></tr></table>
 <h2>Используемые документы и источники</h2><table><tr><th>ID</th><th>Документ</th><th>Тип / уровень</th><th>Редакция</th><th>Статус</th><th>Источник</th></tr>"""]
     for d in state["documents"]:
         src = d.get("source_url") or "—"
@@ -146,7 +146,7 @@ def export_docx(state: dict, path) -> None:
     d.add_paragraph(f"Дата анализа: {run.get('analysis_date')}. Бэкенд извлечения: {run.get('backend')}. "
                     f"Документов: {len(state['documents'])}, показателей: {len(state['indicators'])}, "
                     f"коллизий: {dash.get('conflicts_total', 0)} (критичных {dash.get('critical', 0)}), "
-                    f"устранено/закрыто: {dash.get('closed', 0)}. Все коллизии устранены: {'да' if dash.get('all_resolved') else 'нет'}.")
+                    f"карточек обработано: {dash.get('closed', 0)}. Ревью завершено: {'да' if dash.get('review_complete') else 'нет'}. {dash.get('resolution_label', 'Устранение не проверено')}.")
     if met.get("applicable"):
         d.add_paragraph(f"Метрики на размеченном корпусе: precision {met['precision']:.2f}, recall {met['recall']:.2f}, "
                         f"F1 {met['f1']:.2f}; верное правило: {met['rule_accuracy']:.0%}; совместимые случаи: "

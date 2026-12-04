@@ -94,7 +94,7 @@ $("#runBtn").addEventListener("click", async () => {
   const backend = $("#backendSel").value;
   $("#runMsg").textContent = backend === "claude_cli" ? "Идёт анализ через Claude Code CLI (до нескольких минут на первый прогон; ответы кэшируются)…" : "Идёт анализ…";
   try {
-    const r = await api("/api/analyze", { method: "POST", body: JSON.stringify({ corpus: $("#corpusSel").value, backend, analysis_date: $("#analysisDate").value }) });
+    const r = await api("/api/analyze", { method: "POST", body: JSON.stringify({ corpus: $("#corpusSel").value, backend, analysis_date: $("#analysisDate").value, reference: $("#referenceFile").value.trim() ? {filename: $("#referenceFile").value.trim(), clause: $("#referenceClause").value.trim(), confirmed: $("#referenceConfirmed").checked} : null }) });
     const errs = Object.entries(r.run.llm_stats || {}).filter(([, v]) => v.error);
     $("#runMsg").innerHTML = `Готово: ${r.run.n_docs} документов, ${r.run.n_claims} утверждений, ${r.run.n_indicators} показателей, ${r.run.n_conflicts} коллизий за ${r.run.duration_s} с.` +
       (errs.length ? `<br><span class="bad-ic">LLM недоступна для ${errs.length} док. — использованы правила.</span>` : "");
@@ -361,12 +361,12 @@ async function loadDashboard() {
   const d = await api("/api/dashboard");
   const kpi = (v, l) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`;
   $("#kpis").innerHTML = kpi(d.indicators_total, "показателей в каталоге") + kpi(d.indicators_with_conflicts, "показателей с коллизиями") +
-    kpi(d.conflicts_total, "коллизий") + kpi(d.critical, "критичных") + kpi(d.fixed, "исправлено") +
+    kpi(d.conflicts_total, "коллизий") + kpi(d.critical, "критичных") + kpi(d.applied, "правок применено") + kpi(d.approved, "согласовано") +
     kpi(d.rejected, "отклонено") + kpi(d.expert, "у эксперта") + kpi(d.open, "открыто") + kpi(d.compatible, "совместимо при разных условиях");
   const pct = Math.round(100 * d.progress);
   $("#progressPanel").innerHTML = `<div class="row-between"><div class="verdict">
-      <span class="ic" style="background:${d.all_resolved ? "var(--good)" : "var(--critical)"}">${d.all_resolved ? "✓" : "!"}</span>
-      Все смысловые коллизии устранены: ${d.all_resolved ? "да" : "нет"}</div><div class="muted">${d.closed} из ${d.conflicts_total} закрыто · ${pct}% · копий с правками: ${d.edits}</div></div>
+      <span class="ic" style="background:${d.review_complete ? "var(--good)" : "var(--critical)"}">${d.review_complete ? "✓" : "!"}</span>
+      Ревью завершено: ${d.review_complete ? "да" : "нет"}. ${esc(d.resolution_label)}</div><div class="muted">${d.closed} из ${d.conflicts_total} закрыто · ${pct}% · копий с правками: ${d.edits}</div></div>
     <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div style="width:${pct}%"></div></div>
     <div class="muted small">Закрытой считается коллизия, по которой принято, изменено или отклонено предложение. «У эксперта» остаётся открытой. Информационные записи о смене редакции (${d.info}) не учитываются.</div>`;
   // по группам: закрыто / открыто (две серии, фиксированный порядок цветов)

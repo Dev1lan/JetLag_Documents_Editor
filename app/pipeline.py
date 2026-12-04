@@ -9,6 +9,7 @@ from datetime import date
 from pathlib import Path
 
 from . import llm
+from .reference import enrich_scope, apply_reference
 from .detect import analyze
 from .extract import build_registry, claims_from_llm, extract_document, merge_claims
 from .extract import Claim
@@ -47,7 +48,7 @@ def fingerprint(c: dict, claims: dict) -> str:
 
 
 def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str | None = None,
-                 registry_extra: list[dict] | None = None, log=print, pair_checker=None) -> dict:
+                 registry_extra: list[dict] | None = None, log=print, pair_checker=None, reference: dict | None = None) -> dict:
     """pair_checker — подмена проверки пар LLM (для тестов); по умолчанию берётся из бэкенда."""
     t0 = time.time()
     analysis_date = analysis_date or date.today().isoformat()
@@ -110,9 +111,12 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
     for n, c in enumerate(claims, 1):
         c.claim_id = f"CLM-{n:04d}"
 
+    enrich_scope(claims)
     term_checker = llm.make_term_checker(backend)
     pair_checker = pair_checker or llm.make_pair_checker(backend)
     res = analyze(claims, {d.doc_id: d for d in docs}, registry, term_checker, pair_checker)
+    if reference:
+        apply_reference(res, claims, {d.doc_id: d for d in docs}, reference)
     claims = claims + res["pair_claims"]
     run_links = [{"src": l.src, "dst": l.dst, "relation": l.relation, "typo": l.typo, "mention": l.mention,
                   "location": l.location} for l in links]
@@ -120,7 +124,7 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
     for cf in res["conflicts"]:
         cf["fingerprint"] = fingerprint(cf, all_claims)
     run = {
-        "backend": backend, "analysis_date": analysis_date, "n_docs": len(docs), "n_claims": len(claims),
+        "reference": reference, "backend": backend, "analysis_date": analysis_date, "n_docs": len(docs), "n_claims": len(claims),
         "n_indicators": len(res["indicators"]), "n_conflicts": len(res["conflicts"]),
         "llm_stats": llm_stats, "llm_pairs": res["pair_checks"], "duration_s": round(time.time() - t0, 2),
         "files": [str(p) for p in paths], "links": run_links,

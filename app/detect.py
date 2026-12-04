@@ -206,6 +206,8 @@ COND_PREPS = {"после", "перед", "до", "при", "в", "во", "те�
 
 def condition_relation(a: Claim, b: Claim) -> str:
     """same | specific (одно общее, другое частное) | different"""
+    if a.modification and b.modification and a.modification != b.modification:
+        return "different"
     ka, kb = set(a.condition_key), set(b.condition_key)
     if not ka and not kb:
         return "same"
@@ -416,6 +418,10 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
                 continue
             if a.kind in ("numeric", "modality") and not _same_indicator(a, b):
                 continue   # в показатель попали через цепочку похожих упоминаний — напрямую не сравниваем
+            if bool(a.modification) != bool(b.modification):
+                conflicts.append(_mk_conflict(a, b, "date_term", ind["group"], docs,
+                    "expert_required", None, "Не указана модификация одного из объектов: уточните применимость."))
+                continue
             if a.kind == "numeric" and COMPARE_DIM.get(a.dim, a.dim) != COMPARE_DIM.get(b.dim, b.dim):
                 compatibles.append(_mk_note(a, b, ind, f"Разные основания показателя ({units.DIM_LABEL.get(a.dim)} / {units.DIM_LABEL.get(b.dim)}) — "
                                                        f"сравнение невозможно без правила «что наступит раньше»"))

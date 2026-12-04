@@ -76,6 +76,7 @@ class Claim:
     definition: str = ""
     ref_code: str = ""
     ref_rev: str = ""
+    modification: str = ""
     source: str = "rules"
     confidence: float = 0.9
     in_force: bool = True

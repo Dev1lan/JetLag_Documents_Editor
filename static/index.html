@@ -48,6 +48,10 @@
         <select id="backendSel"></select>
         <label class="lbl">Дата анализа (какая редакция действует)</label>
         <input type="date" id="analysisDate">
+        <label class="lbl">Эталон (точное имя файла; пусто — обычная сверка)</label>
+        <input id="referenceFile" type="text" placeholder="01-reference.txt">
+        <label class="lbl">Пункт эталона (необязательно)</label><input id="referenceClause" type="text" placeholder="3.2">
+        <label><input id="referenceConfirmed" type="checkbox"> Подтверждаю применимость выбранного эталона</label>
         <button class="primary big" id="runBtn">Запустить анализ</button>
         <div id="runMsg" class="muted"></div>
         <p class="muted small">Вердикт «коллизия / совместимо» и выбор приоритетного значения принимают правила в коде.

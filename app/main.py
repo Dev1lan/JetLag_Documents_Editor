@@ -95,8 +95,8 @@ def analyze(payload: dict = Body(default={})):
         raise HTTPException(400, "В папке нет документов поддерживаемых форматов")
     try:
         res = run_pipeline(paths, backend=payload.get("backend") or llm.resolve_backend(None),
-                           analysis_date=payload.get("analysis_date") or None, log=lambda *_: None)
-    except llm.LLMError as e:
+                           analysis_date=payload.get("analysis_date") or None, log=lambda *_: None, reference=payload.get("reference"))
+    except (llm.LLMError, ValueError) as e:
         raise HTTPException(400, str(e)) from e
     res["run"]["corpus"] = corpus
     store.replace_analysis(res["documents"], res["claims"], res["indicators"], res["conflicts"], res["notes"], res["run"])
@@ -348,7 +348,7 @@ def apply(payload: dict = Body(default={})):
             continue
         r = write_outputs(dm[doc_id], eds, OUTPUT)
         files = {k: Path(r[k]).name for k in ("txt", "diff", "docx")}
-        store.add_edit(doc_id, {"files": files, "applied": r["applied"]})
+        store.add_edit(doc_id, {"source_sha256": dm[doc_id].get("sha256"), "files": files, "applied": r["applied"]})
         results.append({"doc_id": doc_id, "files": files, "applied": r["applied"], "diff": r["diff_text"]})
     if not results:
         raise HTTPException(400, "Нет принятых решений с правками")
@@ -383,8 +383,23 @@ def dashboard():
     docs = store.all("documents")
     real = [c for c in cs if not c.get("is_info")]
     st = Counter(c["status"] for c in real)
-    fixed = st["accepted"] + st["edited"]
-    closed = fixed + st["rejected"]
+    approved = st["accepted"] + st["edited"]
+    # Only edits matching the current decision and current source count as applied.
+    applied = set()
+    for edit in store.edits():
+        if edit.get("source_sha256") != next((d.get("sha256") for d in docs if d["doc_id"] == edit["doc_id"]), None):
+            continue
+        for span in edit.get("applied", []):
+            if span.get("skipped"):
+                continue
+            for c in real:
+                current = (c.get("decision") or {}).get("span")
+                if c["status"] in ("accepted", "edited") and current and all(
+                    current.get(k) == span.get(k) for k in ("doc_id", "start", "end", "new")
+                ):
+                    applied.add(c["conflict_id"])
+    fixed = len(applied)
+    closed = approved + st["rejected"]
     groups = {}
     for i in inds:
         g = groups.setdefault(i["group"], {"group": i["group"], "indicators": 0, "with_conflicts": 0, "conflicts": 0,
@@ -413,7 +428,11 @@ def dashboard():
         "conflicts_total": total, "critical": by_sev["critical"], "high": by_sev["high"],
         "fixed": fixed, "rejected": st["rejected"], "expert": st["expert"], "open": st["open"], "closed": closed,
         "info": len(cs) - total, "progress": round(closed / total, 3) if total else 1.0,
-        "all_resolved": st["open"] + st["expert"] == 0,
+        "review_complete": bool(run) and st["open"] + st["expert"] == 0,
+        "approved": approved, "applied": fixed, "pending_application": approved - fixed,
+        "verification_status": "pending_recheck" if fixed else "not_verified",
+        "resolution_label": "Ожидает повторной сверки" if fixed else "Устранение не проверено",
+        "all_resolved": False,
         "groups": sorted(groups.values(), key=lambda g: (-g["conflicts"], g["group"])),
         "by_type": dict(by_type), "by_severity": dict(by_sev), "by_status": dict(st), "per_doc": per_doc,
         "compatible": len([n for n in store.all("notes") if n.get("kind") == "compatible"]),

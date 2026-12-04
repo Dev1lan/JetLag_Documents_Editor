@@ -129,10 +129,10 @@ def find_links(docs: list[Document]) -> list[Link]:
 def apply_cancellations(docs: list[Document], links: list[Link], analysis_date: str) -> None:
     by_id = {d.doc_id: d for d in docs}
     for ln in links:
-        if ln.relation != "cancels":
+        if ln.relation != "cancels" or ln.typo:
             continue
         a, b = by_id[ln.src], by_id[ln.dst]
-        if a.version_date and a.version_date > analysis_date:
+        if not a.in_force or not (a.effective_date or a.version_date) or (a.effective_date or a.version_date) > analysis_date:
             continue
         if b.version_date and a.version_date and b.version_date > a.version_date:
             continue
