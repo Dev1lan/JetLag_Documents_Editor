@@ -1,0 +1,469 @@
+"""HTTP API и раздача одностраничного интерфейса «Сборщик правок»."""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+from collections import Counter, defaultdict
+from datetime import date, datetime
+from pathlib import Path
+
+from fastapi import Body, FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+
+from . import llm
+from .edits import edit_span, write_outputs
+from .export import export_docx, export_html, export_json
+from .metrics import evaluate
+from .pipeline import SUPPORTED, list_corpus, run_pipeline
+from .rules import SEV_ORDER
+from .store import Store
+
+ROOT = Path(__file__).resolve().parent.parent
+WORK = Path(os.environ.get("SBORSHCHIK_WORKSPACE", ROOT / "workspace"))
+OUTPUT = WORK / "output"
+UPLOADS = WORK / "uploads"
+GT_PATH = ROOT / "data" / "ground_truth.json"
+CORPORA = {"synthetic": ROOT / "data" / "synthetic", "open": ROOT / "data" / "open"}
+
+app = FastAPI(title="Сборщик правок", version="0.1.0")
+store = Store(WORK / "sborshchik.db")
+app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
+
+
+@app.get("/", response_class=HTMLResponse)
+def index():
+    return FileResponse(ROOT / "static" / "index.html")
+
+
+# ------------------------------------------------------------------ состояние / запуск
+
+def _corpus_folders() -> dict:
+    out = {}
+    for k, p in CORPORA.items():
+        if p.exists():
+            out[k] = {"path": str(p), "files": [f.name for f in list_corpus(p)]}
+    blind = ROOT / "data" / "blind"   # слепые контрольные наборы (рядом answer_key.json — эталон для scripts/eval.py)
+    if blind.exists():
+        for sub in sorted(blind.iterdir()):
+            if sub.is_dir() and list_corpus(sub):
+                out[f"blind/{sub.name}"] = {"path": str(sub), "files": [f.name for f in list_corpus(sub)]}
+    if UPLOADS.exists():
+        for sub in sorted(UPLOADS.iterdir(), reverse=True):
+            if sub.is_dir() and list_corpus(sub):
+                out[f"uploads/{sub.name}"] = {"path": str(sub), "files": [f.name for f in list_corpus(sub)]}
+    return out
+
+
+@app.get("/api/status")
+def status():
+    return {"backends": llm.available_backends(), "default_backend": llm.resolve_backend(None),
+            "anthropic_model": llm.ANTHROPIC_MODEL, "corpora": _corpus_folders(), "last_run": store.last_run(),
+            "today": date.today().isoformat()}
+
+
+@app.post("/api/upload")
+async def upload(files: list[UploadFile] = File(...)):
+    folder = UPLOADS / datetime.now().strftime("%Y%m%d-%H%M%S")
+    folder.mkdir(parents=True, exist_ok=True)
+    saved = []
+    for f in files:
+        name = Path(f.filename or "file.txt").name
+        if Path(name).suffix.lower() not in SUPPORTED:
+            continue
+        (folder / name).write_bytes(await f.read())
+        saved.append(name)
+    if not saved:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise HTTPException(400, "Нет файлов поддерживаемых форматов (TXT, DOCX, PDF, XLSX)")
+    return {"corpus": f"uploads/{folder.name}", "files": saved}
+
+
+@app.post("/api/analyze")
+def analyze(payload: dict = Body(default={})):
+    corpus = payload.get("corpus", "synthetic")
+    folders = _corpus_folders()
+    if corpus in folders:
+        folder = Path(folders[corpus]["path"])
+    elif payload.get("path"):
+        folder = Path(payload["path"]).expanduser()
+    else:
+        raise HTTPException(404, f"Корпус {corpus} не найден")
+    paths = list_corpus(folder)
+    if not paths:
+        raise HTTPException(400, "В папке нет документов поддерживаемых форматов")
+    try:
+        res = run_pipeline(paths, backend=payload.get("backend") or llm.resolve_backend(None),
+                           analysis_date=payload.get("analysis_date") or None, log=lambda *_: None)
+    except llm.LLMError as e:
+        raise HTTPException(400, str(e)) from e
+    res["run"]["corpus"] = corpus
+    store.replace_analysis(res["documents"], res["claims"], res["indicators"], res["conflicts"], res["notes"], res["run"])
+    return {"run": res["run"], "dashboard": dashboard()}
+
+
+# ------------------------------------------------------------------ чтение
+
+def _claims() -> dict:
+    return {c["claim_id"]: c for c in store.all("claims")}
+
+
+def _docs() -> dict:
+    return {d["doc_id"]: d for d in store.all("documents")}
+
+
+@app.get("/api/documents")
+def documents():
+    out = []
+    conflicts = store.all("conflicts")
+    for d in store.all("documents"):
+        x = {k: v for k, v in d.items() if k != "text"}
+        x["n_conflicts"] = sum(1 for c in conflicts if d["doc_id"] in (c["doc_a"], c["doc_b"]) and not c.get("is_info"))
+        out.append(x)
+    return out
+
+
+@app.get("/api/documents/{doc_id}")
+def document(doc_id: str):
+    d = store.get("documents", "doc_id", doc_id)
+    if not d:
+        raise HTTPException(404, "Документ не найден")
+    claims = store.all("claims", "WHERE doc_id=?", (doc_id,))
+    conflicts = store.all("conflicts")
+    status_by_claim: dict[str, list] = defaultdict(list)
+    for c in conflicts:
+        for k in ("claim_a", "claim_b"):
+            if c.get(k):
+                status_by_claim[c[k]].append({"conflict_id": c["conflict_id"], "severity": c["severity"],
+                                              "status": c["status"], "type": c["type"]})
+    marks = []
+    for c in claims:
+        cs = status_by_claim.get(c["claim_id"], [])
+        open_cs = [x for x in cs if x["status"] in ("open", "expert")]
+        marks.append({"claim_id": c["claim_id"], "indicator_id": c["indicator_id"], "start": c["value_start"],
+                      "end": c["value_end"], "quote_start": c["quote_start"], "quote_end": c["quote_end"],
+                      "kind": c["kind"], "conflicts": cs,
+                      "state": "conflict" if open_cs else ("resolved" if cs else "ok"),
+                      "severity": max((x["severity"] for x in cs), key=lambda s: SEV_ORDER[s], default=None)})
+    return {**d, "marks": marks}
+
+
+@app.get("/api/indicators")
+def indicators(group: str | None = None, only_conflicts: bool = False):
+    inds = store.all("indicators", "ORDER BY rank")
+    conflicts = store.all("conflicts")
+    by_ind = defaultdict(list)
+    for c in conflicts:
+        by_ind[c["indicator_id"]].append(c)
+    out = []
+    for i in inds:
+        if group and i["group"] != group:
+            continue
+        cs = [c for c in by_ind.get(i["indicator_id"], []) if not c.get("is_info")]
+        if only_conflicts and not cs:
+            continue
+        i["n_open"] = sum(1 for c in cs if c["status"] in ("open", "expert"))
+        i["n_closed"] = sum(1 for c in cs if c["status"] in ("accepted", "edited", "rejected"))
+        i["n_critical"] = sum(1 for c in cs if c["severity"] == "critical")
+        out.append(i)
+    return out
+
+
+@app.get("/api/indicators/{ind_id}")
+def indicator(ind_id: str):
+    ind = store.get("indicators", "indicator_id", ind_id)
+    if not ind:
+        raise HTTPException(404, "Показатель не найден")
+    cm = _claims()
+    dm = _docs()
+    mentions = []
+    for cid in ind["claims"]:
+        c = cm[cid]
+        d = dm[c["doc_id"]]
+        mentions.append({**c, "doc_title": d["title"], "doc_type_label": d["doc_type_label"],
+                         "priority_level": d["priority_level"], "version_date": d["version_date"],
+                         "doc_in_force": d["in_force"]})
+    mentions.sort(key=lambda m: (m["priority_level"], not m["doc_in_force"], m["doc_id"]))
+    conflicts = store.all("conflicts", "WHERE indicator_id=?", (ind_id,))
+    conflicts.sort(key=lambda c: (-SEV_ORDER[c["severity"]], c["conflict_id"]))
+    notes = store.all("notes", "WHERE indicator_id=?", (ind_id,))
+    return {"indicator": ind, "mentions": mentions, "conflicts": [_enrich(c, cm, dm) for c in conflicts],
+            "consistent": [n for n in notes if n.get("kind") == "consistent"],
+            "compatible": [n for n in notes if n.get("kind") == "compatible"]}
+
+
+def _enrich(c: dict, cm: dict, dm: dict) -> dict:
+    out = dict(c)
+    for k in ("claim_a", "claim_b"):
+        x = cm.get(c.get(k) or "")
+        if x:
+            d = dm[x["doc_id"]]
+            out[k + "_obj"] = {**x, "doc_title": d["title"], "priority_level": d["priority_level"],
+                               "doc_type_label": d["doc_type_label"], "version_date": d["version_date"],
+                               "doc_in_force": d["in_force"], "filename": d["filename"]}
+    return out
+
+
+@app.get("/api/conflicts")
+def conflicts(type: str | None = None, severity: str | None = None, status: str | None = None, doc: str | None = None,
+              source: str | None = None):
+    cm, dm = _claims(), _docs()
+    inds = {i["indicator_id"]: i for i in store.all("indicators")}
+    out = []
+    for c in store.all("conflicts"):
+        if type and c["type"] != type:
+            continue
+        if severity and c["severity"] != severity:
+            continue
+        if status and c["status"] != status:
+            continue
+        if doc and doc not in (c["doc_a"], c["doc_b"]):
+            continue
+        if source and c.get("source", "rules") != source:
+            continue
+        e = _enrich(c, cm, dm)
+        e["indicator_name"] = inds.get(c["indicator_id"], {}).get("name")
+        e["indicator_rank"] = inds.get(c["indicator_id"], {}).get("rank")
+        out.append(e)
+    out.sort(key=lambda c: (-SEV_ORDER[c["severity"]], c["indicator_rank"] or 999, c["conflict_id"]))
+    return out
+
+
+# ------------------------------------------------------------------ решения и правки
+
+def _value_text(w: dict, l: dict) -> str:
+    if w["kind"] != "numeric":
+        return w["value_raw"]
+    q = w["quote"]
+    num_unit = q[w["num_start"] - w["quote_start"]:w["num_end"] - w["quote_start"]]
+    src = num_unit if w.get("bound") == l.get("bound") else w["value_raw"]
+    return src if src.endswith("мес.") else re.sub(r"[.\s]+$", "", src)
+
+
+@app.post("/api/conflicts/{cid}/decision")
+def decide(cid: str, payload: dict = Body(...)):
+    c = store.get("conflicts", "conflict_id", cid)
+    if not c:
+        raise HTTPException(404, "Коллизия не найдена")
+    action = payload.get("action")
+    if action not in ("accept", "choose", "edit", "reject", "expert", "reopen"):
+        raise HTTPException(400, "Неизвестное действие")
+    cm = _claims()
+    target = winner = None
+    new_value = None
+    if action == "accept":
+        if not c.get("target_claim") or not c.get("proposed_value"):
+            raise HTTPException(400, "Нет автоматического предложения (требуется решение эксперта): выберите значение или измените вручную")
+        target, winner = cm[c["target_claim"]], cm.get(c.get("winner_claim") or "")
+        new_value = c["proposed_value"]
+        if target["kind"] == "modality" and winner:
+            new_value = winner["quote"]
+    elif action == "choose":
+        chosen = payload.get("claim_id")
+        if chosen not in (c["claim_a"], c["claim_b"]):
+            raise HTTPException(400, "Выберите одно из двух утверждений коллизии")
+        winner = cm[chosen]
+        other = c["claim_b"] if chosen == c["claim_a"] else c["claim_a"]
+        target = cm.get(other)
+        if target is None or target.get("source") == "registry":
+            raise HTTPException(400, "Это утверждение нельзя править (запись реестра)")
+        new_value = winner["quote"] if target["kind"] == "modality" else _value_text(winner, target)
+    elif action == "edit":
+        new_value = (payload.get("value") or "").strip()
+        if not new_value:
+            raise HTTPException(400, "Укажите новое значение")
+        target = cm.get(payload.get("claim_id") or c.get("target_claim") or c["claim_b"])
+        if target is None or target.get("source") == "registry":
+            raise HTTPException(400, "Это утверждение нельзя править")
+    span = None
+    if target is not None and new_value is not None:
+        s, e, nv = edit_span(c, target, winner, new_value, action)
+        span = {"start": s, "end": e, "new": nv, "doc_id": target["doc_id"], "claim_id": target["claim_id"]}
+    dec = store.add_decision(c, action, payload.get("claim_id"), payload.get("comment", ""), payload.get("user", "эксперт"),
+                             target["doc_id"] if target else None, target["value_raw"] if target else None, new_value)
+    c = store.get("conflicts", "conflict_id", cid)
+    c["decision"]["span"] = span
+    with store.lock:
+        import json as _json
+        store.conn.execute("UPDATE conflicts SET data=? WHERE conflict_id=?", (_json.dumps(c, ensure_ascii=False), cid))
+        store.conn.commit()
+    # та же правка закрывает родственные коллизии (тот же исправляемый фрагмент, то же новое значение)
+    siblings = []
+    if span and action in ("accept", "choose", "edit"):
+        for o in store.all("conflicts"):
+            od = o.get("decision") or {}
+            if o["conflict_id"] == cid or o["status"] != "open":
+                continue
+            if target["claim_id"] in (o["claim_a"], o["claim_b"]) and (
+                    o.get("target_claim") == target["claim_id"] or o.get("expert_required")) and (
+                    o.get("proposed_value") in (None, c.get("proposed_value"), new_value) or target["kind"] == "modality"):
+                store.add_decision(o, action, payload.get("claim_id"), f"та же правка, что в {cid}", "авто",
+                                   target["doc_id"], target["value_raw"], new_value)
+                o = store.get("conflicts", "conflict_id", o["conflict_id"])
+                o["decision"]["span"] = span
+                with store.lock:
+                    import json as _json
+                    store.conn.execute("UPDATE conflicts SET data=? WHERE conflict_id=?",
+                                       (_json.dumps(o, ensure_ascii=False), o["conflict_id"]))
+                    store.conn.commit()
+                siblings.append(o["conflict_id"])
+    return {"decision": dec, "conflict": c, "siblings": siblings, "dashboard": dashboard()}
+
+
+@app.post("/api/accept-all")
+def accept_all(payload: dict = Body(default={})):
+    """Принять по умолчанию все автоматические предложения: значение заменяется на значение из документа
+    более высокого приоритета (иерархия / новая редакция). Коллизии, где нужен эксперт, не трогаются."""
+    accepted, skipped = [], []
+    for c in store.all("conflicts"):
+        cur = store.get("conflicts", "conflict_id", c["conflict_id"])
+        if cur["status"] != "open" or cur.get("is_info"):
+            continue
+        if cur.get("expert_required") or cur.get("needs_confirmation") or not cur.get("target_claim") \
+                or not cur.get("proposed_value"):
+            skipped.append(cur["conflict_id"])
+            continue
+        decide(cur["conflict_id"], {"action": "accept", "user": payload.get("user", "эксперт"),
+                                    "comment": "принято пакетно: значение документа более высокого приоритета"})
+        accepted.append(cur["conflict_id"])
+    return {"accepted": accepted, "skipped_expert": skipped, "dashboard": dashboard()}
+
+
+@app.post("/api/apply")
+def apply(payload: dict = Body(default={})):
+    only = payload.get("doc_id")
+    dm = _docs()
+    by_doc = defaultdict(list)
+    for c in store.all("conflicts"):
+        d = c.get("decision") or {}
+        sp = d.get("span")
+        if c["status"] in ("accepted", "edited") and sp:
+            by_doc[sp["doc_id"]].append({**sp, "conflict_id": c["conflict_id"]})
+    if only:
+        by_doc = {only: by_doc.get(only, [])}
+    results = []
+    for doc_id, eds in by_doc.items():
+        if not eds:
+            continue
+        r = write_outputs(dm[doc_id], eds, OUTPUT)
+        files = {k: Path(r[k]).name for k in ("txt", "diff", "docx")}
+        store.add_edit(doc_id, {"files": files, "applied": r["applied"]})
+        results.append({"doc_id": doc_id, "files": files, "applied": r["applied"], "diff": r["diff_text"]})
+    if not results:
+        raise HTTPException(400, "Нет принятых решений с правками")
+    return {"results": results, "note": "Исходные файлы не изменены; правки записаны в копии (папка output/)."}
+
+
+@app.get("/api/output/{name}")
+def output_file(name: str):
+    p = (OUTPUT / name).resolve()
+    if OUTPUT.resolve() not in p.parents or not p.exists():
+        raise HTTPException(404, "Файл не найден")
+    return FileResponse(p, filename=p.name)
+
+
+@app.get("/api/journal")
+def journal():
+    return {"decisions": store.decisions(), "edits": store.edits()}
+
+
+@app.post("/api/journal/reset")
+def journal_reset():
+    store.reset_decisions()
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ дашборд / метрики / экспорт
+
+@app.get("/api/dashboard")
+def dashboard():
+    inds = store.all("indicators")
+    cs = store.all("conflicts")
+    docs = store.all("documents")
+    real = [c for c in cs if not c.get("is_info")]
+    st = Counter(c["status"] for c in real)
+    fixed = st["accepted"] + st["edited"]
+    closed = fixed + st["rejected"]
+    groups = {}
+    for i in inds:
+        g = groups.setdefault(i["group"], {"group": i["group"], "indicators": 0, "with_conflicts": 0, "conflicts": 0,
+                                           "critical": 0, "closed": 0, "open": 0})
+        g["indicators"] += 1
+        mine = [c for c in real if c["indicator_id"] == i["indicator_id"]]
+        if mine:
+            g["with_conflicts"] += 1
+        g["conflicts"] += len(mine)
+        g["critical"] += sum(1 for c in mine if c["severity"] == "critical")
+        g["closed"] += sum(1 for c in mine if c["status"] in ("accepted", "edited", "rejected"))
+        g["open"] += sum(1 for c in mine if c["status"] in ("open", "expert"))
+    per_doc = []
+    for d in docs:
+        mine = [c for c in real if d["doc_id"] in (c["doc_a"], c["doc_b"])]
+        per_doc.append({"doc_id": d["doc_id"], "title": d["title"], "priority_level": d["priority_level"],
+                        "in_force": d["in_force"], "claims": d.get("n_claims", 0), "conflicts": len(mine),
+                        "open": sum(1 for c in mine if c["status"] in ("open", "expert")),
+                        "critical": sum(1 for c in mine if c["severity"] == "critical")})
+    by_type = Counter(c["type"] for c in cs)
+    by_sev = Counter(c["severity"] for c in real)
+    total = len(real)
+    run = store.last_run() or {}
+    return {
+        "indicators_total": len(inds), "indicators_with_conflicts": sum(g["with_conflicts"] for g in groups.values()),
+        "conflicts_total": total, "critical": by_sev["critical"], "high": by_sev["high"],
+        "fixed": fixed, "rejected": st["rejected"], "expert": st["expert"], "open": st["open"], "closed": closed,
+        "info": len(cs) - total, "progress": round(closed / total, 3) if total else 1.0,
+        "all_resolved": st["open"] + st["expert"] == 0,
+        "groups": sorted(groups.values(), key=lambda g: (-g["conflicts"], g["group"])),
+        "by_type": dict(by_type), "by_severity": dict(by_sev), "by_status": dict(st), "per_doc": per_doc,
+        "compatible": len([n for n in store.all("notes") if n.get("kind") == "compatible"]),
+        "edits": len(store.edits()), "run": run,
+    }
+
+
+@app.get("/api/metrics")
+def metrics():
+    m = evaluate(GT_PATH, store.all("documents"), list(_claims().values()), store.all("conflicts"))
+    return m or {"applicable": False, "reason": "Нет разметки"}
+
+
+def _state() -> dict:
+    return {"documents": store.all("documents"), "claims": list(_claims().values()),
+            "indicators": store.all("indicators", "ORDER BY rank"),
+            "conflicts": sorted(store.all("conflicts"), key=lambda c: (-SEV_ORDER[c["severity"]], c["conflict_id"])),
+            "notes": store.all("notes"), "decisions": store.decisions(), "edits": store.edits(),
+            "run": store.last_run(), "dashboard": dashboard(), "metrics": metrics()}
+
+
+@app.get("/api/export/json")
+def export_json_ep():
+    return JSONResponse(export_json(_state()), headers={"Content-Disposition": 'attachment; filename="sborshchik_report.json"'})
+
+
+@app.get("/api/export/html")
+def export_html_ep(download: bool = False):
+    h = export_html(_state())
+    headers = {"Content-Disposition": 'attachment; filename="sborshchik_report.html"'} if download else {}
+    return HTMLResponse(h, headers=headers)
+
+
+@app.get("/api/export/docx")
+def export_docx_ep():
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    p = OUTPUT / "sborshchik_report.docx"
+    export_docx(_state(), p)
+    return FileResponse(p, filename=p.name)
+
+
+@app.get("/api/export/journal.csv")
+def export_journal_csv():
+    import csv
+    import io
+    buf = io.StringIO()
+    rows = store.decisions()
+    w = csv.DictWriter(buf, fieldnames=list(rows[0].keys()) if rows else ["id"])
+    w.writeheader()
+    for r in rows:
+        w.writerow(r)
+    return Response(buf.getvalue().encode("utf-8-sig"), media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="journal.csv"'})

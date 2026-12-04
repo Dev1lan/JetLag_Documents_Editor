@@ -1,0 +1,222 @@
+{
+ "conflicts": [
+  {
+   "id": "S1-C1",
+   "type": "unit",
+   "a": {
+    "file": "03_reglament_to_shassi_red3.txt",
+    "clause": "2.1",
+    "quote": "Износ тормозного диска допускается не более 1800 мкм"
+   },
+   "b_any": [
+    {
+     "file": "01_normy_shassi.txt",
+     "clause": "2.1",
+     "quote": "Износ тормозного диска не должен превышать 1,5 мм"
+    },
+    {
+     "file": "02_standart_shassi.txt",
+     "clause": "4.1",
+     "quote": "Предельный износ тормозного диска — 1,5 мм"
+    }
+   ],
+   "winner_any": [
+    "01_normy_shassi.txt",
+    "02_standart_shassi.txt"
+   ],
+   "rule": "hierarchy",
+   "decisive": "1800 мкм = 1,8 мм > 1,5 мм; норматив/стандарт выше регламента"
+  },
+  {
+   "id": "S1-C2",
+   "type": "boolean",
+   "a": {
+    "file": "03_reglament_to_shassi_red3.txt",
+    "clause": "2.2",
+    "quote": "Контровка гаек крепления колёс: не требуется"
+   },
+   "b_any": [
+    {
+     "file": "02_standart_shassi.txt",
+     "clause": "4.2",
+     "quote": "Контровка гаек крепления колёс — обязательна"
+    }
+   ],
+   "winner_any": [
+    "02_standart_shassi.txt"
+   ],
+   "rule": "hierarchy",
+   "decisive": "да/нет расходятся; стандарт выше регламента"
+  },
+  {
+   "id": "S1-C3",
+   "type": "date",
+   "a": {
+    "file": "03_reglament_to_shassi_red3.txt",
+    "clause": "3.4",
+    "quote": "Проверка давления азота в амортизационной стойке — один раз в 60 сут"
+   },
+   "b_any": [
+    {
+     "file": "01_normy_shassi.txt",
+     "clause": "3.2",
+     "quote": "Проверка давления азота в амортизационной стойке выполняется не реже одного раза в 30 сут"
+    }
+   ],
+   "winner_any": [
+    "01_normy_shassi.txt"
+   ],
+   "rule": "hierarchy",
+   "decisive": "60 сут против 30 сут"
+  },
+  {
+   "id": "S1-C4",
+   "type": "revision",
+   "a": {
+    "file": "04_instrukciya_osmotr_shassi.txt",
+    "clause": "1.2",
+    "quote": "разработана на основании Регламента технического обслуживания шасси, редакция 2"
+   },
+   "b_any": [
+    {
+     "file": "03_reglament_to_shassi_red3.txt",
+     "clause": "",
+     "quote": "Редакция 3. Вводится взамен редакции 2"
+    }
+   ],
+   "winner_any": [
+    "03_reglament_to_shassi_red3.txt"
+   ],
+   "rule": "newer_version",
+   "decisive": "ссылка на отменённую редакцию 2"
+  },
+  {
+   "id": "S1-C5",
+   "type": "modality",
+   "a": {
+    "file": "04_instrukciya_osmotr_shassi.txt",
+    "clause": "4.1",
+    "quote": "Допускается продолжить эксплуатацию до ближайшего планового технического обслуживания при трещине тормозного диска"
+   },
+   "b_any": [
+    {
+     "file": "01_normy_shassi.txt",
+     "clause": "2.2",
+     "quote": "Эксплуатация воздушного судна при наличии трещин на тормозном диске запрещается"
+    }
+   ],
+   "winner_any": [
+    "01_normy_shassi.txt"
+   ],
+   "rule": "hierarchy",
+   "decisive": "допускается против запрещается"
+  },
+  {
+   "id": "S1-C6",
+   "type": "internal",
+   "a": {
+    "file": "05_programma_ispytaniy_tormoza.txt",
+    "clause": "2.1",
+    "quote": "Количество циклов торможения при ресурсных испытаниях — 500 циклов"
+   },
+   "b_any": [
+    {
+     "file": "05_programma_ispytaniy_tormoza.txt",
+     "clause": "",
+     "quote": "Количество циклов торможения | 450 циклов"
+    }
+   ],
+   "winner_any": [
+    "expert"
+   ],
+   "rule": "expert",
+   "decisive": "внутреннее противоречие в одном документе"
+  }
+ ],
+ "compatible": [
+  {
+   "id": "S1-K1",
+   "a": {
+    "file": "01_normy_shassi.txt",
+    "clause": "3.1",
+    "quote": "9,8 МПа"
+   },
+   "b": {
+    "file": "04_instrukciya_osmotr_shassi.txt",
+    "clause": "3.1",
+    "quote": "100 кгс/см²"
+   },
+   "why": "100 кгс/см² = 9,81 МПа"
+  },
+  {
+   "id": "S1-K2",
+   "a": {
+    "file": "02_standart_shassi.txt",
+    "clause": "5.1",
+    "quote": "10,0 кгс/см²"
+   },
+   "b": {
+    "file": "02_standart_shassi.txt",
+    "clause": "5.2",
+    "quote": "11,0 кгс/см²"
+   },
+   "why": "разные условия (ниже −30 °C)"
+  },
+  {
+   "id": "S1-K3",
+   "a": {
+    "file": "03_reglament_to_shassi_red3.txt",
+    "clause": "3.1",
+    "quote": "300 лётных часов"
+   },
+   "b": {
+    "file": "03_reglament_to_shassi_red3.txt",
+    "clause": "3.2",
+    "quote": "150 лётных часов"
+   },
+   "why": "частное требование — грунтовые аэродромы"
+  },
+  {
+   "id": "S1-K4",
+   "a": {
+    "file": "02_standart_shassi.txt",
+    "clause": "6.1",
+    "quote": "один раз в год"
+   },
+   "b": {
+    "file": "03_reglament_to_shassi_red3.txt",
+    "clause": "3.3",
+    "quote": "каждые 12 мес"
+   },
+   "why": "год = 12 мес"
+  },
+  {
+   "id": "S1-K5",
+   "a": {
+    "file": "01_normy_shassi.txt",
+    "clause": "2.1",
+    "quote": "1,5 мм"
+   },
+   "b": {
+    "file": "02_standart_shassi.txt",
+    "clause": "4.1",
+    "quote": "1,5 мм"
+   },
+   "why": "совпадают"
+  },
+  {
+   "id": "S1-K6",
+   "a": {
+    "file": "04_instrukciya_osmotr_shassi.txt",
+    "clause": "3.2",
+    "quote": "10 кгс/см²"
+   },
+   "b": {
+    "file": "02_standart_shassi.txt",
+    "clause": "5.2",
+    "quote": "11,0 кгс/см²"
+   },
+   "why": "инструкция — общий случай, 11 — ниже −30 °C"
+  }
+ ]
+}

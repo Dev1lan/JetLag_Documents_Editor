@@ -1,0 +1,146 @@
+"""Оркестрация конвейера: загрузка → реестр редакций → извлечение (правила ± LLM) → каталог → коллизии → БД."""
+from __future__ import annotations
+
+import json
+import re
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+from pathlib import Path
+
+from . import llm
+from .detect import analyze
+from .extract import build_registry, claims_from_llm, extract_document, merge_claims
+from .extract import Claim
+from .ingest import Document, load_document, resolve_revisions
+from .links import apply_cancellations, find_links, norm_code
+
+SUPPORTED = {".txt", ".docx", ".pdf", ".xlsx", ".md"}
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def list_corpus(folder: Path) -> list[Path]:
+    return sorted(p for p in Path(folder).iterdir()
+                  if p.is_file() and p.suffix.lower() in SUPPORTED and not p.name.startswith((".", "~$"))
+                  and p.name.upper() not in ("SOURCES.MD", "README.MD"))
+
+
+def load_corpus(paths: list[Path]) -> list[Document]:
+    docs = []
+    used = set()
+    for i, p in enumerate(paths, 1):
+        d = load_document(p, f"DOC-{i:03d}")
+        if d.doc_id in used:  # дубли doc_id из шапок — переименовываем
+            d.doc_id = f"{d.doc_id}-{i}"
+            for f in d.fragments:
+                f.doc_id = d.doc_id
+        used.add(d.doc_id)
+        docs.append(d)
+    return docs
+
+
+def fingerprint(c: dict, claims: dict) -> str:
+    a = claims.get(c["claim_a"], {})
+    b = claims.get(c["claim_b"] or "", {})
+    return "|".join([c["type"], a.get("doc_id", ""), a.get("clause", ""), a.get("value_raw", ""),
+                     b.get("doc_id", ""), b.get("clause", ""), b.get("value_raw", "")])
+
+
+def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str | None = None,
+                 registry_extra: list[dict] | None = None, log=print, pair_checker=None) -> dict:
+    """pair_checker — подмена проверки пар LLM (для тестов); по умолчанию берётся из бэкенда."""
+    t0 = time.time()
+    analysis_date = analysis_date or date.today().isoformat()
+    backend = llm.resolve_backend(backend)
+    docs = load_corpus(paths)
+    resolve_revisions(docs, analysis_date)
+    links = find_links(docs)
+    apply_cancellations(docs, links, analysis_date)
+    reg_file = ROOT / "data" / "registry.json"
+    extra = registry_extra if registry_extra is not None else (json.loads(reg_file.read_text("utf-8")) if reg_file.exists() else [])
+    registry = build_registry(docs, extra)
+
+    rule_claims = []
+    for d in docs:
+        rule_claims.extend(extract_document(d, registry))
+    llm_stats = {}
+    claims = rule_claims
+    if backend != "rules":
+        llm_claims = []
+
+        def one(d):
+            try:
+                raw, info = llm.extract_with_llm(backend, d)
+                got, st = claims_from_llm(d, raw, registry)
+                return d.doc_id, got, {**info, **st}
+            except Exception as e:  # noqa: BLE001 — отказ LLM не должен ронять анализ: остаются правила
+                return d.doc_id, [], {"error": str(e)[:300]}
+
+        workers = 4 if backend in ("claude_cli", "anthropic") else 2
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            for doc_id, got, st in ex.map(one, docs):
+                llm_stats[doc_id] = st
+                llm_claims.extend(got)
+                log(f"LLM {backend}: {doc_id}: {st}")
+        claims = merge_claims(rule_claims, llm_claims)
+    # упоминания документов корпуса по номеру (отмена / дополнение / ссылка / опечатка в номере)
+    link_claims = []
+    for ln in links:
+        rel_label = {"cancels": "отменяет", "supplements": "дополняет", "mentions": "ссылается на",
+                     "historic": "упоминает отменённый"}[ln.relation]
+        link_claims.append(Claim(
+            claim_id="", doc_id=ln.src, frag_id=ln.frag_id, kind="reference", location=ln.location, clause=ln.clause,
+            line_no=ln.line_no, quote=ln.quote, quote_start=ln.quote_start, quote_end=ln.quote_end, context=ln.context,
+            attribute="ссылка на документ", entity=ln.code, name=f"Ссылка на {ln.code}", key_attr="ссылка",
+            key_entity=["doc:" + norm_code(ln.code)], condition=rel_label, condition_key=["__link__", ln.relation, ln.dst],
+            value_raw=ln.mention, value_start=ln.m_start, value_end=ln.m_end, num_start=ln.m_start, num_end=ln.m_end,
+            ref_code=ln.code, ref_rev="", value_type="reference", dim="reference",
+            value_display=f"{rel_label} {ln.dst}" + (f" (номер записан с отличием в {ln.distance} симв.)" if ln.typo else ""),
+            confidence=0.8 if ln.typo else 0.95))
+    claims = claims + link_claims
+    lang = {}
+    for d in docs:
+        letters = re.findall(r"[A-Za-zА-Яа-яЁё]", d.text)
+        cyr = sum(1 for ch in letters if re.match(r"[А-Яа-яЁё]", ch))
+        lang[d.doc_id] = "ru" if not letters or cyr / len(letters) >= 0.5 else "en"
+        for c in claims:
+            if c.doc_id == d.doc_id:
+                c.in_force = d.in_force
+    claims.sort(key=lambda c: (c.doc_id, c.quote_start, c.value_start))
+    for n, c in enumerate(claims, 1):
+        c.claim_id = f"CLM-{n:04d}"
+
+    term_checker = llm.make_term_checker(backend)
+    pair_checker = pair_checker or llm.make_pair_checker(backend)
+    res = analyze(claims, {d.doc_id: d for d in docs}, registry, term_checker, pair_checker)
+    claims = claims + res["pair_claims"]
+    run_links = [{"src": l.src, "dst": l.dst, "relation": l.relation, "typo": l.typo, "mention": l.mention,
+                  "location": l.location} for l in links]
+    all_claims = {c.claim_id: c.to_dict() for c in claims + res["registry_claims"]}
+    for cf in res["conflicts"]:
+        cf["fingerprint"] = fingerprint(cf, all_claims)
+    run = {
+        "backend": backend, "analysis_date": analysis_date, "n_docs": len(docs), "n_claims": len(claims),
+        "n_indicators": len(res["indicators"]), "n_conflicts": len(res["conflicts"]),
+        "llm_stats": llm_stats, "llm_pairs": res["pair_checks"], "duration_s": round(time.time() - t0, 2),
+        "files": [str(p) for p in paths], "links": run_links,
+        "registry": {v["code"]: {"current": v.get("current"), "revisions": v["revisions"]} for v in registry.values()},
+    }
+    doc_dicts = []
+    for d in docs:
+        m = d.meta()
+        m["text"] = d.text
+        m["path"] = d.path
+        m["retrieved"] = d.header.get("retrieved", "")
+        m["n_claims"] = sum(1 for c in claims if c.doc_id == d.doc_id)
+        m["language"] = lang[d.doc_id]
+        m["warning"] = ("Документ не на русском языке: детерминированные правила извлекают из него только номера "
+                        "документов; для показателей используйте LLM-бэкенд." if lang[d.doc_id] != "ru" else "")
+        doc_dicts.append(m)
+    for n in res["compatible"]:
+        n["kind"] = "compatible"
+    for n in res["consistent"]:
+        n["kind"] = "consistent"
+    return {"documents": doc_dicts, "claims": list(all_claims.values()), "indicators": res["indicators"],
+            "conflicts": res["conflicts"], "notes": res["compatible"] + res["consistent"],
+            "n_compatible": len(res["compatible"]), "run": run}

@@ -1,0 +1,58 @@
+# Local environment variables
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+
+# Local editor and system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.tox/
+
+# JavaScript
+node_modules/
+.next/
+.vite/
+
+# Build and test output
+build/
+dist/
+coverage/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+*.log
+
+# Local analysis data and generated files
+/workspace/
+/cache/
+/tmp/
+/.uv-cache/
+/test-results/
+/playwright-report/
+# Local baseline retained for comparison
+/upstream/
+
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*

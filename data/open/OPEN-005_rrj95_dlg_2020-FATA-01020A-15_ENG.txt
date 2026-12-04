@@ -1,0 +1,82 @@
+doc_id: OPEN-005
+title: Airworthiness Directive No. 2020-FATA-01020A-15 dated 31.12.2020 (ДЛГ № 2020-FATA-01020A-15, официальная англоязычная версия Росавиации). Applicability — RRJ-95 aeroplanes
+doc_type: директива
+version_date: 2020-12-31
+priority_level: 1
+source_url: https://favt.gov.ru/public/plg/dlg/ДЛГ_2020-FATA-01020А-15_31.12.2020_ENG.pdf
+retrieved_at: 2026-12-04
+created_for_testing: false
+---
+[стр. 1]
+                                        RUSSIAN FEDERATION
+                           MINISTER OF TRANSPORT OF RUSSIAN FEDERATION
+                               FEDERAL AVIATION TRANSPORT AGENCY
+
+                              AIRWORTHINESS DIRECTIVE
+
+                 31 December 2020                                                  № 2020-FATA-01020A-15
+
+                                        Applicability -RRJ-95 aeroplanes
+
+                                      State of Design - Russian Federation
+
+C orrective action s describ ed herein are m and atory. No operator m ay op erate an A /С to w h ich this A D ap p lies, excep t in
+
+      During the operation o f RRJ-95 aeroplane (hereinafter- AC) with implemented
+Airworthiness Directive № 2020-FATA-01020A-04 the cases o f incorrect slide
+operation during scheduled maintenance while opening the doors manually with the
+damper non operative were detective. Based upon the results o f additional investigation
+it is defined a need to amend the manual door opening procedure in case if slide
+emergency extension with the installation of additional placards instructing the correct
+opening procedure of a door. To maintain the continued airworthiness
+
+        IT IS PROPOSED:
+
+     1.         During nearest maintenance DY- Check on aeroplane RRJ-95 with door
+arms p/n A 415406-001 Rev.E, A 415406-003 Rev.E, A 4 15406-005 Rev.E and
+A 415406-006 Rev.E to install new and shift earlier installed placards:
+
+            on front passenger door (see Fig.l, Fig.4, Fig.5 of the Technical Decision
+        № RRJ0000-OR-470-4950 ( hereinafter- Decision) - attached);
+
+              on front service door (see Fig. 2, Fig.4, Fig.5 of mentioned above
+        Decision);
+
+              on rear passenger and service door (see Fig.3, Fig.4, Fig.5 o f mentioned
+        above Decision);
+
+      In accordance with AMM task № 11-00-00-900-801 «Application and removal of
+inscriptions».
+
+[стр. 2]
+      NOTICE: In case an aeroplane has at least one door arm p/n A 415406-001
+Rev.E, A 415406-003 Rev.E, A 415406-005 Rev.E и A 4 15406-006 Rev.E - the
+requirements of the Technical decision RRJ0000-OR-470-4159/A (see Airworthiness
+Directive № 2020-FATA-01020A-04 dated 11.03.2020) must be fully completed.
+
+       2.     Upon the fulfilling of paragraph 1 of this Airworthiness Directive
+(hereinafter- Directive) to perform the opening o f entrance and service doors manually
+with emergency slide extension in accordance with AMM task 52-10-00-010-802
+«Opening of entrance and service doors in manual or automatic modes with emergency
+slide extension» and Chapters 03.60 and 10.30 of Cabin Crew Operational Manual
+accordingly.
+       3.    To continue aeroplane standard operation with door arms p/n A 415406-001
+Rev.E,         A 4 15406-003        Rev.E,         A 415406-005          Rev.E      and
+A 415406-006 Rev.E in accordance with this Technical decision № RRJ0000-OR-470-
+4950 till the SB implementation RRJ-52-00485-БД «Doors, hatches, access doors -
+Passenger and crew doors - Replacement of EPAS», but no later 30.11.2023.
+       4.    This Directive is an addition to the requirements o f Directive 2020-FATA-
+01020A-04 and does not supersede applicability o f the original one.
+       5.    The results of completion of tasks stipulated by paragraphs 1, 2, o f this
+Airworthiness Directive (hereinafter - Directive) are to be reported to Operational
+Situation Center «Irkut Corporation»- customercare@scac.ru.
+       6.    In case o f non-conformities are detected when pursuing the paragraphs 1, 2
+of this Directive - follow the recommendations of aeroplane manufacturer.
+
+      Appendix:        Technical       Decision       №         RRJ0000-OR-470-4950
+on 14 pages, 1 copy.
+
+Deputy Director
+Federal Aviation Transport Agency                                       A.A. Novgorodov
+
+                                           2

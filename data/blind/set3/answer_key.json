@@ -1,0 +1,230 @@
+{
+ "conflicts": [
+  {
+   "id": "S3-C1",
+   "type": "date",
+   "a": {
+    "file": "03_reglament_to_nesushchey_red2.txt",
+    "clause": "2.1",
+    "quote": "Проверка огнетушителей выполняется один раз в год"
+   },
+   "b_any": [
+    {
+     "file": "01_pravila_te_vertoletov.txt",
+     "clause": "3.1",
+     "quote": "подлежат проверке не реже одного раза в шесть месяцев"
+    }
+   ],
+   "winner_any": [
+    "01_pravila_te_vertoletov.txt"
+   ],
+   "rule": "hierarchy",
+   "decisive": "год против 6 мес"
+  },
+  {
+   "id": "S3-C2",
+   "type": "unit",
+   "a": {
+    "file": "03_reglament_to_nesushchey_red2.txt",
+    "clause": "2.3",
+    "quote": "Момент затяжки болтов крепления лопасти — 15 кгс·м"
+   },
+   "b_any": [
+    {
+     "file": "02_standart_nesushchaya_sistema.txt",
+     "clause": "6.3",
+     "quote": "Момент затяжки болтов крепления лопасти — 120 Н·м"
+    }
+   ],
+   "winner_any": [
+    "02_standart_nesushchaya_sistema.txt"
+   ],
+   "rule": "hierarchy",
+   "decisive": "15 кгс·м = 147 Н·м ≠ 120 Н·м"
+  },
+  {
+   "id": "S3-C3",
+   "type": "revision",
+   "a": {
+    "file": "04_instrukciya_podgotovka_k_poletu.txt",
+    "clause": "1.3",
+    "quote": "редакция 1"
+   },
+   "b_any": [
+    {
+     "file": "03_reglament_to_nesushchey_red2.txt",
+     "clause": "",
+     "quote": "Редакция 2 (взамен редакции 1)"
+    }
+   ],
+   "winner_any": [
+    "03_reglament_to_nesushchey_red2.txt"
+   ],
+   "rule": "newer_version",
+   "decisive": "ссылка на отменённую редакцию 1"
+  },
+  {
+   "id": "S3-C4",
+   "type": "modality",
+   "a": {
+    "file": "04_instrukciya_podgotovka_k_poletu.txt",
+    "clause": "5.1",
+    "quote": "допускается выполнение полёта до аэродрома базирования"
+   },
+   "b_any": [
+    {
+     "file": "01_pravila_te_vertoletov.txt",
+     "clause": "4.2",
+     "quote": "Полёты при срабатывании сигнализатора стружки в масле главного редуктора запрещаются"
+    }
+   ],
+   "winner_any": [
+    "01_pravila_te_vertoletov.txt"
+   ],
+   "rule": "hierarchy",
+   "decisive": "допускается против запрещается"
+  },
+  {
+   "id": "S3-C5",
+   "type": "numeric",
+   "a": {
+    "file": "04_instrukciya_podgotovka_k_poletu.txt",
+    "clause": "5.2",
+    "quote": "Люфт в шарнирах автомата перекоса — не более 0,8 мм"
+   },
+   "b_any": [
+    {
+     "file": "01_pravila_te_vertoletov.txt",
+     "clause": "4.1",
+     "quote": "Люфт в шарнирах автомата перекоса не должен превышать 0,5 мм"
+    },
+    {
+     "file": "02_standart_nesushchaya_sistema.txt",
+     "clause": "6.1",
+     "quote": "Люфт в шарнирах автомата перекоса — не более 500 мкм"
+    }
+   ],
+   "winner_any": [
+    "01_pravila_te_vertoletov.txt",
+    "02_standart_nesushchaya_sistema.txt"
+   ],
+   "rule": "hierarchy",
+   "decisive": "0,8 мм против 0,5 мм"
+  },
+  {
+   "id": "S3-C6",
+   "type": "internal",
+   "a": {
+    "file": "05_protokol_ispytaniy_visenie.txt",
+    "clause": "3.2",
+    "quote": "Продолжительность испытаний на висении — 30 мин"
+   },
+   "b_any": [
+    {
+     "file": "05_protokol_ispytaniy_visenie.txt",
+     "clause": "",
+     "quote": "Продолжительность висения | 45 мин"
+    }
+   ],
+   "winner_any": [
+    "expert"
+   ],
+   "rule": "expert",
+   "decisive": "внутреннее противоречие протокола"
+  },
+  {
+   "id": "S3-C7",
+   "type": "terminology",
+   "a": {
+    "file": "02_standart_nesushchaya_sistema.txt",
+    "clause": "3.2",
+    "quote": "межремонтный ресурс: Календарная продолжительность"
+   },
+   "b_any": [
+    {
+     "file": "01_pravila_te_vertoletov.txt",
+     "clause": "1.4",
+     "quote": "Межремонтный ресурс — наработка вертолёта или изделия в лётных часах"
+    }
+   ],
+   "winner_any": [
+    "01_pravila_te_vertoletov.txt",
+    "expert"
+   ],
+   "rule": "hierarchy",
+   "decisive": "разные определения термина"
+  }
+ ],
+ "compatible": [
+  {
+   "id": "S3-K1",
+   "a": {
+    "file": "01_pravila_te_vertoletov.txt",
+    "clause": "4.1",
+    "quote": "0,5 мм"
+   },
+   "b": {
+    "file": "02_standart_nesushchaya_sistema.txt",
+    "clause": "6.1",
+    "quote": "500 мкм"
+   },
+   "why": "равны"
+  },
+  {
+   "id": "S3-K2",
+   "a": {
+    "file": "01_pravila_te_vertoletov.txt",
+    "clause": "3.2",
+    "quote": "обязательно"
+   },
+   "b": {
+    "file": "03_reglament_to_nesushchey_red2.txt",
+    "clause": "2.2",
+    "quote": "да"
+   },
+   "why": "да = обязательно"
+  },
+  {
+   "id": "S3-K3",
+   "a": {
+    "file": "02_standart_nesushchaya_sistema.txt",
+    "clause": "6.4",
+    "quote": "3000 ч"
+   },
+   "b": {
+    "file": "03_reglament_to_nesushchey_red2.txt",
+    "clause": "2.5",
+    "quote": "2500 ч"
+   },
+   "why": "частное требование — морской климат"
+  },
+  {
+   "id": "S3-K4",
+   "a": {
+    "file": "01_pravila_te_vertoletov.txt",
+    "clause": "3.1",
+    "quote": "шесть месяцев"
+   },
+   "b": {
+    "file": "04_instrukciya_podgotovka_k_poletu.txt",
+    "clause": "5.3",
+    "quote": "внешним осмотром"
+   },
+   "why": "разные работы: ежедневный осмотр vs периодическая проверка"
+  },
+  {
+   "id": "S3-K5",
+   "a": {
+    "file": "02_standart_nesushchaya_sistema.txt",
+    "clause": "6.4",
+    "quote": "3000 ч"
+   },
+   "b": {
+    "file": "03_reglament_to_nesushchey_red2.txt",
+    "clause": "2.4",
+    "quote": "3000 ч"
+   },
+   "why": "равны"
+  }
+ ]
+}

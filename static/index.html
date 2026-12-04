@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сборщик правок</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">СП</div>
+    <div>
+      <div class="brand-name">Сборщик правок</div>
+      <div class="brand-sub">смысловые коллизии показателей в технической документации</div>
+    </div>
+  </div>
+  <div class="run-info" id="runInfo">Анализ ещё не запускался</div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="docs" class="active">1 · Документы</button>
+  <button data-tab="catalog">2 · Каталог показателей</button>
+  <button data-tab="collisions">3 · Коллизии и решения</button>
+  <button data-tab="viewer">Текст документа</button>
+  <button data-tab="dashboard">4 · Дашборд</button>
+  <button data-tab="journal">Журнал и экспорт</button>
+  <button data-tab="quality">Качество</button>
+</nav>
+
+<main>
+  <!-- 1. Документы -->
+  <section id="tab-docs" class="tab active">
+    <div class="grid2">
+      <div class="panel">
+        <h2>Набор документов</h2>
+        <label class="lbl">Корпус</label>
+        <select id="corpusSel"></select>
+        <div class="dropzone" id="dropzone">
+          <input type="file" id="fileInput" multiple accept=".txt,.docx,.pdf,.xlsx,.md">
+          <div><b>Перетащите файлы</b> или нажмите, чтобы выбрать<br><span class="muted">TXT, DOCX, PDF с текстовым слоем, XLSX</span></div>
+        </div>
+        <div id="uploadMsg" class="muted"></div>
+      </div>
+      <div class="panel">
+        <h2>Запуск анализа</h2>
+        <label class="lbl">Извлечение утверждений (LLM-бэкенд)</label>
+        <select id="backendSel"></select>
+        <label class="lbl">Дата анализа (какая редакция действует)</label>
+        <input type="date" id="analysisDate">
+        <button class="primary big" id="runBtn">Запустить анализ</button>
+        <div id="runMsg" class="muted"></div>
+        <p class="muted small">Вердикт «коллизия / совместимо» и выбор приоритетного значения принимают правила в коде.
+          LLM (если выбрана) только извлекает утверждения; каждая цитата проверяется на дословное совпадение с текстом.</p>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Документы корпуса</h2>
+      <table class="tbl" id="docsTbl"></table>
+    </div>
+  </section>
+
+  <!-- 2. Каталог -->
+  <section id="tab-catalog" class="tab">
+    <div class="panel">
+      <div class="row-between">
+        <h2>Этап 1 · Каталог показателей</h2>
+        <input type="search" id="catSearch" placeholder="Поиск по названию, синонимам, документу">
+      </div>
+      <div class="chips" id="groupChips"></div>
+      <table class="tbl" id="catTbl"></table>
+    </div>
+  </section>
+
+  <!-- 3. Коллизии -->
+  <section id="tab-collisions" class="tab">
+    <div class="filters">
+      <select id="fType"><option value="">Все типы</option></select>
+      <select id="fSev"><option value="">Любая критичность</option></select>
+      <select id="fStatus"><option value="">Любой статус</option></select>
+      <select id="fDoc"><option value="">Все документы</option></select>
+      <select id="fSource" title="Кто нашёл коллизию"><option value="">Любой источник</option><option value="rules">Правила</option><option value="llm-pair">LLM-пара (подтвердить)</option></select>
+      <label class="chk"><input type="checkbox" id="fOnlyOpen"> только открытые</label>
+      <span class="grow"></span>
+      <button id="acceptAllBtn" title="Принять все автоматические предложения: значение заменяется на значение документа более высокого приоритета; коллизии для эксперта остаются открытыми">Принять все предложения</button>
+      <button id="applyAllBtn" class="primary">Внести принятые правки в копии документов</button>
+    </div>
+    <div class="split">
+      <aside class="panel list" id="rankList"></aside>
+      <div class="panel detail" id="indDetail"><div class="empty">Выберите показатель слева — показатели ранжированы по значимости коллизий.</div></div>
+    </div>
+  </section>
+
+  <!-- Просмотр текста -->
+  <section id="tab-viewer" class="tab">
+    <div class="filters">
+      <select id="viewerDoc"></select>
+      <span class="legend-inline"><span class="m m-conflict">коллизия</span> <span class="m m-resolved">решено</span> <span class="m m-ok">согласовано</span></span>
+    </div>
+    <div class="panel"><div id="docMeta" class="muted"></div><pre class="doctext" id="docText"></pre></div>
+  </section>
+
+  <!-- 4. Дашборд -->
+  <section id="tab-dashboard" class="tab">
+    <div class="kpis" id="kpis"></div>
+    <div class="panel" id="progressPanel"></div>
+    <div class="grid2">
+      <div class="panel"><h3>Коллизии по группам показателей</h3><div id="chartGroups" class="chart"></div></div>
+      <div class="panel"><h3>Коллизии по типам</h3><div id="chartTypes" class="chart"></div></div>
+    </div>
+    <div class="grid2">
+      <div class="panel"><h3>Критичность</h3><div id="chartSev" class="chart"></div></div>
+      <div class="panel"><h3>Группы показателей</h3><table class="tbl" id="groupTbl"></table></div>
+    </div>
+    <div class="panel"><h3>По документам</h3><table class="tbl" id="docStatTbl"></table></div>
+  </section>
+
+  <!-- Журнал -->
+  <section id="tab-journal" class="tab">
+    <div class="panel">
+      <h2>Экспорт</h2>
+      <div class="btnrow">
+        <a class="btn" href="/api/export/html" target="_blank">Отчёт HTML</a>
+        <a class="btn" href="/api/export/html?download=1">Скачать HTML</a>
+        <a class="btn" href="/api/export/docx">Отчёт DOCX</a>
+        <a class="btn" href="/api/export/json">JSON (documents / indicators / claims / conflicts)</a>
+        <a class="btn" href="/api/export/journal.csv">Журнал решений CSV</a>
+        <button class="btn danger" id="resetJournal">Сбросить решения</button>
+      </div>
+    </div>
+    <div class="panel"><h2>Копии документов с правками</h2><div id="editsList" class="muted">Правки ещё не вносились.</div></div>
+    <div class="panel"><h2>Журнал решений</h2><table class="tbl" id="journalTbl"></table></div>
+  </section>
+
+  <!-- Качество -->
+  <section id="tab-quality" class="tab">
+    <div class="panel" id="qualityPanel"></div>
+  </section>
+</main>
+
+<div id="tooltip" class="tooltip" role="tooltip"></div>
+<div id="modal" class="modal hidden"><div class="modal-box" id="modalBox"></div></div>
+<div id="toast" class="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

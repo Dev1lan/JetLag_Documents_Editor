@@ -1,0 +1,117 @@
+"""«Внести правку»: принятые решения применяются к КОПИИ документа (исходные файлы не меняются).
+
+Выход в каталоге output/:
+  <имя>_правки.txt   — исправленная копия;
+  <имя>_правки.diff  — unified diff относительно оригинала;
+  <имя>_правки.docx  — копия с отслеживаемыми исправлениями Word (w:del / w:ins), автор «Сборщик правок».
+"""
+from __future__ import annotations
+
+import difflib
+from datetime import datetime, timezone
+from pathlib import Path
+
+AUTHOR = "Сборщик правок"
+
+
+def edit_span(conflict: dict, target: dict, winner: dict | None, new_value: str, action: str) -> tuple[int, int, str]:
+    """Определить заменяемый фрагмент исходного текста и текст замены."""
+    kind = target["kind"]
+    if kind == "modality" and action in ("accept", "choose") and winner:
+        return target["quote_start"], target["quote_end"], winner["quote"]
+    if kind in ("term", "reference", "modality"):
+        s, e = target["value_start"], target["value_end"]
+        if kind == "modality" and action == "edit":
+            s, e = target["quote_start"], target["quote_end"]
+    elif winner is not None and winner.get("bound") != target.get("bound") and action != "edit":
+        s, e = target["value_start"], target["value_end"]
+    else:
+        s, e = target["num_start"], target["num_end"]
+    return s, e, new_value
+
+
+def apply_edits(original: str, edits: list[dict]) -> tuple[str, list[dict]]:
+    """edits: [{start, end, new, conflict_id}] → (текст, применённые правки с позициями)."""
+    applied = []
+    taken: list[tuple[int, int]] = []
+    for ed in sorted(edits, key=lambda x: (x["start"], x["end"])):
+        if any(not (ed["end"] <= a or ed["start"] >= b) for a, b in taken):
+            ed = {**ed, "skipped": "пересекается с другой правкой"}
+            applied.append(ed)
+            continue
+        s, e, new = ed["start"], ed["end"], ed["new"]
+        if original[s:e].endswith(".") and not new.endswith(".") and (e >= len(original) or original[e] in "\n "):
+            e -= 1
+        taken.append((s, e))
+        applied.append({**ed, "start": s, "end": e, "old": original[s:e]})
+    text = original
+    for ed in sorted([a for a in applied if "skipped" not in a], key=lambda x: -x["start"]):
+        text = text[:ed["start"]] + ed["new"] + text[ed["end"]:]
+    return text, applied
+
+
+def write_outputs(doc: dict, edits: list[dict], out_dir: Path) -> dict:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    original = doc["text"]
+    new_text, applied = apply_edits(original, edits)
+    stem = Path(doc["filename"]).stem
+    txt = out_dir / f"{stem}_правки.txt"
+    txt.write_text(new_text, "utf-8")
+    diff = "".join(difflib.unified_diff(original.splitlines(True), new_text.splitlines(True),
+                                        fromfile=f"{doc['filename']} (оригинал)", tofile=f"{txt.name} (копия с правками)"))
+    dpath = out_dir / f"{stem}_правки.diff"
+    dpath.write_text(diff, "utf-8")
+    docx_path = out_dir / f"{stem}_правки.docx"
+    _tracked_docx(original, [a for a in applied if "skipped" not in a], docx_path, doc)
+    return {"txt": str(txt), "diff": str(dpath), "docx": str(docx_path), "applied": applied, "diff_text": diff}
+
+
+def _tracked_docx(original: str, applied: list[dict], path: Path, doc: dict) -> None:
+    import docx
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    d = docx.Document()
+    d.core_properties.title = (f"{doc['title']}"[:230] + " — копия с правками")[:255]   # ограничение DOCX: 255 символов
+    d.core_properties.author = AUTHOR
+    note = d.add_paragraph()
+    r = note.add_run(f"Копия документа {doc['doc_id']} «{doc['title']}» с предложенными правками (режим исправлений). "
+                     f"Исходный файл {doc['filename']} не изменён. Не является официальным экспертным заключением.")
+    r.italic = True
+    date = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    rev_id = [1]
+
+    def run_el(text: str, deleted: bool = False):
+        rr = OxmlElement("w:r")
+        t = OxmlElement("w:delText" if deleted else "w:t")
+        t.set(qn("xml:space"), "preserve")
+        t.text = text
+        rr.append(t)
+        return rr
+
+    def wrap(tag: str, text: str):
+        el = OxmlElement(tag)
+        el.set(qn("w:id"), str(rev_id[0]))
+        el.set(qn("w:author"), AUTHOR)
+        el.set(qn("w:date"), date)
+        rev_id[0] += 1
+        el.append(run_el(text, deleted=(tag == "w:del")))
+        return el
+
+    pos = 0
+    for line in original.split("\n"):
+        ls, le = pos, pos + len(line)
+        pos = le + 1
+        p = d.add_paragraph()
+        cur = ls
+        for ed in sorted([a for a in applied if ls <= a["start"] < le or (a["start"] == le and a["end"] == le and line)],
+                         key=lambda x: x["start"]):
+            if ed["start"] > cur:
+                p._p.append(run_el(original[cur:ed["start"]]))
+            if ed["end"] > ed["start"]:
+                p._p.append(wrap("w:del", original[ed["start"]:min(ed["end"], le)]))
+            p._p.append(wrap("w:ins", ed["new"]))
+            cur = min(ed["end"], le)
+        if cur < le:
+            p._p.append(run_el(original[cur:le]))
+    d.save(str(path))

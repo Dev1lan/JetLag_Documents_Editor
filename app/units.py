@@ -1,0 +1,208 @@
+"""Конвертер единиц измерения: распознавание единицы в тексте и приведение к базовой единице.
+
+Собственная таблица (без внешних зависимостей), рассчитанная на русскоязычные технические тексты.
+Каждая единица: размерность (dim), множитель к базовой единице и смещение (только температура).
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Unit:
+    key: str          # канонический ключ, например "mm"
+    dim: str          # размерность: length, mass, pressure, temperature, calendar, duration, ...
+    factor: float     # множитель к базовой единице размерности
+    offset: float = 0.0
+    label: str = ""   # человекочитаемая подпись
+
+
+# Базовые единицы размерностей
+BASE = {
+    "length": "мм",
+    "mass": "кг",
+    "pressure": "МПа",
+    "temperature": "°C",
+    "calendar": "мес.",
+    "duration": "ч",
+    "flight_hours": "лётн. ч",
+    "cycles": "циклов",
+    "torque": "Н·м",
+    "force": "Н",
+    "volume": "л",
+    "flow": "л/мин",
+    "mass_flow": "кг/ч",
+    "speed": "км/ч",
+    "frequency": "об/мин",
+    "percent": "%",
+    "angle": "°",
+    "voltage": "В",
+    "current": "А",
+    "power": "кВт",
+    "count": "шт.",
+}
+
+DIM_LABEL = {
+    "length": "длина", "mass": "масса", "pressure": "давление", "temperature": "температура",
+    "calendar": "календарный срок", "duration": "продолжительность (наработка)",
+    "flight_hours": "налёт", "cycles": "циклы", "torque": "момент", "force": "сила",
+    "volume": "объём", "flow": "расход", "mass_flow": "массовый расход", "speed": "скорость", "frequency": "частота вращения",
+    "percent": "доля", "angle": "угол", "voltage": "напряжение", "current": "ток",
+    "power": "мощность", "count": "количество", "enum": "перечислимое", "text": "текст",
+}
+
+_U = Unit
+# (регулярное выражение единицы, Unit). Порядок важен: длинные формы раньше коротких.
+_UNIT_TABLE: list[tuple[str, Unit]] = [
+    # составные единицы «на единицу времени» — раньше длины/объёма/массы, иначе «км/ч» читается как «км»
+    (r"км\s*/\s*ч(?:ас)?\b|км/ч", _U("kmh", "speed", 1.0, label="км/ч")),
+    (r"м\s*/\s*с\b", _U("ms", "speed", 3.6, label="м/с")),
+    (r"мл\s*/\s*ч(?:ас)?\b", _U("mlh", "flow", 0.001 / 60, label="мл/ч")),
+    (r"л\s*/\s*ч(?:ас)?\b|литр(?:ов|а)?\s+в\s+час", _U("lph", "flow", 1 / 60, label="л/ч")),
+    (r"мл\s*/\s*мин", _U("mlpm", "flow", 0.001, label="мл/мин")),
+    (r"л\s*/\s*мин|литр(?:ов|а)?\s+в\s+минуту", _U("lpm", "flow", 1.0, label="л/мин")),
+    (r"кг\s*/\s*ч(?:ас)?\b", _U("kgh", "mass_flow", 1.0, label="кг/ч")),
+    # давление
+    (r"кгс\s*/\s*см\s*(?:²|2|\^2)", _U("kgf_cm2", "pressure", 0.0980665, label="кгс/см²")),
+    (r"кгс/см", _U("kgf_cm2", "pressure", 0.0980665, label="кгс/см²")),
+    (r"МПа", _U("MPa", "pressure", 1.0, label="МПа")),
+    (r"кПа", _U("kPa", "pressure", 0.001, label="кПа")),
+    (r"ГПа", _U("GPa", "pressure", 1000.0, label="ГПа")),
+    (r"(?<![кМГ])Па\b", _U("Pa", "pressure", 1e-6, label="Па")),
+    (r"бар(?:а|ов)?\b|bar\b", _U("bar", "pressure", 0.1, label="бар")),
+    (r"psi\b|фунт(?:ов|а)?\s+на\s+кв(?:адратный|\.)\s*дюйм", _U("psi", "pressure", 0.00689476, label="psi")),
+    (r"атм\b", _U("atm", "pressure", 0.101325, label="атм")),
+    (r"мм\s*рт\.?\s*ст\.?", _U("mmHg", "pressure", 0.000133322, label="мм рт. ст.")),
+    # момент (раньше силы)
+    (r"Н\s*[·*.×x•∙]?\s*м\b|Нм\b|N\s*[·*.]?\s*m\b", _U("Nm", "torque", 1.0, label="Н·м")),
+    (r"кгс\s*[·*.×•∙]?\s*м\b", _U("kgfm", "torque", 9.80665, label="кгс·м")),
+    (r"кгс\s*[·*.×•∙]?\s*см\b", _U("kgfcm", "torque", 0.0980665, label="кгс·см")),
+    (r"фунт(?:ов|а)?[-\s]*(?:сил[ыа]?[-\s]*)?фут(?:ов|а)?|lbf?\s*[·*.]?\s*ft\b", _U("lbft", "torque", 1.35582, label="фунт·фут")),
+    # сила
+    (r"кН\b", _U("kN", "force", 1000.0, label="кН")),
+    (r"кгс\b", _U("kgf", "force", 9.80665, label="кгс")),
+    (r"(?<![кМ])Н\b", _U("N", "force", 1.0, label="Н")),
+    # налёт / наработка (раньше часов)
+    (r"л[её]тн(?:ых|ого|ые|ый)?\.?\s*ч(?:ас(?:ов|а)?)?\.?|л\.\s?ч\.?|(?:час(?:ов|а)?|ч\.?)\s*нал[её]та|FH\b", _U("fh", "flight_hours", 1.0, label="лётн. ч")),
+    (r"полётн(?:ых|ого)?\s*цикл(?:ов|а)?|посад(?:ок|ки|ка)|цикл(?:ов|а)?\b|FC\b", _U("cyc", "cycles", 1.0, label="циклов")),
+    # календарь
+    (r"календарн(?:ых|ого)?\s+(?:лет|года?)|лет\b|год(?:а|ов)?\b|г\.(?!\s*\d)", _U("yr", "calendar", 12.0, label="лет")),
+    (r"месяц(?:ев|а)?\b|мес\.?(?![а-я])|ежемесячн\w*", _U("mon", "calendar", 1.0, label="мес.")),
+    (r"полгода|полугод(?:ие|ия)\b|полугодичн\w*", _U("halfyr", "calendar", 6.0, label="полгода")),
+    (r"квартал(?:а|ов)?\b|ежеквартальн\w*", _U("qtr", "calendar", 3.0, label="квартал")),
+    (r"ежегодн\w*", _U("yr", "calendar", 12.0, label="лет")),
+    (r"недел(?:ь|и|я|ю)\b|нед\.|еженедельн\w*", _U("wk", "calendar", 7 / 30.4375, label="нед.")),
+    (r"ежедневн\w*|ежесуточн\w*", _U("day", "calendar", 1 / 30.4375, label="сут.")),
+    (r"календарн(?:ых|ого)?\s+дн(?:ей|я)|сут(?:ок|ки)\b|сут\.|дн(?:ей|я)\b|день\b|дн\.", _U("day", "calendar", 1 / 30.4375, label="сут.")),
+    # продолжительность
+    (r"(?:час(?:ов|а)?|ч\.?)\s+(?:наработки|работы\s+двигателя)\b", _U("h", "duration", 1.0, label="ч")),
+    (r"час(?:ов|а)?\b|ч\.?(?![а-я])", _U("h", "duration", 1.0, label="ч")),
+    (r"минут(?:ы|у)?\b|мин\.?(?![а-я])", _U("min", "duration", 1 / 60, label="мин")),
+    (r"секунд(?:ы|у)?\b|сек\.?(?![а-я])|с\b(?=\s*[.,;)]|$)", _U("s", "duration", 1 / 3600, label="с")),
+    # длина
+    (r"мкм\b|микрон(?:а|ов)?", _U("um", "length", 0.001, label="мкм")),
+    (r"мм\b|миллиметр(?:а|ов)?", _U("mm", "length", 1.0, label="мм")),
+    (r"см\b|сантиметр(?:а|ов)?", _U("cm", "length", 10.0, label="см")),
+    (r"дюйм(?:а|ов)?|in\b|\"", _U("in", "length", 25.4, label="дюйм")),
+    (r"фут(?:а|ов)?\b|ft\b", _U("ft", "length", 304.8, label="фут")),
+    (r"км\b", _U("km", "length", 1e6, label="км")),
+    (r"(?<![кмсд])м\b(?!\s*[·*]|/)|метр(?:а|ов)?", _U("m", "length", 1000.0, label="м")),
+    # масса
+    (r"кг\b|килограмм(?:а|ов)?", _U("kg", "mass", 1.0, label="кг")),
+    (r"(?<![кмм])г\b(?!\.)|грамм(?:а|ов)?", _U("g", "mass", 0.001, label="г")),
+    (r"т\b(?=\s*[.,;)]|$)|тонн(?:ы|а)?", _U("t", "mass", 1000.0, label="т")),
+    (r"фунт(?:а|ов)?\b|lbs?\b", _U("lb", "mass", 0.45359237, label="фунт")),
+    # температура
+    (r"°\s*C\b|°\s*С\b|град(?:ус(?:ов|а)?)?\.?\s*(?:Цельсия|C|С)\b|℃", _U("C", "temperature", 1.0, label="°C")),
+    (r"°\s*F\b|град(?:ус(?:ов|а)?)?\.?\s*(?:Фаренгейта|F)\b|℉", _U("F", "temperature", 5 / 9, -32 * 5 / 9, label="°F")),
+    (r"(?<![а-я])K\b|кельвин(?:а|ов)?", _U("K", "temperature", 1.0, -273.15, label="K")),
+    # «1 260 К» — кириллическая К после числа (только заглавная и отдельным словом)
+    (r"К(?![\wА-Яа-яЁё])(?!\s*[-–]?\s*\d)", _U("K", "temperature", 1.0, -273.15, label="K")),
+    # прочее
+    (r"л\b|литр(?:а|ов)?|дм3|дм³", _U("l", "volume", 1.0, label="л")),
+    (r"мл\b", _U("ml", "volume", 0.001, label="мл")),
+    (r"уз(?:л(?:а|ов)?)?\b", _U("kt", "speed", 1.852, label="уз")),
+    (r"об\s*/\s*мин", _U("rpm", "frequency", 1.0, label="об/мин")),
+    (r"%|процент(?:а|ов)?", _U("pct", "percent", 1.0, label="%")),
+    (r"ppm\b|млн\s*[-−]?\s*1", _U("ppm", "percent", 1e-4, label="ppm")),
+    (r"°(?!\s*[CСFF])|град(?:ус(?:ов|а)?)?\b(?!\s*(?:Цельсия|Фаренгейта))", _U("deg", "angle", 1.0, label="°")),
+    (r"кВт\b", _U("kW", "power", 1.0, label="кВт")),
+    (r"(?<![кМ])Вт\b", _U("W", "power", 0.001, label="Вт")),
+    (r"(?<![кмМ])В\b", _U("V", "voltage", 1.0, label="В")),
+    (r"(?<![мк])А\b", _U("A", "current", 1.0, label="А")),
+    (r"шт\.?|раз(?:а)?\b", _U("pcs", "count", 1.0, label="шт.")),
+]
+
+UNIT_RE = re.compile("|".join(f"(?P<u{i}>{p})" for i, (p, _) in enumerate(_UNIT_TABLE)), re.IGNORECASE)
+_BY_GROUP = {f"u{i}": u for i, (_, u) in enumerate(_UNIT_TABLE)}
+# регистрозависимые единицы (м vs М, В, А, Н, К …) — проверяем повторно с учётом регистра
+_CASE_SENSITIVE = {"MPa", "kPa", "GPa", "Pa", "N", "kN", "V", "A", "K", "W", "kW", "Nm", "m", "t", "g", "C", "F"}
+
+
+def match_unit(text: str) -> tuple[Unit, int] | None:
+    """Распознать единицу в начале строки text. Возвращает (Unit, длина совпадения)."""
+    m = UNIT_RE.match(text)
+    if not m:
+        return None
+    for name, val in m.groupdict().items():
+        if val is not None:
+            unit = _BY_GROUP[name]
+            if unit.key in _CASE_SENSITIVE:
+                i = int(name[1:])
+                if not re.match(_UNIT_TABLE[i][0], text):
+                    continue
+            return unit, len(val)
+    return None
+
+
+def lookup(label: str) -> Unit | None:
+    """Найти единицу по подписи (например, из ответа LLM)."""
+    if not label:
+        return None
+    res = match_unit(label.strip())
+    if res and res[1] >= len(label.strip()) - 1:
+        return res[0]
+    return res[0] if res else None
+
+
+def to_base(value: float, unit: Unit) -> float:
+    return value * unit.factor + unit.offset
+
+
+def from_base(value: float, unit: Unit) -> float:
+    return (value - unit.offset) / unit.factor
+
+
+NUM_WORDS = {
+    "один": 1, "одного": 1, "одной": 1, "одну": 1, "два": 2, "двух": 2, "две": 2, "три": 3, "трёх": 3,
+    "трех": 3, "четыре": 4, "четырёх": 4, "четырех": 4, "пять": 5, "пяти": 5, "шесть": 6, "шести": 6,
+    "семь": 7, "семи": 7, "восемь": 8, "восьми": 8, "девять": 9, "девяти": 9, "десять": 10, "десяти": 10,
+    "двенадцать": 12, "двенадцати": 12, "пятнадцать": 15, "пятнадцати": 15, "двадцать": 20, "двадцати": 20,
+    "тридцать": 30, "тридцати": 30, "сорок": 40, "сорока": 40, "пятьдесят": 50, "пятидесяти": 50,
+    "сто": 100, "ста": 100,
+}
+
+
+def parse_number(s: str) -> float:
+    s = s.replace(" ", "").replace(" ", "").replace(" ", "").replace(",", ".").replace("−", "-")
+    if s.lower() in NUM_WORDS:
+        return float(NUM_WORDS[s.lower()])
+    return float(s)
+
+
+def fmt(value: float) -> str:
+    if value is None:
+        return "—"
+    if abs(value - round(value)) < 1e-9:
+        return f"{int(round(value)):d}"
+    if abs(value) >= 100:
+        return f"{value:.1f}".replace(".", ",")
+    return f"{value:.3g}".replace(".", ",")
+
+
+def same_value(a: float, b: float, rel_tol: float = 0.01, abs_tol: float = 1e-9) -> bool:
+    """Значения совпадают с учётом погрешности округления после пересчёта единиц (1 %)."""
+    if a is None or b is None:
+        return False
+    return abs(a - b) <= max(abs_tol, rel_tol * max(abs(a), abs(b)))

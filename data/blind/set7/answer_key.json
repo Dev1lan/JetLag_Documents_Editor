@@ -1,0 +1,294 @@
+{
+ "conflicts": [
+  {
+   "id": "S7-C1",
+   "type": "numeric",
+   "a": {
+    "file": "B7-003_reglament_TO_kislorod.txt",
+    "clause": "35.3.1",
+    "quote": "химическим генератором — двенадцать минут"
+   },
+   "b_any": [
+    {
+     "file": "B7-001_normy_kislorod_avariynoe.txt",
+     "clause": "3.1",
+     "quote": "в течение не менее 15 мин"
+    }
+   ],
+   "winner_any": [
+    "B7-001_normy_kislorod_avariynoe.txt"
+   ],
+   "rule": "hierarchy",
+   "decisive": "Время подачи кислорода химическим генератором: нормы не менее 15 мин, регламент 12 мин."
+  },
+  {
+   "id": "S7-C2",
+   "type": "unit",
+   "a": {
+    "file": "B7-003_reglament_TO_kislorod.txt",
+    "clause": "35.2.1",
+    "quote": "перед вылетом — 11 МПа"
+   },
+   "b_any": [
+    {
+     "file": "B7-002_STP_avariynoe_oborudovanie.txt",
+     "clause": "2.1",
+     "quote": "не менее 120 кгс/см²"
+    }
+   ],
+   "winner_any": [
+    "B7-002_STP_avariynoe_oborudovanie.txt"
+   ],
+   "rule": "hierarchy",
+   "decisive": "Минимальное давление в баллоне экипажа: 11 МПа ≈ 112 кгс/см² против 120 кгс/см² (≈ 11,8 МПа) в стандарте."
+  },
+  {
+   "id": "S7-C3",
+   "type": "date",
+   "a": {
+    "file": "B7-004_instrukciya_predpoletnaya_proverka.txt",
+    "clause": "",
+    "quote": "контроль массы выполнять ежегодно"
+   },
+   "b_any": [
+    {
+     "file": "B7-002_STP_avariynoe_oborudovanie.txt",
+     "clause": "3.1",
+     "quote": "выполняется каждые 6 месяцев"
+    }
+   ],
+   "winner_any": [
+    "B7-002_STP_avariynoe_oborudovanie.txt"
+   ],
+   "rule": "hierarchy",
+   "decisive": "Контроль массы заряда огнетушителей: раз в 12 месяцев в инструкции против 6 месяцев в стандарте."
+  },
+  {
+   "id": "S7-C4",
+   "type": "modality",
+   "a": {
+    "file": "B7-004_instrukciya_predpoletnaya_proverka.txt",
+    "clause": "",
+    "quote": "допускается смазка резьбы техническим вазелином"
+   },
+   "b_any": [
+    {
+     "file": "B7-001_normy_kislorod_avariynoe.txt",
+     "clause": "3.4",
+     "quote": "Запрещается применение масел и смазок на нефтяной основе"
+    }
+   ],
+   "winner_any": [
+    "B7-001_normy_kislorod_avariynoe.txt"
+   ],
+   "rule": "hierarchy",
+   "decisive": "Нормы запрещают нефтяные смазки на кислородной арматуре; инструкция допускает технический вазелин."
+  },
+  {
+   "id": "S7-C5",
+   "type": "boolean",
+   "a": {
+    "file": "B7-004_instrukciya_predpoletnaya_proverka.txt",
+    "clause": "",
+    "quote": "Наличие пломбы | не контролируется"
+   },
+   "b_any": [
+    {
+     "file": "B7-002_STP_avariynoe_oborudovanie.txt",
+     "clause": "",
+     "quote": "Пломба на рукоятке | обязательна"
+    }
+   ],
+   "winner_any": [
+    "B7-002_STP_avariynoe_oborudovanie.txt"
+   ],
+   "rule": "hierarchy",
+   "decisive": "Пломба огнетушителя: стандарт — обязательна, инструкция — не контролируется."
+  },
+  {
+   "id": "S7-C6",
+   "type": "revision",
+   "a": {
+    "file": "B7-003_reglament_TO_kislorod.txt",
+    "clause": "",
+    "quote": "в соответствии с ОСТ 1-КО-77"
+   },
+   "b_any": [
+    {
+     "file": "B7-001_normy_kislorod_avariynoe.txt",
+     "clause": "1.3",
+     "quote": "ОСТ 1-КО-77 отменён с 01.01.2024"
+    }
+   ],
+   "winner_any": [
+    "B7-001_normy_kislorod_avariynoe.txt",
+    "B7-002_STP_avariynoe_oborudovanie.txt"
+   ],
+   "rule": "explicit_link",
+   "decisive": "Регламент ссылается на отменённый ОСТ 1-КО-77; по нормам он заменён СТП-АСО-11."
+  },
+  {
+   "id": "S7-C7",
+   "type": "internal",
+   "a": {
+    "file": "B7-003_reglament_TO_kislorod.txt",
+    "clause": "35.5.1",
+    "quote": "на герметичность каждые 300 лётных часов"
+   },
+   "b_any": [
+    {
+     "file": "B7-003_reglament_TO_kislorod.txt",
+     "clause": "",
+     "quote": "Проверка дыхательного клапана маски экипажа | 500 лётных часов"
+    }
+   ],
+   "winner_any": [
+    "expert"
+   ],
+   "rule": "expert",
+   "decisive": "В регламенте периодичность проверки дыхательного клапана маски в тексте 300 ч, в сводном перечне 500 ч."
+  },
+  {
+   "id": "S7-C8",
+   "type": "terminology",
+   "a": {
+    "file": "B7-002_STP_avariynoe_oborudovanie.txt",
+    "clause": "1.1",
+    "quote": "от надевания капюшона до полного израсходования запаса кислорода"
+   },
+   "b_any": [
+    {
+     "file": "B7-001_normy_kislorod_avariynoe.txt",
+     "clause": "2.1",
+     "quote": "концентрация диоксида углерода во вдыхаемом воздухе превысит 2 %"
+    }
+   ],
+   "winner_any": [
+    "B7-001_normy_kislorod_avariynoe.txt"
+   ],
+   "rule": "hierarchy",
+   "decisive": "Разные определения «времени защитного действия» дымозащитного капюшона; приоритет у норм."
+  },
+  {
+   "id": "S7-C9",
+   "type": "unit",
+   "a": {
+    "file": "B7-003_reglament_TO_kislorod.txt",
+    "clause": "35.3.3",
+    "quote": "высоты в кабине 15 000 футов"
+   },
+   "b_any": [
+    {
+     "file": "B7-001_normy_kislorod_avariynoe.txt",
+     "clause": "3.2",
+     "quote": "не более 4 300 м"
+    }
+   ],
+   "winner_any": [
+    "B7-001_normy_kislorod_avariynoe.txt"
+   ],
+   "rule": "hierarchy",
+   "decisive": "Высота выброса масок: 15 000 футов ≈ 4 572 м превышает предел 4 300 м по нормам."
+  }
+ ],
+ "compatible": [
+  {
+   "id": "S7-K1",
+   "a": {
+    "file": "B7-002_STP_avariynoe_oborudovanie.txt",
+    "clause": "2.2",
+    "quote": "проводятся каждые 5 лет"
+   },
+   "b": {
+    "file": "B7-003_reglament_TO_kislorod.txt",
+    "clause": "35.2.2",
+    "quote": "через 60 месяцев"
+   },
+   "why": "5 лет = 60 месяцев."
+  },
+  {
+   "id": "S7-K2",
+   "a": {
+    "file": "B7-001_normy_kislorod_avariynoe.txt",
+    "clause": "3.3",
+    "quote": "не менее двух переносных кислородных баллонов"
+   },
+   "b": {
+    "file": "B7-003_reglament_TO_kislorod.txt",
+    "clause": "35.4.2",
+    "quote": "продолжительностью более 6 ч"
+   },
+   "why": "Для рейсов более 6 ч регламент требует не менее трёх баллонов — частный случай, ужесточающий общее требование норм."
+  },
+  {
+   "id": "S7-K3",
+   "a": {
+    "file": "B7-001_normy_kislorod_avariynoe.txt",
+    "clause": "4.1",
+    "quote": "не менее двух ручных огнетушителей"
+   },
+   "b": {
+    "file": "B7-004_instrukciya_predpoletnaya_proverka.txt",
+    "clause": "",
+    "quote": "наличие трёх ручных огнетушителей"
+   },
+   "why": "Нижестоящая инструкция требует больше огнетушителей — ужесточение допустимо."
+  },
+  {
+   "id": "S7-K4",
+   "a": {
+    "file": "B7-002_STP_avariynoe_oborudovanie.txt",
+    "clause": "2.4",
+    "quote": "десять лет с даты изготовления"
+   },
+   "b": {
+    "file": "B7-003_reglament_TO_kislorod.txt",
+    "clause": "35.3.2",
+    "quote": "Срок хранения генератора — 10 лет"
+   },
+   "why": "Одно значение, записанное словами и цифрами."
+  },
+  {
+   "id": "S7-K5",
+   "a": {
+    "file": "B7-002_STP_avariynoe_oborudovanie.txt",
+    "clause": "2.1",
+    "quote": "кислородном баллоне экипажа"
+   },
+   "b": {
+    "file": "B7-003_reglament_TO_kislorod.txt",
+    "clause": "35.4.1",
+    "quote": "не менее 8,0 МПа"
+   },
+   "why": "Разные объекты: баллон экипажа (120 кгс/см²) и переносной баллон бортпроводника (8,0 МПа)."
+  },
+  {
+   "id": "S7-K6",
+   "a": {
+    "file": "B7-001_normy_kislorod_avariynoe.txt",
+    "clause": "4.2",
+    "quote": "составляет 1,5 кг"
+   },
+   "b": {
+    "file": "B7-004_instrukciya_predpoletnaya_proverka.txt",
+    "clause": "",
+    "quote": "огнетушителя ОХ-2С — 1500 г"
+   },
+   "why": "1,5 кг = 1500 г."
+  },
+  {
+   "id": "S7-K7",
+   "a": {
+    "file": "B7-002_STP_avariynoe_oborudovanie.txt",
+    "clause": "2.3",
+    "quote": "каждые 3 000 лётных часов"
+   },
+   "b": {
+    "file": "B7-003_reglament_TO_kislorod.txt",
+    "clause": "35.2.3",
+    "quote": "каждые 24 месяца независимо от наработки"
+   },
+   "why": "Периодичность по налёту и календарная не сопоставимы; выполняются обе."
+  }
+ ]
+}
