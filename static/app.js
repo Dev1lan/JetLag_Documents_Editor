@@ -50,8 +50,17 @@ async function loadStatus() {
   const s = await api("/api/status");
   state.status = s;
   const cs = $("#corpusSel"); const prev = cs.value;
-  cs.innerHTML = Object.entries(s.corpora).map(([k, v]) =>
-    `<option value="${esc(k)}">${esc(k)} — ${v.files.length} файл(ов)</option>`).join("");
+  const entries = Object.entries(s.corpora);
+  const counts = new Map();
+  for (const [id, info] of entries) {
+    const name = info.name || id;
+    counts.set(name, (counts.get(name) || 0) + 1);
+  }
+  cs.innerHTML = entries.map(([id, info]) => {
+    const name = info.name || id;
+    const suffix = counts.get(name) > 1 ? ` · #${id.split("-").at(-1)}` : "";
+    return `<option value="${esc(id)}">${esc(name + suffix)} — ${info.files.length} файл(ов)</option>`;
+  }).join("");
   if (prev && s.corpora[prev]) cs.value = prev;
   else if (s.last_run?.corpus && s.corpora[s.last_run.corpus]) cs.value = s.last_run.corpus;
   const bs = $("#backendSel");
@@ -69,8 +78,10 @@ async function loadStatus() {
   renderRunInfo(s.last_run);
 }
 function renderRunInfo(r) {
+  const name = r?.corpus_name || r?.corpus;
+  $("#documentsHeading").textContent = "Документы последнего анализа" + (name ? ` — ${name}` : "");
   $("#runInfo").innerHTML = r
-    ? `Последний анализ: <b>${esc(r.corpus || "")}</b> · ${esc(r.ts || "")} · бэкенд <b>${esc(r.backend)}</b> · документов ${r.n_docs}, показателей ${r.n_indicators}, коллизий ${r.n_conflicts} · ${r.duration_s} с`
+    ? `Последний анализ: <b>${esc(name || "")}</b> · ${esc(r.ts || "")} · бэкенд <b>${esc(r.backend)}</b> · документов ${r.n_docs}, показателей ${r.n_indicators}, коллизий ${r.n_conflicts} · ${r.duration_s} с`
     : "Анализ ещё не запускался";
 }
 async function loadDocs() {
@@ -129,21 +140,38 @@ $("#runBtn").addEventListener("click", async () => {
   btn.disabled = false;
 });
 const dz = $("#dropzone");
+let pendingFiles = [];
 ["dragenter", "dragover"].forEach((e) => dz.addEventListener(e, (ev) => { ev.preventDefault(); dz.classList.add("over"); }));
 ["dragleave", "drop"].forEach((e) => dz.addEventListener(e, () => dz.classList.remove("over")));
-dz.addEventListener("drop", (ev) => { ev.preventDefault(); uploadFiles(ev.dataTransfer.files); });
-$("#fileInput").addEventListener("change", (ev) => uploadFiles(ev.target.files));
-async function uploadFiles(files) {
-  if (!files.length) return;
-  const fd = new FormData(); [...files].forEach((f) => fd.append("files", f));
+dz.addEventListener("drop", (ev) => { ev.preventDefault(); selectFiles(ev.dataTransfer.files); });
+$("#fileInput").addEventListener("change", (ev) => selectFiles(ev.target.files));
+function selectFiles(files) {
+  if ($("#fileInput").disabled) return;
+  pendingFiles = [...files];
+  $("#uploadBtn").disabled = pendingFiles.length === 0;
+  $("#uploadMsg").textContent = pendingFiles.length ? `Выбрано файлов: ${pendingFiles.length}` : "";
+}
+$("#uploadForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!pendingFiles.length || $("#fileInput").disabled) return;
+  const fd = new FormData();
+  pendingFiles.forEach(f => fd.append("files", f));
+  fd.append("name", $("#corpusName").value);
+  const fileInput = $("#fileInput"), nameInput = $("#corpusName"), button = $("#uploadBtn");
+  fileInput.disabled = nameInput.disabled = button.disabled = true;
   $("#uploadMsg").textContent = "Загрузка…";
   try {
-    const r = await fetch("/api/upload", { method: "POST", body: fd });
-    const j = await r.json(); if (!r.ok) throw new Error(j.detail);
+    const j = await api("/api/upload", { method: "POST", headers: {}, body: fd });
+    pendingFiles = [];
+    fileInput.value = nameInput.value = "";
     await loadStatus(); $("#corpusSel").value = j.corpus;
-    $("#uploadMsg").textContent = `Загружено ${j.files.length}: ${j.files.join(", ")}. Корпус «${j.corpus}» выбран — запустите анализ.`;
+    $("#uploadMsg").textContent = `Комплект «${j.corpus_name}» загружен. Файлов: ${j.files.length}.`;
   } catch (e) { $("#uploadMsg").textContent = "Ошибка: " + e.message; }
-}
+  finally {
+    fileInput.disabled = nameInput.disabled = false;
+    button.disabled = pendingFiles.length === 0;
+  }
+});
 
 // ---------------------------------------------------------------- 2. каталог
 async function loadCatalog() {
@@ -596,7 +624,7 @@ async function loadSessions() {
   const sessions = await api("/api/sessions");
   $("#sessionsTbl").innerHTML = sessions.length
     ? `<tr><th>Сессия</th><th>Комплект</th><th>Дата анализа</th><th>Анализ</th><th>Сверка копий</th><th>Отчёт</th></tr>` +
-      sessions.map(s => `<tr><td>#${s.session_id} · ${esc(s.ts)}${s.parent_session_id ? `<div>Продолжение #${s.parent_session_id}</div>` : ""}</td><td>${esc(s.corpus)} · ${s.n_docs} документов</td>
+      sessions.map(s => `<tr><td>#${s.session_id} · ${esc(s.ts)}${s.parent_session_id ? `<div>Продолжение #${s.parent_session_id}</div>` : ""}</td><td>${esc(s.corpus_name || s.corpus)} · ${s.n_docs} документов</td>
         <td>${esc(s.analysis_date)}</td><td>${esc(modeLabel(s.backend))}</td><td>${s.recheck
           ? `${esc(recheckLabel(s.recheck))}<div>${s.recheck.complete ? "Осталось находок: " + s.recheck.remaining : "Сверка неполная"}</div>`
           : "—"}${s.rechecks.length > 1 || !s.recheck && s.rechecks.length

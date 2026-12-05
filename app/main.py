@@ -1,17 +1,17 @@
 """HTTP API и раздача одностраничного интерфейса «Сборщик правок»."""
 from __future__ import annotations
 
+import json
 import os
 import re
-import shutil
 import subprocess
 from collections import Counter, defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from hashlib import file_digest
 from pathlib import Path
-from tempfile import mkdtemp
+from tempfile import TemporaryDirectory
 
-from fastapi import Body, FastAPI, File, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -31,6 +31,9 @@ OUTPUT = WORK / "output"
 UPLOADS = WORK / "uploads"
 GT_PATH = ROOT / "data" / "ground_truth.json"
 CORPORA = {"synthetic": ROOT / "data" / "synthetic", "open": ROOT / "data" / "open"}
+UPLOAD_METADATA = ".corpus.json"
+UPLOAD_TIMEZONE = timezone(timedelta(hours=3), "MSK")
+CORPUS_NAME_LIMIT = 120
 
 app = FastAPI(title="Сборщик правок", version="0.1.0")
 store = Store(WORK / "sborshchik.db")
@@ -53,6 +56,23 @@ def index():
 
 # ------------------------------------------------------------------ состояние / запуск
 
+def _default_upload_name(created: datetime) -> str:
+    return created.astimezone(UPLOAD_TIMEZONE).strftime("Загрузка от %d.%m, %H:%M")
+
+
+def _uploaded_name(folder: Path) -> str:
+    try:
+        metadata = json.loads((folder / UPLOAD_METADATA).read_text("utf-8"))
+        if isinstance(metadata, dict) and isinstance(metadata.get("name"), str) and metadata["name"].strip():
+            return metadata["name"]
+    except (OSError, ValueError):
+        pass
+    try:
+        return _default_upload_name(datetime.fromtimestamp(folder.stat().st_mtime, timezone.utc))
+    except OSError:
+        return folder.name
+
+
 def _corpus_folders() -> dict:
     out = {}
     for k, p in CORPORA.items():
@@ -69,35 +89,56 @@ def _corpus_folders() -> dict:
                 out[f"blind/{sub.name}"] = {"path": str(sub), "files": [f.name for f in list_corpus(sub)]}
     if UPLOADS.exists():
         for sub in sorted(UPLOADS.iterdir(), reverse=True):
-            if sub.is_dir() and list_corpus(sub):
-                out[f"uploads/{sub.name}"] = {"path": str(sub), "files": [f.name for f in list_corpus(sub)]}
+            if sub.name.startswith(".pending-") or not sub.is_dir():
+                continue
+            files = [f.name for f in list_corpus(sub)]
+            if files:
+                out[f"uploads/{sub.name}"] = {"path": str(sub), "files": files, "name": _uploaded_name(sub)}
     return out
+
+
+def _named_run(run: dict, folders: dict) -> dict:
+    corpus = run.get("corpus")
+    return {**run, "corpus_name": run.get("corpus_name") or folders.get(corpus, {}).get("name") or corpus}
 
 
 @app.get("/api/status")
 def status():
+    folders = _corpus_folders()
+    run = store.last_run()
     return {"backends": llm.available_backends(), "default_backend": llm.resolve_backend(None),
             "anthropic_model": llm.ANTHROPIC_MODEL, "configured_model": os.environ.get("LLM_MODEL"),
-            "corpora": _corpus_folders(), "last_run": store.last_run(),
+            "corpora": folders, "last_run": _named_run(run, folders) if run else None,
             "today": date.today().isoformat()}
 
 
 @app.post("/api/upload")
-async def upload(files: list[UploadFile] = File(...)):
+async def upload(files: list[UploadFile] = File(...), name: str = Form("")):
+    name = " ".join(name.split())
+    if len(name) > CORPUS_NAME_LIMIT:
+        raise HTTPException(400, f"Название комплекта должно содержать не более {CORPUS_NAME_LIMIT} символов")
+    now = datetime.now(UPLOAD_TIMEZONE)
+    try:
+        name = privacy.public(name) if name else _default_upload_name(now)
+    except privacy.PrivacyError as exc:
+        raise HTTPException(400, str(exc)) from exc
     UPLOADS.mkdir(parents=True, exist_ok=True)
-    prefix = datetime.now().strftime("%Y%m%d-%H%M%S-%f-")
-    folder = Path(mkdtemp(prefix=prefix, dir=UPLOADS))
-    saved = []
-    for f in files:
-        name = Path(f.filename or "file.txt").name
-        if Path(name).suffix.lower() not in SUPPORTED:
-            continue
-        (folder / name).write_bytes(await f.read())
-        saved.append(name)
-    if not saved:
-        shutil.rmtree(folder, ignore_errors=True)
-        raise HTTPException(400, "Нет файлов поддерживаемых форматов (TXT, DOCX, PDF, XLSX)")
-    return {"corpus": f"uploads/{folder.name}", "files": saved}
+    prefix = now.strftime("%Y%m%d-%H%M%S-%f-")
+    with TemporaryDirectory(prefix=".pending-", dir=UPLOADS) as staging:
+        folder = Path(staging)
+        saved = []
+        for f in files:
+            filename = Path(f.filename or "file.txt").name
+            if Path(filename).suffix.lower() not in SUPPORTED:
+                continue
+            (folder / filename).write_bytes(await f.read())
+            saved.append(filename)
+        if not saved:
+            raise HTTPException(400, "Нет файлов поддерживаемых форматов (TXT, DOCX, PDF, XLSX)")
+        (folder / UPLOAD_METADATA).write_text(json.dumps({"name": name}, ensure_ascii=False), "utf-8")
+        upload_id = prefix + folder.name.removeprefix(".pending-")
+        folder.rename(UPLOADS / upload_id)
+    return {"corpus": f"uploads/{upload_id}", "corpus_name": name, "files": saved}
 
 
 @app.post("/api/analyze")
@@ -128,9 +169,9 @@ def analyze(payload: dict = Body(default={})):
         res = run_pipeline(paths, backend=payload.get("backend") or llm.resolve_backend(None),
                            analysis_date=payload.get("analysis_date") or None, log=lambda *_: None, reference=payload.get("reference"),
                            confirmed_references=store.reference_bank())
+        res["run"].update(corpus=corpus, corpus_name=privacy.public(folders.get(corpus, {}).get("name") or corpus))
     except (llm.LLMError, ValueError, privacy.PrivacyError) as e:
         raise HTTPException(400, str(e)) from e
-    res["run"]["corpus"] = corpus
     res["run"]["code_version"] = _code_version()
     res["run"]["input_files"] = privacy.public(manifest)
     res["run"]["session_id"] = store.replace_analysis(
@@ -614,7 +655,9 @@ def continue_review(payload: dict = Body(...)):
                 or payload.get("verification_id") != verification.get("verification_id")):
             raise HTTPException(409, "Повторно сверьте текущие копии: доступного прохода с коллизиями нет.")
         run = candidate["run"]
-        run.update(corpus=parent.get("corpus"), parent_session_id=session_id, code_version=_code_version())
+        parent = _named_run(parent, {} if parent.get("corpus_name") else _corpus_folders())
+        run.update(corpus=parent.get("corpus"), corpus_name=parent.get("corpus_name"),
+                   parent_session_id=session_id, code_version=_code_version())
         run["input_files"] = [{"filename": d["filename"], "text_sha256": d["sha256"]}
                               for d in candidate["documents"] if not d.get("reference_only")]
         run["session_id"] = store.replace_analysis(candidate["documents"], candidate["claims"], candidate["indicators"],
@@ -624,13 +667,17 @@ def continue_review(payload: dict = Body(...)):
 
 @app.get("/api/sessions")
 def sessions():
-    return privacy.public(store.sessions())
+    rows = store.sessions()
+    folders = _corpus_folders() if any(not row.get("corpus_name") for row in rows) else {}
+    return privacy.public([_named_run(row, folders) for row in rows])
 
 
 def _session_state(session_id):
     snapshot = store.session(session_id)
     if not snapshot:
         raise HTTPException(404, "Сессия не найдена")
+    if not snapshot["run"].get("corpus_name"):
+        snapshot["run"] = _named_run(snapshot["run"], _corpus_folders())
     _register_source_metadata(snapshot["documents"])
     real = [card for card in snapshot["conflicts"] if not card.get("is_info")]
     closed = sum(card["status"] in ("accepted", "edited", "rejected") for card in real)

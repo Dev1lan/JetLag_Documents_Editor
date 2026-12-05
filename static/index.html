@@ -35,13 +35,18 @@
     <div class="grid2">
       <div class="panel">
         <h2>Набор документов</h2>
-        <label class="lbl">Корпус</label>
+        <label class="lbl" for="corpusSel">Комплект для анализа</label>
         <select id="corpusSel"></select>
-        <div class="dropzone" id="dropzone">
-          <input type="file" id="fileInput" multiple accept=".txt,.docx,.pdf,.xlsx,.md">
-          <div><b>Перетащите файлы</b> или нажмите, чтобы выбрать<br><span class="muted">TXT, DOCX, PDF с текстовым слоем, XLSX</span></div>
-        </div>
-        <div id="uploadMsg" class="muted"></div>
+        <form id="uploadForm" class="upload-form">
+          <div class="dropzone" id="dropzone">
+            <input type="file" id="fileInput" aria-label="Выбрать файлы комплекта" multiple accept=".txt,.docx,.pdf,.xlsx,.md">
+            <div><b>Перетащите файлы</b> или нажмите, чтобы выбрать<br><span class="muted">TXT, DOCX, PDF с текстовым слоем, XLSX</span></div>
+          </div>
+          <label class="lbl" for="corpusName">Название комплекта</label>
+          <input type="text" id="corpusName" maxlength="120" placeholder="Например, RRJ‑95 · повторная сверка">
+          <button type="submit" class="primary" id="uploadBtn" disabled>Загрузить комплект</button>
+          <div id="uploadMsg" class="muted" role="status"></div>
+        </form>
       </div>
       <div class="panel">
         <h2>Запуск анализа</h2>
@@ -61,7 +66,7 @@
       </div>
     </div>
     <div class="panel">
-      <h2>Документы последнего анализа</h2>
+      <h2 id="documentsHeading">Документы последнего анализа</h2>
       <table class="tbl" id="docsTbl"></table>
     </div>
   </section>
