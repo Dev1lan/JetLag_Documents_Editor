@@ -1,0 +1,10 @@
+title: Учебная инструкция систем оборудования
+doc_type: technical
+created_for_testing: true
+
+2.1 Давление гидронасоса P-1 модификации А — 8 МПа.
+2.2 Flow rate of hydraulic pump P-1 is 25 L/min.
+2.3 Inspection interval of hydraulic pump P-1 modification A is 24 months.
+2.4 Pressure of hydraulic filter F-1 is 1 MPa.
+2.5 Temperature of brake B-1 is 50 °C.
+2.6 Pressure of tire T-1 is 5 MPa.

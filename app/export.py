@@ -20,7 +20,7 @@ STATUS_LABEL = {"open": "открыта", "accepted": "принята", "edited"
                 "expert": "передана эксперту", "info": "информационная"}
 
 CLAIM_FIELDS = ["claim_id", "doc_id", "location", "indicator_id", "entity", "attribute", "value_raw", "value_display",
-                "context", "quote_start", "quote_end", "value_start", "value_end", "catalog_key", "enum_value", "scope_known", "modification", "unit_label", "dim", "bound", "modality", "condition", "quote", "source", "confidence", "in_force"]
+                "context", "quote_start", "quote_end", "value_start", "value_end", "catalog_key", "ontology_system", "ontology_object", "enum_value", "scope_known", "modification", "unit_label", "dim", "bound", "modality", "condition", "quote", "source", "confidence", "in_force"]
 
 
 def findings(state):
@@ -67,7 +67,7 @@ def export_json(state: dict) -> dict:
             "conflicts": conflicts, "compatible": state.get("notes", []), "decisions": state.get("decisions", []),
             "edits": state.get("edits", []), "metrics": state.get("metrics"), "dashboard": state.get("dashboard"),
             "document_reviews": state.get("document_reviews", {}), "rechecks": state.get("rechecks", []),
-            "recheck_report": state.get("recheck_report")}
+            "recheck_report": state.get("recheck_report"), "ontology": state.get("ontology")}
 
 
 RECHECK_GROUPS = (("fixed", "Устранено"), ("remaining", "Осталось"), ("new", "Появилось"), ("unchecked", "Не проверено"))

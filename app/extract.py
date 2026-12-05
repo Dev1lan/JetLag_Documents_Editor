@@ -82,6 +82,8 @@ class Claim:
     ref_rev: str = ""
     catalog_key: str = ""
     catalog_group: str = ""
+    ontology_system: str = ""
+    ontology_object: str = ""
     enum_value: str = ""
     scope_known: bool = True
     modification: str = ""
@@ -427,7 +429,16 @@ def _attr_entity(phrase: str, dim: str | None = None) -> tuple[str, str, list[st
     ent = []
     prev = ""
     toks = nlp.tokens(phrase)
+    compound = next((k for k in range(len(toks)-1)
+                     if [nlp.lemma(toks[k][0]), nlp.lemma(toks[k+1][0])] == ["сила", "ток"]), None)
+    if compound is not None and nlp.attr_fits("ток", dim):
+        attr = "ток"
+        attr_surface = phrase[toks[compound][1]:toks[compound+1][2]]
+    else:
+        compound = None
     for k, (w, _, _) in enumerate(toks):
+        if compound is not None and k in (compound, compound+1):
+            continue
         l = nlp.lemma(w)
         if l == "момент" and prev == "на":
             l = "момент_"
@@ -908,7 +919,7 @@ def extract_fragment(doc: Document, fr: Fragment, registry: dict) -> list[Claim]
         c.head = _heads(phrase)[:1]
         if attr_surface:
             toks = [nlp.lemma(w) for w, _, _ in nlp.tokens(phrase)]
-            k = next((i for i, (w, _, _) in enumerate(nlp.tokens(phrase)) if w == attr_surface), None)
+            k = next((i for i, (w, _, _) in enumerate(nlp.tokens(phrase)) if w == attr_surface.split()[0]), None)
             if k is not None:
                 c.quals = sorted(set(c.quals) | {l for l in toks[max(0, k - 2):k] if l in QUALIFIERS})
         out.append(c)

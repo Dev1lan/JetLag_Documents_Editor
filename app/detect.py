@@ -71,9 +71,40 @@ def _attr_canon(c: Claim) -> str:
     return c.key_attr
 
 
+def _ontology_identity(c: Claim):
+    if c.kind not in ("numeric", "enum") or not c.ontology_object or not c.key_ids:
+        return None
+    return (c.kind, _attr_canon(c), c.ontology_object, c.key_ids, tuple(sorted(c.quals)), c.forbid)
+
+
+def _ontology_equivalent(a: Claim, b: Claim) -> bool:
+    identity = _ontology_identity(a)
+    if identity is None or identity != _ontology_identity(b):
+        return False
+    from .ontology import OBJECTS
+    from .english import comparison_entity
+    # A class and code may bridge "shock absorber / амортизатор", but never erase
+    # extra object roles such as inlet/outlet, left/right, backup/main.
+    class_words = set()
+    for term in OBJECTS[a.ontology_object][1]:
+        class_words.update(nlp.content_lemmas(term))
+    def residual(claim):
+        keys = comparison_entity(claim) - class_words - set(claim.quals)
+        return {key for key in keys if re.sub(r"[^\w]", "", key.casefold()) != claim.key_ids}
+    return residual(a) == residual(b)
+
+
 def _same_indicator(a: Claim, b: Claim) -> bool:
     if a.kind != b.kind:
         return False
+    if a.kind in ("numeric", "enum", "modality") and a.ontology_system and b.ontology_system and a.ontology_system != b.ontology_system:
+        return False
+    if a.kind in ("numeric", "enum", "modality") and a.ontology_object and b.ontology_object and a.ontology_object != b.ontology_object:
+        return False
+    if a.kind in ("numeric", "enum", "modality") and a.key_ids and b.key_ids and a.key_ids != b.key_ids:
+        return False
+    if _ontology_identity(a) is not None and _ontology_identity(a) == _ontology_identity(b):
+        return _ontology_equivalent(a, b)
     if a.catalog_key and b.catalog_key:
         return a.catalog_key == b.catalog_key
     if a.kind == "reference":
@@ -176,15 +207,21 @@ def build_catalog(claims: list[Claim], docs: dict) -> list[dict]:
             i = parent[i]
         return i
 
+    root_systems = [{c.ontology_system} if c.kind in ("numeric", "enum", "modality") and c.ontology_system else set() for c in claims]
+    root_objects = [{c.ontology_object} if c.kind in ("numeric", "enum", "modality") and c.ontology_object else set() for c in claims]
     root_keys = [{c.catalog_key} if c.catalog_key else set() for c in claims]
     for i, j in itertools.combinations(range(len(claims)), 2):
         if _same_indicator(claims[i], claims[j]):
             a, b = find(i), find(j)
             keys = root_keys[a] | root_keys[b]
-            if len(keys) > 1:
+            if len(root_systems[a] | root_systems[b]) > 1 or len(root_objects[a] | root_objects[b]) > 1:
+                continue
+            if len(keys) > 1 and not _ontology_equivalent(claims[i], claims[j]):
                 continue  # a rule-only bridge must not merge different catalog indicators
             parent[a] = b
             root_keys[b] = keys
+            root_systems[b] |= root_systems[a]
+            root_objects[b] |= root_objects[a]
     groups: dict[int, list[Claim]] = defaultdict(list)
     for i, c in enumerate(claims):
         groups[find(i)].append(c)

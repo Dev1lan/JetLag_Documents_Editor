@@ -92,11 +92,18 @@
   <section id="tab-catalog" class="tab">
     <div class="panel">
       <div class="row-between">
-        <h2>Каталог показателей</h2>
+        <h2>Смысловая структура показателей</h2>
         <input type="search" id="catSearch" placeholder="Поиск по названию, синонимам, документу">
       </div>
       <div class="chips" id="groupChips"></div>
-      <table class="tbl" id="catTbl"></table>
+      <div id="ontologySummary" class="ontology-summary" role="status"></div>
+      <div class="ontology-layout">
+        <nav class="ontology-tree" id="ontologyTree" aria-label="Направления, объекты и показатели"></nav>
+        <section id="ontologyDetail" class="ontology-detail" aria-label="Выбранное направление или показатель"></section>
+      </div>
+      <details class="ontology-flat"><summary>Таблица всех показателей</summary>
+        <div class="ontology-table-scroll"><table class="tbl" id="catTbl"></table></div>
+      </details>
     </div>
   </section>
 
@@ -199,6 +206,7 @@
 <div id="tooltip" class="tooltip" role="tooltip"></div>
 <div id="modal" class="modal hidden"><div class="modal-box" id="modalBox"></div></div>
 <div id="toast" class="toast"></div>
+<script src="/static/ontology.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>
