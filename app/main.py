@@ -1,9 +1,9 @@
 """HTTP API и раздача одностраничного интерфейса «Сборщик правок»."""
 from __future__ import annotations
 
+import asyncio
 import json
 import os
-import json
 import re
 import subprocess
 from collections import Counter, defaultdict
@@ -139,7 +139,15 @@ async def upload(files: list[UploadFile] = File(...), name: str = Form("")):
             raise HTTPException(400, "Нет файлов поддерживаемых форматов (TXT, DOCX, PDF, XLSX)")
         (folder / UPLOAD_METADATA).write_text(json.dumps({"name": name}, ensure_ascii=False), "utf-8")
         upload_id = prefix + folder.name.removeprefix(".pending-")
-        folder.rename(UPLOADS / upload_id)
+        destination = UPLOADS / upload_id
+        for attempt in range(4):
+            try:
+                folder.rename(destination)
+                break
+            except PermissionError as exc:
+                if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == 3:
+                    raise HTTPException(503, "Не удалось сохранить комплект. Повторите загрузку.") from exc
+                await asyncio.sleep(0.05 * (attempt + 1))
     return {"corpus": f"uploads/{upload_id}", "corpus_name": name, "files": saved}
 
 

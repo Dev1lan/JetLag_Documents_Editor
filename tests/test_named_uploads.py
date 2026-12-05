@@ -88,6 +88,24 @@ def test_failed_upload_does_not_create_a_corpus_and_old_folders_still_work(clien
     assert analyze(client, "uploads/legacy")["corpus_name"] == state["corpora"]["uploads/legacy"]["name"]
 
 
+def test_upload_retries_a_transient_windows_rename_error(client, monkeypatch):
+    rename = main.Path.rename
+    attempts = []
+
+    def temporarily_locked(path, destination):
+        attempts.append(destination)
+        if len(attempts) == 1:
+            error = PermissionError("Temporary directory lock")
+            error.winerror = 32
+            raise error
+        return rename(path, destination)
+
+    monkeypatch.setattr(main.Path, "rename", temporarily_locked)
+    saved = upload(client, "Комплект")
+    assert len(attempts) == 2 and attempts[0] == attempts[1]
+    assert client.get("/api/status").json()["corpora"][saved["corpus"]]["name"] == "Комплект"
+
+
 def test_continuation_keeps_corpus_name(client):
     files = [("files", (p.name, p.read_bytes(), "text/plain")) for p in sorted((main.ROOT / "fixtures/demo").glob("*.txt"))]
     saved = client.post("/api/upload", data={"name": "Комплект для повторной сверки"}, files=files).json()
