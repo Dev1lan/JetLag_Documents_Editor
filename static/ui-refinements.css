@@ -121,3 +121,47 @@
   color: var(--ink2);
   font-size: 13px;
 }
+
+
+/* Persist the operator's saved action; keyboard focus remains a separate outline. */
+.actions button[data-selected-action] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 2px solid currentColor;
+  font-weight: 700;
+}
+.actions button[data-selected-action="accept"],
+.actions button[data-selected-action="choose"] {
+  background: var(--success-bg);
+  color: var(--good);
+}
+.actions button[data-selected-action="reject"] {
+  background: var(--danger-bg);
+  color: var(--critical);
+}
+.actions button[data-selected-action="expert"] {
+  background: var(--expert-bg);
+  color: var(--expert-ink);
+}
+.ontology-return-bar { position: sticky; z-index: 28; width: fit-content; margin-bottom: 16px; background: var(--page); border-radius: 8px; }
+.ontology-return-bar[hidden] { display: none; }
+.ontology-tree summary { display: flex; align-items: flex-start; gap: 6px; overflow: hidden; }
+.ontology-tree summary::before { content: '▸'; flex: none; color: var(--accent); }
+.ontology-tree details[open] > summary::before { content: '▾'; }
+.ontology-tree summary::-webkit-details-marker { display: none; }
+.ontology-tree .ontology-branch-label {
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.ontology-tree .ontology-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ontology-tree .ontology-count { flex: none; }
+.ontology-tree summary[aria-current="true"] { background: var(--accent-soft); border-radius: 6px; }

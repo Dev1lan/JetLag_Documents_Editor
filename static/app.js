@@ -48,6 +48,7 @@ $("#brandHome").addEventListener("click", (event) => {
 });
 function showTab(name, viewerTarget = []) {
   if (!$("#tab-" + name)) return;
+  updateOntologyBack(name);
   if (location.hash.replace("#", "") !== name) history.replaceState(null, "", "#" + name);
   $$("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   $$(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + name));
@@ -87,6 +88,7 @@ async function loadStatus() {
   backendHint.textContent = aiAvailable ? "" : "Для режима с ИИ запустите сервер с настройками модели из .env.";
   if (!$("#analysisDate").value) $("#analysisDate").value = s.last_run?.analysis_date || s.today;
   renderRunInfo(s.last_run);
+  updateOntologyBack(location.hash.replace("#", "") || "docs");
 }
 function renderRunInfo(r) {
   const name = r?.corpus_name || r?.corpus;
@@ -301,6 +303,10 @@ function sideHtml(c, conf, label) {
 function confHtml(c) {
   const decided = !["open", "info"].includes(c.status);
   const d = c.decision;
+  const actionAttrs = (action, claim) => {
+    const selected = d?.action === action && (action !== 'choose' || d.value === claim);
+    return `aria-pressed="${selected}"${selected ? ` data-selected-action="${action}"` : ''}`;
+  };
   const canAccept = c.target_claim && c.proposed_value && c.status !== "info"
     && (!state.reviewDoc || [c.claim_a_obj, c.claim_b_obj].some(x => x?.claim_id === c.target_claim && x.doc_id === state.reviewDoc));
   const llmNote = c.needs_confirmation ? `<div class="small llm-note">Находка вспомогательной проверки пары LLM. Правила эти места не связали; цитаты сверены с текстом, приоритет выбран правилом. Перед принятием подтвердите, что противоречие есть. Довод модели: ${esc(c.llm_reason || "")}</div>` : "";
@@ -309,7 +315,7 @@ function confHtml(c) {
   const other = (x) => (x === a ? b : a);
   const chooseBtns = c.status === "info" ? "" : [a, b].filter(x => x && other(x)
     && !["registry", "reference-bank"].includes(other(x).source) && (!state.reviewDoc || other(x).doc_id === state.reviewDoc)).map(x =>
-    `<button data-act="choose" data-claim="${esc(x.claim_id)}">Выбрать значение ${esc(x.doc_id)}</button>`).join("");
+    `<button data-act="choose" data-claim="${esc(x.claim_id)}" ${actionAttrs("choose", x.claim_id)}>Выбрать значение ${esc(x.doc_id)}</button>`).join("");
   return `<div class="conf ${decided ? "decided" : ""}" id="c-${esc(c.conflict_id)}">
     <div class="conf-h"><b>${esc(c.conflict_id)}</b> ${badge("type", TYPE_LABEL[c.type] || c.type)} ${sevBadge(c.severity)} ${stBadge(c.status)}
       <span class="muted">уверенность ${Math.round(c.confidence * 100)}%</span>${c.expert_required ? badge("st-expert", "требуется решение эксперта") : ""}${c.ocr_suspect ? " " + badge("st-open", "вероятно OCR / опечатка — сверить с оригиналом") : ""}${c.needs_confirmation ? " " + badge("llm-pair", "LLM-пара · подтвердить экспертом") : ""}</div>
@@ -322,18 +328,21 @@ function confHtml(c) {
     </div>
     ${passportHtml(c.passport)}
     ${c.status === "info" ? "" : `<div class="actions" data-cid="${esc(c.conflict_id)}">
-      <button class="ok" data-act="accept" ${canAccept ? "" : "disabled title='Нет автоматического предложения'"}>✓ ${c.needs_confirmation ? "Подтвердить и принять" : "Принять предложение"}</button>
+      <button class="ok" data-act="accept" ${actionAttrs("accept")} ${canAccept ? "" : "disabled title='Нет автоматического предложения'"}>✓ ${c.needs_confirmation ? "Подтвердить и принять" : "Принять предложение"}</button>
       ${chooseBtns}
-      <button data-act="edit">✎ Изменить</button>
-      <button data-act="reject">✕ Отклонить (не коллизия)</button>
-      <button data-act="expert">→ Эксперту</button>
-      ${decided ? `<button data-act="reopen">↺ Вернуть в работу</button>` : ""}
+      <button data-act="edit" ${actionAttrs("edit")}>✎ Изменить</button>
+      <button data-act="reject" ${actionAttrs("reject")}>✕ Отклонить (не коллизия)</button>
+      <button data-act="expert" ${actionAttrs("expert")}>→ Эксперту</button>
+      ${decided || d?.action === "reopen" ? `<button data-act="reopen" ${actionAttrs("reopen")}>↺ Вернуть в работу</button>` : ""}
     </div>`}
   </div>`;
 }
+let indicatorRequest = 0;
 async function renderIndicator(id) {
+  const request = ++indicatorRequest;
   state.currentInd = id;
   const r = await api("/api/indicators/" + encodeURIComponent(id));
+  if (request !== indicatorRequest) return;
   const i = r.indicator;
   const noteLine = (n) => {
     const sources = n.passport.sources.map(s => `<div class="side"><a href="#" data-goto="${esc(s.doc_id)}"

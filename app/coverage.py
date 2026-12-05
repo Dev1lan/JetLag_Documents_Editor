@@ -47,6 +47,10 @@ def observed_coverage(documents, claims):
         for i,a in enumerate(members):
             for b in members[i+1:]:
                 if is_english(a.quote)==is_english(b.quote) or a.indicator_id==b.indicator_id:continue
+                # Explicit, source-named systems distinguish reused codes (hydraulic P-1 vs fuel P-1).
+                # These fields are set only from the entity, never from a guessed document context.
+                if a.ontology_system and b.ontology_system and a.ontology_system != b.ontology_system:
+                    continue
                 key=tuple(sorted(((a.doc_id,a.quote_start),(b.doc_id,b.quote_start))))
                 if key in seen:continue
                 seen.add(key)
