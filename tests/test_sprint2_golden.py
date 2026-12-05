@@ -90,15 +90,100 @@ def test_expert_card_is_not_closed_by_sibling_auto_accept(tmp_path,monkeypatch):
     original=next(c for c in db.all('conflicts') if c.get('target_claim') and c.get('proposed_value') and not c['is_info'])
     expert={**original,'conflict_id':'EXPERT-CARD','fingerprint':'expert-fingerprint','expert_required':True,
             'proposed_value':None,'target_claim':None,'rule_applied':'expert_required'}
+    sibling = {**original, 'conflict_id': 'SIBLING-CARD', 'fingerprint': 'sibling-fingerprint'}
     import json
     with db.conn:
-        db.conn.execute('INSERT INTO conflicts VALUES (?,?,?,?,?,?,?)',
-            (expert['conflict_id'],expert['indicator_id'],expert['type'],expert['severity'],'open',expert['fingerprint'],json.dumps(expert)))
+        for card in (expert, sibling):
+            db.conn.execute('INSERT INTO conflicts VALUES (?,?,?,?,?,?,?)',
+                (card['conflict_id'],card['indicator_id'],card['type'],card['severity'],'open',card['fingerprint'],json.dumps(card)))
     with TestClient(main.app) as client:
-        accepted=client.post(f"/api/conflicts/{original['conflict_id']}/decision",json={'action':'accept'})
+        route = f"/api/conflicts/{original['conflict_id']}/decision"
+        edited = client.post(route, json={'action': 'edit', 'claim_id': original['target_claim'], 'value': '7'})
+        assert edited.status_code == 200 and 'SIBLING-CARD' not in edited.json()['siblings']
+        assert db.get('conflicts','conflict_id','SIBLING-CARD')['status'] == 'open'
+        accepted = client.post(route, json={'action': 'accept'})
         assert accepted.status_code==200
+        assert 'SIBLING-CARD' in accepted.json()['siblings']
         assert db.get('conflicts','conflict_id','EXPERT-CARD')['status']=='open'
         alien=next(c for c in result['claims'] if c['claim_id'] not in (original['claim_a'],original['claim_b']))
         response=client.post(f"/api/conflicts/{original['conflict_id']}/decision",json={'action':'edit','claim_id':alien['claim_id'],'value':'1'})
         assert response.status_code==400
     db.conn.close()
+
+
+@pytest.fixture
+def api(tmp_path, monkeypatch):
+    from app import main
+    from app.store import Store
+
+    store = Store(tmp_path / 'audit.db')
+    monkeypatch.setattr(main, 'store', store)
+    monkeypatch.setattr(main, 'OUTPUT', tmp_path / 'output')
+    monkeypatch.setattr(main, 'UPLOADS', tmp_path / 'uploads')
+    with TestClient(main.app) as client:
+        yield client
+    store.conn.close()
+
+
+def upload_and_analyze(api, files, reference=None):
+    uploaded = api.post('/api/upload', files=[
+        ('files', (name, value.encode(), 'text/plain')) for name, value in files.items()
+    ])
+    assert uploaded.status_code == 200
+    response = api.post('/api/analyze', json={'corpus': uploaded.json()['corpus'], 'backend': 'rules',
+                                            'analysis_date': '2026-12-05', 'reference': reference})
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_partial_extraction_does_not_confirm_resolution(api):
+    response = upload_and_analyze(api, {
+        'one.txt': 'doc_id: ONE\n\n1.1 Режим насоса X: автоматический.\n',
+        'two.txt': 'doc_id: TWO\n\n1.1 Режим насоса X: ручной.\n',
+        'mass.txt': 'doc_id: MASS\n\n1.1 Масса изделия Р-3: 12 кг.\n',
+    })
+    assert not response['dashboard']['analysis_complete']
+    checked = api.post('/api/recheck').json()
+    assert checked['dashboard']['verification_status'] == 'incomplete'
+    assert not checked['verification']['all_resolved']
+    assert {row['filename'] for row in checked['verification']['workflow']['manual_review']} == {'one.txt', 'two.txt'}
+
+
+def test_marked_replacement_preserves_cancellation_and_explanation(tmp_path):
+    files = {
+        'a.txt': 'doc_id: A\ndoc_code: ABC-100\nversion_date: 2025-01-01\n\n1.1 Требование действует.\n',
+        'b.txt': 'doc_id: B\ndoc_code: DEF-200\nrevision: 1\neffective_date: 2026-01-01\n'
+                 'status: заменён редакцией 2\n\n3.2 Отменяет ABC-100.\n',
+        'c.txt': 'doc_id: C\ndoc_code: DEF-200\nrevision: 2\neffective_date: 2026-12-05\n'
+                 'supersedes: B\n\n1.1 Новая редакция.\n',
+    }
+    for filename, body in files.items():
+        (tmp_path / filename).write_text(body, encoding='utf-8')
+    result = run_pipeline(list_corpus(tmp_path), analysis_date='2026-12-06')
+    docs = {d['doc_id']: d for d in result['documents']}
+    assert not docs['B']['in_force']
+    assert not docs['A']['in_force']
+    assert '3.2' in docs['A']['force_note']
+    cancellation = next(c for c in result['conflicts'] if c['type'] == 'supersession' and c['doc_a'] == 'B')
+    assert cancellation['rule_applied'] == 'valid_revision'
+    assert 'A не действует' in cancellation['explanation']
+
+
+def test_journal_links_keep_each_applied_copy(api):
+    files = {path.name: path.read_text('utf-8') for path in list_corpus(ROOT / 'fixtures/demo')}
+    upload_and_analyze(api, files, {'filename': '01-reference.txt', 'clause': '3.2', 'confirmed': True})
+    finding = next(c for c in api.get('/api/conflicts').json() if c['rule_applied'] == 'operator_reference')
+    decision = f"/api/conflicts/{finding['conflict_id']}/decision"
+    assert api.post(decision, json={'action': 'accept'}).status_code == 200
+    first = api.post('/api/apply').json()['results'][0]['files']
+    assert api.post(decision, json={'action': 'edit', 'claim_id': finding['target_claim'],
+                                    'value': '15 месяцев'}).status_code == 200
+    second = api.post('/api/apply').json()['results'][0]['files']
+    entries = api.get('/api/journal').json()['edits']
+    assert [entry['files'] for entry in entries] == [first, second]
+    assert all(first[kind] != second[kind] for kind in first)
+    assert '12 месяцев' in api.get('/api/output/' + first['txt']).text
+    assert '15 месяцев' in api.get('/api/output/' + second['txt']).text
+    assert api.post(decision, json={'action': 'accept'}).status_code == 200
+    checked = api.post('/api/recheck')
+    assert checked.status_code == 200
