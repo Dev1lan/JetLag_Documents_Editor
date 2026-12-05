@@ -40,6 +40,10 @@ button:disabled { opacity: .5; cursor: wait; }
 .dropzone { position: relative; margin-top: 14px; border: 2px dashed var(--line); border-radius: var(--radius); padding: 22px; text-align: center; cursor: pointer; }
 .dropzone.over { border-color: var(--accent); background: var(--accent-soft); }
 .dropzone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.upload-form #corpusName { width: 100%; }
+.upload-form #uploadBtn { margin: 8px 0; }
+#corpusSel { max-width: 100%; }
+#documentsHeading { overflow-wrap: anywhere; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .tbl th { text-align: left; font-weight: 600; color: var(--ink2); border-bottom: 1px solid var(--line); padding: 6px 8px; font-size: 12px; position: sticky; top: 0; background: #fff; }
 .tbl td { border-bottom: 1px solid #f0f1f3; padding: 6px 8px; vertical-align: top; }

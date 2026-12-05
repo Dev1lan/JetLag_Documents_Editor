@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from . import privacy
 
 from .detect import TYPE_LABEL
+from .evidence import describe
 from .ingest import DOC_TYPE_LABEL
 from .rules import RULE_LABEL, SEV_LABEL
 
@@ -48,6 +49,7 @@ def findings(state):
 
 
 def export_json(state: dict) -> dict:
+    state = _with_passports(state)
     state = privacy.public(state)
     docs = [{k: d.get(k) for k in ("doc_id", "title", "filename", "doc_type", "doc_type_label", "version_date",
                                     "text", "effective_date", "priority_level", "doc_code", "revision", "status", "in_force", "force_note",
@@ -58,12 +60,49 @@ def export_json(state: dict) -> dict:
                                          "severity", "rule_applied", "rule_label", "explanation", "proposal",
                                          "proposed_value", "confidence", "status", "expert_required", "ocr_suspect", "winner_claim",
                                          "target_claim", "source", "needs_confirmation", "llm_reason", "llm_quotes",
-                                         "decision")} for c in state["conflicts"]]
+                                         "decision", "passport")} for c in state["conflicts"]]
     return {"generated_at": datetime.now().isoformat(timespec="seconds"), "disclaimer": DISCLAIMER,
             "findings": findings(state), "privacy": (state.get("run") or {}).get("privacy"),
             "run": state.get("run"), "documents": docs, "indicators": state["indicators"], "claims": claims,
             "conflicts": conflicts, "compatible": state.get("notes", []), "decisions": state.get("decisions", []),
-            "edits": state.get("edits", []), "metrics": state.get("metrics"), "dashboard": state.get("dashboard")}
+            "edits": state.get("edits", []), "metrics": state.get("metrics"), "dashboard": state.get("dashboard"),
+            "document_reviews": state.get("document_reviews", {}), "rechecks": state.get("rechecks", [])}
+
+
+def _with_passports(state):
+    claims = {c["claim_id"]: c for c in state["claims"]}
+    docs = {d["doc_id"]: d for d in state["documents"]}
+    return {**state, **{key: [{**row, "passport": describe(row, claims, docs)} for row in state.get(key, [])]
+                       for key in ("conflicts", "notes")}}
+
+
+def _passport_lines(passport):
+    for source in passport["sources"]:
+        status = "цитата сверена с источником" if source["quote_check"] == "verified" else "позицию цитаты нужно сверить"
+        yield f"{source['filename'] or source['doc_id']} · {source['location'] or 'пункт не определён'} · {status}"
+    for quantity in passport["quantities"]:
+        yield f"{quantity['original']} → {quantity['normalized']}"
+    yield {"comparable": "Единицы сопоставимы", "needs_expert": "Приведение единиц требует проверки",
+           "not_applicable": "Сопоставление единиц не требуется"}[passport["units"]]
+    yield {"assessed": "Условия применения учтены", "different": "Области применения различаются",
+           "needs_expert": "Применимость требует уточнения",
+           "not_applicable": "Для оценки применимости нужна пара утверждений"}[passport["applicability"]]
+    if passport["rule"]:
+        yield "Правило — " + passport["rule"]
+    if passport["question"]:
+        yield passport["question"]
+
+
+def _passport_html(passport):
+    return "<details><summary>Паспорт проверки</summary><ul>" + "".join(
+        f"<li>{_e(line)}</li>" for line in _passport_lines(passport)) + "</ul></details>"
+
+
+def _recheck_mode(verification):
+    mode = {"rules": "Без ИИ — правила", "openai_compat": "С ИИ — Qwen"}.get(verification.get("backend"), verification.get("backend"))
+    if verification.get("requested_backend") == "openai_compat" and verification.get("backend") == "rules":
+        mode = f"{mode} (был выбран Qwen)"
+    return mode
 
 
 def _e(s) -> str:
@@ -89,7 +128,7 @@ def _mark(quote: str, value: str) -> str:
 
 
 def export_html(state: dict) -> str:
-    state = privacy.public(state)
+    state = privacy.public(_with_passports(state))
     cm = {c["claim_id"]: c for c in state["claims"]}
     dm = {d["doc_id"]: d for d in state["documents"]}
     im = {i["indicator_id"]: i for i in state["indicators"]}
@@ -157,16 +196,19 @@ mark{{background:#fde68a}}.sev-critical{{color:#b91c1c;font-weight:600}}.sev-hig
                        + "</div>")
         out.append(f"<div><b>Правило:</b> {_e(c['rule_label'])} — {_e(c['explanation'])}</div>"
                    f"<div><b>Предложение:</b> {_e(c['proposal'])}</div>")
+        out.append(_passport_html(c["passport"]))
         if c.get("decision"):
             dd = c["decision"]
             out.append(f"<div class='small'>Решение: {_e(dd.get('action'))} {_e(dd.get('new_value') or '')} {_e(dd.get('comment') or '')}</div>")
         out.append("</div>")
     comp = [n for n in state.get("notes", []) if n.get("kind") in ("compatible", "consistent")]
     if comp:
-        out.append("<h2>Совпадения и совместимые требования</h2><table><tr><th>Показатель</th><th>Места</th><th>Пояснение</th></tr>")
+        out.append("<h2>Почему это не конфликт</h2><table><tr><th>Показатель</th><th>Источники</th><th>Основание</th></tr>")
         for n in comp:
-            locs = " / ".join(f"{cm[x]['doc_id']} {cm[x]['location']}" for x in (n["claim_a"], n.get("claim_b")) if x and x in cm)
-            out.append(f"<tr><td>{_e(im.get(n['indicator_id'], {}).get('name'))}</td><td>{_e(locs)}</td><td>{_e(n['note'])}</td></tr>")
+            locs = "".join(f"<p>{_e(s['filename'] or s['doc_id'])} · {_e(s['location'])}<br>«{_e(s['quote'])}»</p>"
+                           for s in n["passport"]["sources"])
+            out.append(f"<tr><td>{_e(im.get(n['indicator_id'], {}).get('name'))}</td><td>{locs}</td>"
+                       f"<td>{_e(n['note'])}{_passport_html(n['passport'])}</td></tr>")
         out.append("</table>")
     decs = state.get("decisions", [])
     if decs:
@@ -178,7 +220,7 @@ mark{{background:#fde68a}}.sev-critical{{color:#b91c1c;font-weight:600}}.sev-hig
     out.append("<h2>Правила выбора варианта</h2><ol>" + "".join(f"<li><b>{_e(v)}</b> ({_e(k)})</li>" for k, v in RULE_LABEL.items()) + "</ol>")
     verification = dash.get("verification")
     if verification:
-        out.append(f"<h2>Повторная сверка</h2><p>{_e(dash.get('resolution_label'))}</p>")
+        out.append(f"<h2>Повторная сверка</h2><p>{_e(dash.get('resolution_label'))} · {_e(_recheck_mode(verification))}</p>")
         for finding in verification.get("conflicts", []):
             out.append(f"<p>{_e(finding.get('explanation'))}</p>")
     if state.get("edits"):
@@ -187,6 +229,9 @@ mark{{background:#fde68a}}.sev-critical{{color:#b91c1c;font-weight:600}}.sev-hig
             links = " · ".join(f'<a href="/api/output/{_e(name)}">{_e(kind)}</a>'
                                for kind, name in edit.get("files", {}).items())
             out.append(f"<li>{_e(edit.get('doc_id'))} · {_e(edit.get('ts'))} · {links}</li>")
+            for item in edit.get("manual_review", []):
+                out.append(f"<li>{_e(item.get('filename'))} · {_e(item.get('location'))} · «{_e(item.get('quote'))}» · "
+                           f"{_e(item.get('reason'))} Предложение — «{_e(item.get('replacement'))}».</li>")
         out.append("</ul>")
     out.append("<h2>Правила и документы-основания</h2>")
     for finding in findings(state):
@@ -198,7 +243,7 @@ mark{{background:#fde68a}}.sev-critical{{color:#b91c1c;font-weight:600}}.sev-hig
 
 
 def export_docx(state: dict, path) -> None:
-    state = privacy.public(state)
+    state = privacy.public(_with_passports(state))
     import docx
     from docx.shared import Pt, RGBColor
 
@@ -268,6 +313,20 @@ def export_docx(state: dict, path) -> None:
             d.add_paragraph("Источник: вспомогательная проверка пары LLM — подтвердить экспертом.").runs[0].bold = True
         d.add_paragraph(f"Правило: {c['rule_label']} — {c['explanation']}")
         d.add_paragraph(f"Предложение: {c['proposal']}")
+        d.add_paragraph("Паспорт проверки").runs[0].bold = True
+        for line in _passport_lines(c["passport"]):
+            d.add_paragraph(line, style="List Bullet")
+    if state.get("notes"):
+        d.add_heading("Почему это не конфликт", 1)
+        for note in state["notes"]:
+            for s in note["passport"]["sources"]:
+                d.add_paragraph(f"{s['filename'] or s['doc_id']} · {s['location']} · «{s['quote']}»")
+            d.add_paragraph(note["note"])
+            for line in _passport_lines(note["passport"]):
+                d.add_paragraph(line, style="List Bullet")
+    if dash.get("verification"):
+        d.add_heading("Повторная сверка", 1)
+        d.add_paragraph(f"{dash.get('resolution_label')} · {_recheck_mode(dash['verification'])}")
     decs = state.get("decisions", [])
     if decs:
         d.add_heading("Журнал решений", 1)

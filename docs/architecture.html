@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Сборщик правок — архитектура</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f5f4ef;
+      --surface: #fffefa;
+      --ink: #1d2b37;
+      --muted: #506072;
+      --line: #cbd4da;
+      --blue: #224d89;
+      --blue-soft: #e9f1fb;
+      --purple: #674395;
+      --purple-soft: #f1ebfa;
+      --amber: #805009;
+      --amber-soft: #fff3da;
+      --green: #245c49;
+      --green-soft: #e8f4ec;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 16px/1.5 "Segoe UI", Arial, sans-serif;
+    }
+    main { width: min(100% - 56px, 1440px); margin: 36px auto 42px; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(32px, 5vw, 56px); letter-spacing: -.038em; line-height: 1.08; }
+    h2 { font-size: clamp(21px, 2.6vw, 29px); letter-spacing: -.02em; }
+    h3 { font-size: 17px; line-height: 1.28; }
+    a { color: var(--blue); text-underline-offset: .17em; }
+    code { font: .9em Consolas, monospace; }
+    a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+
+    .heading { display: flex; justify-content: space-between; gap: 20px; align-items: end; }
+    .heading p { margin-top: 9px; color: var(--muted); }
+    .heading a { align-self: start; white-space: nowrap; font-size: 14px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 15px; }
+    .tag { display: inline-block; padding: 3px 9px; border-radius: 5px; font-size: 13px; font-weight: 650; }
+    .tag-default { color: var(--blue); background: var(--blue-soft); }
+    .tag-option { color: var(--purple); background: var(--purple-soft); }
+    .tag-planned { color: var(--amber); background: var(--amber-soft); }
+
+    .architecture { border: 1px solid var(--line); border-radius: 15px; background: var(--surface); padding: 20px; }
+    .layer {
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px;
+      color: var(--muted); font-size: 14px;
+    }
+    .layer strong { color: var(--ink); }
+    .flow {
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 22px;
+      margin: 15px 0 0; padding: 0; list-style: none;
+    }
+    .flow li {
+      position: relative; min-width: 0; padding: 13px; border: 1px solid #bacde4;
+      border-top: 3px solid var(--blue); border-radius: 9px; background: #f5f8fd;
+    }
+    .flow li:not(:last-child)::after {
+      content: "→"; position: absolute; right: -21px; top: 44%; width: 18px;
+      text-align: center; color: var(--blue); font-weight: 700;
+    }
+    .flow p, .branch p, .storage p { color: var(--muted); font-size: 14px; margin-top: 6px; }
+    .branches {
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 22px;
+      margin-top: 26px;
+    }
+    .branch { position: relative; border: 1px dashed currentColor; border-radius: 9px; padding: 10px 12px; }
+    .branch::before {
+      content: "↑"; position: absolute; left: 50%; top: -25px; transform: translateX(-50%);
+      font-weight: 700;
+    }
+    .branch h3 { font-size: 15px; }
+    .branch p { color: inherit; }
+    .llm { grid-column: 2 / span 2; background: var(--purple-soft); color: var(--purple); }
+    .reference { grid-column: 4 / span 2; background: var(--amber-soft); color: var(--amber); }
+    .llm::before, .reference::before { left: calc((100% - 22px) / 4); }
+    .storage { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: #edf0f2; }
+    .storage p { display: inline; margin-left: 5px; }
+
+    .scenario { margin-top: 23px; }
+    .scenario > p { margin: 5px 0 12px; color: var(--muted); }
+    .outcomes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .outcome { padding: 11px 13px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); }
+    .outcome h3 { font-size: 15px; }
+    .outcome p { margin-top: 4px; font-size: 14px; color: var(--muted); }
+    .outcome-review { border-color: #dac183; }
+    .outcome-match { border-color: #accabe; }
+    .outcome-match h3 { color: var(--green); }
+    footer { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 17px; color: var(--muted); font-size: 13px; }
+
+    @media (max-width: 960px) {
+      .flow { gap: 12px; }
+      .flow li { padding: 8px; }
+      .flow li:not(:last-child)::after { right: -13px; width: 12px; font-size: 12px; }
+      .branches { gap: 12px; }
+      .llm::before, .reference::before { left: calc((100% - 12px) / 4); }
+    }
+    @media (max-width: 720px) {
+      main { width: calc(100% - 28px); margin: 20px auto 28px; }
+      .heading { flex-wrap: wrap; }
+      .architecture { padding: 13px; }
+      .flow { grid-template-columns: 1fr; gap: 20px; }
+      .flow li { padding: 10px 12px; }
+      .flow li:not(:last-child)::after { content: "↓"; top: auto; right: 50%; bottom: -19px; }
+      .branches, .outcomes { grid-template-columns: 1fr; }
+      .branches { margin-top: 14px; }
+      .branch { grid-column: auto; }
+      .branch::before { content: none; }
+      .storage p { display: block; margin-left: 0; }
+    }
+    @media print {
+      @page { size: A4 landscape; margin: 10mm; }
+      body { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      main { width: 100%; margin: 0; }
+      .heading > a, footer { display: none; }
+      .architecture, .scenario { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="heading">
+      <div>
+        <h1>Архитектура «Сборщика правок»</h1>
+        <p>Один сервер FastAPI, веб-интерфейс и SQLite. Режим <code>rules</code> работает без нейросети.</p>
+      </div>
+      <a href="first-checkpoint.md">Материалы к чек-поинту</a>
+    </header>
+
+    <section aria-label="Блок-схема архитектуры">
+      <div class="legend" aria-label="Обозначения">
+        <span class="tag tag-default">Рабочий путь без LLM</span>
+        <span class="tag tag-option">Опциональная LLM</span>
+        <span class="tag tag-planned">В доработке</span>
+      </div>
+      <div class="architecture">
+        <div class="layer">
+          <strong>Конвейер анализа</strong>
+          <span>Вход: комплект TXT, DOCX или PDF с текстовым слоем</span>
+        </div>
+        <ol class="flow">
+          <li>
+            <h3>Загрузка</h3>
+            <p>Читаем файлы, выделяем пункты и сохраняем координаты цитат.</p>
+          </li>
+          <li>
+            <h3>Извлечение</h3>
+            <p>Шаблоны выделяют объект, параметр, значение, единицу и условия.</p>
+          </li>
+          <li>
+            <h3>Сопоставление</h3>
+            <p>Нормализуем единицы и группируем утверждения по объекту и показателю.</p>
+          </li>
+          <li>
+            <h3>Движок правил</h3>
+            <p>Учитываем условия и редакции. Выдаём конфликт, совместимость или вопрос эксперту.</p>
+          </li>
+          <li>
+            <h3>Ревью и отчёт</h3>
+            <p>Эксперт смотрит цитаты, принимает, отклоняет или уточняет правку. Экспорт HTML и JSON.</p>
+          </li>
+        </ol>
+        <div class="branches">
+          <aside class="branch llm">
+            <h3>В извлечение и смысловую проверку</h3>
+            <p>LLM дополняет шаблоны и даёт вспомогательный сигнал по сложным парам. Цитаты проверяет код, спорные случаи рассматривает эксперт.</p>
+          </aside>
+          <aside class="branch reference">
+            <h3>В движок правил</h3>
+            <p>Оператор подтверждает эталонный пункт и условия. Правило применяет эталон только в подтверждённой области.</p>
+          </aside>
+        </div>
+        <div class="storage"><strong>SQLite</strong><p>Документы, утверждения, показатели, находки и журнал решений используются карточками и экспортом.</p></div>
+      </div>
+    </section>
+
+    <section class="scenario" aria-labelledby="scenario-title">
+      <h2 id="scenario-title">Проверка по эталону оператора</h2>
+      <p>Целевой учебный сценарий. Насос Н‑1, модификация А, штатный режим, 12 месяцев по пункту 3.2.</p>
+      <div class="outcomes">
+        <div class="outcome">
+          <h3>А · 24 или 18 месяцев</h3>
+          <p>Две правки до 12 месяцев, обе со ссылкой на п. 3.2.</p>
+        </div>
+        <div class="outcome outcome-match">
+          <h3>Б · 24 месяца</h3>
+          <p>Отдельная область применения. Пояснение в результатах сверки.</p>
+        </div>
+        <div class="outcome outcome-review">
+          <h3>Модификация неизвестна</h3>
+          <p>Вопрос эксперту о применимости пункта.</p>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <a href="flow.md">Подробный флоу</a>
+      <a href="baseline.md">Проверенный запуск</a>
+      <a href="../fixtures/demo/">Учебные TXT</a>
+      <span>Весь HTML работает офлайн.</span>
+    </footer>
+  </main>
+</body>
+</html>

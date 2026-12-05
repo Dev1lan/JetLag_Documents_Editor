@@ -440,7 +440,7 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
                 continue
             if a.kind == "numeric" and COMPARE_DIM.get(a.dim, a.dim) != COMPARE_DIM.get(b.dim, b.dim):
                 compatibles.append(_mk_note(a, b, ind, f"Разные основания показателя ({units.DIM_LABEL.get(a.dim)} / {units.DIM_LABEL.get(b.dim)}) — "
-                                                       f"сравнение невозможно без правила «что наступит раньше»"))
+                                                       f"сравнение невозможно без правила «что наступит раньше»", "different_basis"))
                 continue
             if not a.scope_known or not b.scope_known:
                 conflicts.append(_mk_conflict(a, b, _ctype(a, b), ind["group"], docs,
@@ -460,7 +460,8 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
                 if a.doc_id != b.doc_id:
                     support[a.claim_id].add(b.doc_id)
                     support[b.claim_id].add(a.doc_id)
-                (consistent if verdict == "equal" else compatibles).append(_mk_note(a, b, ind, note))
+                rule = "equal_values" if verdict == "equal" else "compatible_limits" if a.kind == "numeric" else "compatible_modalities"
+                (consistent if verdict == "equal" else compatibles).append(_mk_note(a, b, ind, note, rule))
                 continue
             if rel != "same" and a.kind == "modality" and _relaxes_higher(a, b, docs) and (
                     rel == "specific" or _cond_covered(a, b)):
@@ -1015,7 +1016,10 @@ def _mk_conflict(a: Claim, b: Claim | None, ctype: str, group: str, docs: dict, 
                  note: str = "", value_from: Claim | None = None, sev_override: str | None = None,
                  info_proposal: str | None = None, expert_question: str | None = None) -> dict:
     sev = sev_override or severity(ctype, group, rd, modality_pair)
-    cmp_text = _comparison_text(a, b, ctype, note)
+    uncertain_scope = b and rule == "expert_required" and (
+        not a.scope_known or not b.scope_known or bool(a.modification) != bool(b.modification)
+        or explanation.startswith(("Условия применения различаются", "Не установлено правило приведения")))
+    cmp_text = "" if uncertain_scope else _comparison_text(a, b, ctype, note)
     if cmp_text:
         explanation = cmp_text + " Правило: " + explanation
     loser = None

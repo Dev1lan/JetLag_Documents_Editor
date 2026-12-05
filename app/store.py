@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, 
 CREATE TABLE IF NOT EXISTS analysis_sessions (
     run_id INTEGER PRIMARY KEY REFERENCES runs(id), snapshot TEXT NOT NULL, review TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS edits (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, doc_id TEXT, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS continuations (run_id INTEGER PRIMARY KEY REFERENCES runs(id),
+    signature TEXT NOT NULL, candidate TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS document_reviews (run_id INTEGER, doc_id TEXT, status TEXT NOT NULL,
+    PRIMARY KEY (run_id, doc_id));
+CREATE TABLE IF NOT EXISTS reference_bank (id TEXT PRIMARY KEY, data TEXT NOT NULL);
 """
 
 
@@ -76,12 +81,39 @@ class Store:
                 if payload.get("local_txt"): safe["local_txt"]=payload["local_txt"]
                 self.conn.execute("UPDATE edits SET data=? WHERE id=?",(_j(safe),ident))
 
-    def save_verification(self, data: dict, expected_session: int | None = None) -> None:
+    def save_verification(self, data: dict, expected_session: int | None = None, candidate=None) -> None:
         with self.lock, self.conn:
             if expected_session is not None and (self.last_run() or {}).get("session_id") != expected_session:
                 raise ValueError("Активная сессия изменилась. Повторите сверку.")
             self.conn.execute("INSERT INTO verifications(data) VALUES (?)", (_j(data),))
+            if expected_session is not None:
+                self.conn.execute("DELETE FROM continuations WHERE run_id=?", (expected_session,))
+                if candidate is not None:
+                    self.conn.execute("INSERT INTO continuations VALUES (?, ?, ?)",
+                                      (expected_session, data["signature"], _j(candidate)))
             self._save_session_review(verification=data)
+
+    def continuation(self, run_id, signature):
+        with self.lock:
+            row = self.conn.execute("SELECT candidate FROM continuations WHERE run_id=? AND signature=?",
+                                    (run_id, signature)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def document_reviews(self, run_id):
+        with self.lock:
+            return dict(self.conn.execute("SELECT doc_id, status FROM document_reviews WHERE run_id=?", (run_id,)))
+
+    def set_document_review(self, run_id, doc_id, status):
+        with self.lock, self.conn:
+            self.conn.execute("INSERT OR REPLACE INTO document_reviews VALUES (?, ?, ?)", (run_id, doc_id, status))
+            self._save_session_review()
+
+    def reference_bank(self):
+        return self.all("reference_bank", "ORDER BY rowid")
+
+    def add_reference(self, ident, entry):
+        with self.lock, self.conn:
+            self.conn.execute("INSERT OR IGNORE INTO reference_bank VALUES (?, ?)", (ident, _j(entry)))
 
     def last_verification(self) -> dict | None:
         with self.lock:
@@ -90,11 +122,12 @@ class Store:
 
     # ---------------------------------------------------------- запись результатов анализа
     def replace_analysis(self, docs: list[dict], claims: list[dict], indicators: list[dict], conflicts: list[dict],
-                         notes: list[dict], run: dict) -> int:
+                         notes: list[dict], run: dict, *, carry_decisions: bool = True) -> int:
         with self.lock, self.conn:
             c = self.conn
             self._bind_legacy_decisions()
-            self._reapply_decisions(docs, claims, conflicts)
+            if carry_decisions:
+                self._reapply_decisions(docs, claims, conflicts)
             for t in ("documents", "claims", "indicators", "conflicts", "notes"):
                 c.execute(f"DELETE FROM {t}")
             c.executemany("INSERT INTO documents VALUES (?, ?)", [(d["doc_id"], _j(d)) for d in docs])
@@ -117,8 +150,15 @@ class Store:
         if not run:
             return
         run_id = run["session_id"]
-        if not self.conn.execute("SELECT 1 FROM analysis_sessions WHERE run_id=?", (run_id,)).fetchone():
+        previous = self.conn.execute("SELECT review FROM analysis_sessions WHERE run_id=?", (run_id,)).fetchone()
+        if not previous:
             return
+        previous = json.loads(previous[0])
+        history = previous.get("rechecks", [])
+        if not history and previous.get("verification"):
+            history = [_recheck_summary(previous["verification"])]
+        if verification:
+            history.append(_recheck_summary(verification) | {"ts": _now()})
         conflicts = self.all("conflicts")
         fingerprints = {c["fingerprint"] for c in conflicts}
         doc_hashes = {d["doc_id"]: d["sha256"] for d in self.all("documents")}
@@ -126,17 +166,22 @@ class Store:
                      and d.get("session_id") == run_id]
         edits = [e for e in self.edits() if e.get("source_sha256") == doc_hashes.get(e["doc_id"])
                  and e.get("session_id") == run_id]
-        review = {"conflicts": conflicts, "decisions": decisions, "edits": edits, "verification": verification}
+        review = {"conflicts": conflicts, "decisions": decisions, "edits": edits, "verification": verification, "rechecks": history,
+                  "document_reviews": self.document_reviews(run_id)}
         self.conn.execute("UPDATE analysis_sessions SET review=? WHERE run_id=?", (_j(review), run_id))
 
     def sessions(self):
         with self.lock:
             rows = self.conn.execute(
-                "SELECT runs.id, runs.ts, runs.data FROM runs JOIN analysis_sessions ON runs.id=run_id ORDER BY runs.id DESC"
+                "SELECT runs.id, runs.ts, runs.data, review FROM runs JOIN analysis_sessions ON runs.id=run_id ORDER BY runs.id DESC"
             ).fetchall()
-        fields = ("corpus", "analysis_date", "backend", "n_docs", "n_conflicts", "code_version")
-        return [{"session_id": ident, "ts": ts, **{key: run.get(key) for key in fields}}
-                for ident, ts, run in ((ident, ts, json.loads(data)) for ident, ts, data in rows)]
+        fields = ("corpus", "corpus_name", "analysis_date", "backend", "n_docs", "n_conflicts", "code_version", "parent_session_id")
+        return [{"session_id": ident, "ts": ts, **{key: run.get(key) for key in fields},
+                 "recheck": _recheck_summary(review["verification"]) if review.get("verification") else None,
+                 "rechecks": review.get("rechecks") or ([_recheck_summary(review["verification"])] if review.get("verification") else [])}
+                for ident, ts, run, review in
+                ((ident, ts, json.loads(data), json.loads(review))
+                 for ident, ts, data, review in rows)]
 
     def session(self, ident):
         with self.lock:
@@ -239,6 +284,8 @@ class Store:
                  old_value, new_value, _j(binding), session_id))
             conflict["status"] = STATUS_BY_ACTION.get(action, conflict["status"])
             conflict["decision"] = decision
+            self.conn.executemany("DELETE FROM document_reviews WHERE run_id=? AND doc_id=? AND status='reviewed'",
+                                  [(session_id, conflict[key]) for key in ("doc_a", "doc_b")])
             self.conn.execute("UPDATE conflicts SET status=?, data=? WHERE conflict_id=?",
                               (conflict["status"], _j(conflict), conflict["conflict_id"]))
             self._save_session_review()
@@ -255,6 +302,8 @@ class Store:
     def reset_decisions(self) -> None:
         with self.lock:
             self.conn.execute("UPDATE decisions SET active=0")
+            run = self.last_run() or {}
+            self.conn.execute("DELETE FROM document_reviews WHERE run_id=?", (run.get("session_id"),))
             for r in self.conn.execute("SELECT conflict_id, data FROM conflicts").fetchall():
                 d = json.loads(r[1])
                 d["status"] = "info" if d.get("is_info") else "open"
@@ -280,6 +329,10 @@ class Store:
 
 STATUS_BY_ACTION = {"accept": "accepted", "choose": "accepted", "edit": "edited", "reject": "rejected",
                     "expert": "expert", "reopen": "open"}
+
+
+def _recheck_summary(data):
+    return {key: data.get(key) for key in ("backend", "requested_backend", "complete", "remaining")}
 
 
 def _context(conflict, docs, claims):

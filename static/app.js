@@ -15,6 +15,9 @@ const SEV_ICON = { critical: "▲", high: "▲", medium: "●", low: "○", info
 const STATUS_LABEL = { open: "открыта", accepted: "принята", edited: "изменена", rejected: "отклонена", expert: "у эксперта", info: "информационная" };
 
 const state = { status: null, indicators: [], conflicts: [], currentInd: null, groupFilter: "", docs: [] };
+const modeLabel = (backend) => ({rules: "Без ИИ — правила", openai_compat: "С ИИ — Qwen"}[backend] || backend || "—");
+const recheckLabel = (v) => modeLabel(v.backend) + (v.requested_backend && v.requested_backend !== v.backend
+  ? ` (выбран ${modeLabel(v.requested_backend)})` : "");
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
@@ -47,8 +50,17 @@ async function loadStatus() {
   const s = await api("/api/status");
   state.status = s;
   const cs = $("#corpusSel"); const prev = cs.value;
-  cs.innerHTML = Object.entries(s.corpora).map(([k, v]) =>
-    `<option value="${esc(k)}">${esc(k)} — ${v.files.length} файл(ов)</option>`).join("");
+  const entries = Object.entries(s.corpora);
+  const counts = new Map();
+  for (const [id, info] of entries) {
+    const name = info.name || id;
+    counts.set(name, (counts.get(name) || 0) + 1);
+  }
+  cs.innerHTML = entries.map(([id, info]) => {
+    const name = info.name || id;
+    const suffix = counts.get(name) > 1 ? ` · #${id.split("-").at(-1)}` : "";
+    return `<option value="${esc(id)}">${esc(name + suffix)} — ${info.files.length} файл(ов)</option>`;
+  }).join("");
   if (prev && s.corpora[prev]) cs.value = prev;
   else if (s.last_run?.corpus && s.corpora[s.last_run.corpus]) cs.value = s.last_run.corpus;
   const bs = $("#backendSel");
@@ -66,22 +78,29 @@ async function loadStatus() {
   renderRunInfo(s.last_run);
 }
 function renderRunInfo(r) {
+  const name = r?.corpus_name || r?.corpus;
+  $("#documentsHeading").textContent = "Документы последнего анализа" + (name ? ` — ${name}` : "");
   $("#runInfo").innerHTML = r
-    ? `Последний анализ: <b>${esc(r.corpus || "")}</b> · ${esc(r.ts || "")} · бэкенд <b>${esc(r.backend)}</b> · документов ${r.n_docs}, показателей ${r.n_indicators}, коллизий ${r.n_conflicts} · ${r.duration_s} с`
+    ? `Последний анализ: <b>${esc(name || "")}</b> · ${esc(r.ts || "")} · бэкенд <b>${esc(r.backend)}</b> · документов ${r.n_docs}, показателей ${r.n_indicators}, коллизий ${r.n_conflicts} · ${r.duration_s} с`
     : "Анализ ещё не запускался";
 }
 async function loadDocs() {
   let docs = [];
   try { docs = await api("/api/documents"); } catch (e) { /* пусто */ }
   state.docs = docs;
-  $("#docsTbl").innerHTML = docs.length ? `<tr><th>ID</th><th>Документ</th><th>Тип</th><th class="num">Уровень</th><th>Редакция</th><th>Статус</th><th class="num">Утверждений</th><th class="num">Коллизий</th><th>Источник</th></tr>` +
+  $("#docsTbl").innerHTML = docs.length ? `<tr><th>ID</th><th>Документ</th><th>Тип</th><th class="num">Уровень</th><th>Редакция</th><th>Статус</th><th class="num">Утверждений</th><th class="num">Коллизий</th><th>Источник</th><th>Исправленная копия</th></tr>` +
     docs.map((d) => `<tr class="click" data-doc="${esc(d.doc_id)}"><td>${esc(d.doc_id)}</td><td><b>${esc(d.title)}</b><div class="muted small">${esc(d.filename)}</div>${d.warning ? `<div class="small">${badge("st-expert", d.needs_manual_review ? "ручная проверка" : "язык: " + esc(d.language))} ${esc(d.warning)}</div>` : ""}</td>
       <td>${esc(d.doc_type_label)}</td><td class="num">${d.priority_level}</td><td>${esc(d.doc_code)} ред. ${esc(d.revision)}<div class="muted small">${esc(d.version_date)}</div></td>
       <td>${d.in_force ? badge("st-accepted", "действует") : badge("st-open", "не действует") + `<div class="muted small">${esc(d.force_note)}</div>`}</td>
       <td class="num">${d.n_claims}</td><td class="num">${d.n_conflicts}</td>
-      <td class="small">${esc(d.source_url || "—")}${d.retrieved ? `<div class="muted">получено ${esc(d.retrieved)}</div>` : ""}${d.created_for_testing ? `<div class="muted">created_for_testing: true</div>` : ""}</td></tr>`).join("")
+      <td class="small">${esc(d.source_url || "—")}${d.retrieved ? `<div class="muted">получено ${esc(d.retrieved)}</div>` : ""}${d.created_for_testing ? `<div class="muted">created_for_testing: true</div>` : ""}</td>
+      <td>${d.copy ? copyLinks(d.copy, true) + manualInstructions(d.copy) : ""}
+        ${d.can_apply ? `<div><button data-apply-doc="${esc(d.doc_id)}">${d.copy ? "Записать новую версию" : "Внести принятые правки в копию"}</button></div>` : d.copy ? "" : "—"}</td></tr>`).join("")
     : `<tr><td class="muted">Нет данных — запустите анализ.</td></tr>`;
-  $$("#docsTbl tr.click").forEach((tr) => tr.addEventListener("click", () => showTab("viewer", [tr.dataset.doc])));
+  $$("#docsTbl tr.click").forEach((tr) => tr.addEventListener("click", (e) => {
+    if (!e.target.closest("a, button, details")) showTab("viewer", [tr.dataset.doc]);
+  }));
+  $$("#docsTbl [data-apply-doc]").forEach(b => b.onclick = () => applyCopies(b.dataset.applyDoc));
   fillDocFilters(docs);
 }
 function fillDocFilters(docs) {
@@ -115,26 +134,44 @@ $("#runBtn").addEventListener("click", async () => {
       $("#runMsg").innerHTML += `<details><summary>Защита данных: проверка выполнена, HMAC-метки</summary>${Object.entries(r.run.privacy.counts || {}).map(([k,v]) => `${esc(k)}: ${v}`).join("; ")}<p>${esc(r.run.privacy.note)}</p><p>Распознанные реквизиты заменены метками в запросах, кэше, журнале и публичных копиях. Оригиналы доступны локально.</p></details>`;
     }
     await loadStatus(); await loadDocs();
+    state.currentInd = null; state.reviewDoc = null;
     toast(complete ? "Анализ завершён" : "Анализ неполный. Проверьте результаты");
   } catch (e) { $("#runMsg").textContent = "Ошибка: " + e.message; }
   btn.disabled = false;
 });
 const dz = $("#dropzone");
+let pendingFiles = [];
 ["dragenter", "dragover"].forEach((e) => dz.addEventListener(e, (ev) => { ev.preventDefault(); dz.classList.add("over"); }));
 ["dragleave", "drop"].forEach((e) => dz.addEventListener(e, () => dz.classList.remove("over")));
-dz.addEventListener("drop", (ev) => { ev.preventDefault(); uploadFiles(ev.dataTransfer.files); });
-$("#fileInput").addEventListener("change", (ev) => uploadFiles(ev.target.files));
-async function uploadFiles(files) {
-  if (!files.length) return;
-  const fd = new FormData(); [...files].forEach((f) => fd.append("files", f));
+dz.addEventListener("drop", (ev) => { ev.preventDefault(); selectFiles(ev.dataTransfer.files); });
+$("#fileInput").addEventListener("change", (ev) => selectFiles(ev.target.files));
+function selectFiles(files) {
+  if ($("#fileInput").disabled) return;
+  pendingFiles = [...files];
+  $("#uploadBtn").disabled = pendingFiles.length === 0;
+  $("#uploadMsg").textContent = pendingFiles.length ? `Выбрано файлов: ${pendingFiles.length}` : "";
+}
+$("#uploadForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!pendingFiles.length || $("#fileInput").disabled) return;
+  const fd = new FormData();
+  pendingFiles.forEach(f => fd.append("files", f));
+  fd.append("name", $("#corpusName").value);
+  const fileInput = $("#fileInput"), nameInput = $("#corpusName"), button = $("#uploadBtn");
+  fileInput.disabled = nameInput.disabled = button.disabled = true;
   $("#uploadMsg").textContent = "Загрузка…";
   try {
-    const r = await fetch("/api/upload", { method: "POST", body: fd });
-    const j = await r.json(); if (!r.ok) throw new Error(j.detail);
+    const j = await api("/api/upload", { method: "POST", headers: {}, body: fd });
+    pendingFiles = [];
+    fileInput.value = nameInput.value = "";
     await loadStatus(); $("#corpusSel").value = j.corpus;
-    $("#uploadMsg").textContent = `Загружено ${j.files.length}: ${j.files.join(", ")}. Корпус «${j.corpus}» выбран — запустите анализ.`;
+    $("#uploadMsg").textContent = `Комплект «${j.corpus_name}» загружен. Файлов: ${j.files.length}.`;
   } catch (e) { $("#uploadMsg").textContent = "Ошибка: " + e.message; }
-}
+  finally {
+    fileInput.disabled = nameInput.disabled = false;
+    button.disabled = pendingFiles.length === 0;
+  }
+});
 
 // ---------------------------------------------------------------- 2. каталог
 async function loadCatalog() {
@@ -164,16 +201,20 @@ function initFilters() {
   $("#fType").innerHTML = `<option value="">Все типы</option>` + Object.entries(TYPE_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
   $("#fSev").innerHTML = `<option value="">Любая критичность</option>` + Object.entries(SEV_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
   $("#fStatus").innerHTML = `<option value="">Любой статус</option>` + Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
-  ["#fType", "#fSev", "#fStatus", "#fDoc", "#fSource", "#fOnlyOpen"].forEach((s) => $(s).addEventListener("change", loadCollisions));
+  ["#fType", "#fSev", "#fStatus", "#fSource", "#fOnlyOpen"].forEach(s => $(s).addEventListener("change", loadCollisions));
+  $("#fDoc").addEventListener("change", () => { state.reviewDoc = null; loadCollisions(); });
 }
 async function loadCollisions() {
   const [inds, confs] = await Promise.all([api("/api/indicators"), api("/api/conflicts")]);
   state.indicators = inds; state.conflicts = confs;
-  const f = { type: $("#fType").value, sev: $("#fSev").value, st: $("#fStatus").value, doc: $("#fDoc").value, src: $("#fSource").value, open: $("#fOnlyOpen").checked };
+  loadFileReview().catch(e => toast(e.message));
+  const f = { type: $("#fType").value, sev: $("#fSev").value, st: $("#fStatus").value,
+    doc: state.reviewDoc || $("#fDoc").value, src: $("#fSource").value, open: $("#fOnlyOpen").checked };
   const match = (c) => (!f.type || c.type === f.type) && (!f.sev || c.severity === f.sev) && (!f.st || c.status === f.st) &&
     (!f.doc || c.doc_a === f.doc || c.doc_b === f.doc) && (!f.src || (c.source || "rules") === f.src) && (!f.open || ["open", "expert"].includes(c.status));
   const byInd = {};
   confs.filter(match).forEach((c) => (byInd[c.indicator_id] ||= []).push(c));
+  state.reviewCards = confs.filter(match).map(c => c.conflict_id);
   const list = inds.filter((i) => byInd[i.indicator_id]).sort((a, b) => a.rank - b.rank);
   const maxScore = Math.max(1, ...list.map((i) => i.score));
   $("#rankList").innerHTML = `<div class="muted small" style="padding:4px 8px 8px">Ранжировано по значимости: критичность × число коллизий × разрыв уровней иерархии × важность группы. Показано ${list.length} из ${inds.length} показателей.</div>` +
@@ -187,13 +228,18 @@ async function loadCollisions() {
         <div class="scorebar" title="Значимость ${i.score}"><div style="width:${Math.max(3, 100 * i.score / maxScore)}%"></div></div></div>`;
     }).join("") || `<div class="empty muted" style="padding:20px">Нет коллизий по фильтру.</div>`);
   $$("#rankList .rank-item").forEach((el) => el.addEventListener("click", () => openIndicator(el.dataset.ind, false)));
-  if (state.currentInd && inds.some((i) => i.indicator_id === state.currentInd)) renderIndicator(state.currentInd);
+  if (state.currentInd && inds.some((i) => i.indicator_id === state.currentInd)
+      && (!state.reviewDoc || list.some(i => i.indicator_id === state.currentInd))) renderIndicator(state.currentInd);
   else if (list.length) renderIndicator(list[0].indicator_id);
   else $("#indDetail").innerHTML = `<div class="empty">Коллизий нет${inds.length ? "" : " — запустите анализ на вкладке «Документы»"}.</div>`;
 }
 const sevRank = (s) => ({ critical: 4, high: 3, medium: 2, low: 1, info: 0 }[s] ?? -1);
 
 async function openIndicator(id, switchTab = true) {
+  if (switchTab) {
+    state.reviewDoc = null;
+    $("#fDoc").value = "";
+  }
   state.currentInd = id;
   if (switchTab) { showTab("collisions"); return; }
   $$("#rankList .rank-item").forEach((el) => el.classList.toggle("active", el.dataset.ind === id));
@@ -221,12 +267,14 @@ function sideHtml(c, conf, label) {
 function confHtml(c) {
   const decided = !["open", "info"].includes(c.status);
   const d = c.decision;
-  const canAccept = c.target_claim && c.proposed_value && c.status !== "info";
+  const canAccept = c.target_claim && c.proposed_value && c.status !== "info"
+    && (!state.reviewDoc || [c.claim_a_obj, c.claim_b_obj].some(x => x?.claim_id === c.target_claim && x.doc_id === state.reviewDoc));
   const llmNote = c.needs_confirmation ? `<div class="small llm-note">Находка вспомогательной проверки пары LLM. Правила эти места не связали; цитаты сверены с текстом, приоритет выбран правилом. Перед принятием подтвердите, что противоречие есть. Довод модели: ${esc(c.llm_reason || "")}</div>` : "";
   const a = c.claim_a_obj, b = c.claim_b_obj;
   // «выбрать значение X» правит другое утверждение — недоступно, если другое — запись реестра или его нет
   const other = (x) => (x === a ? b : a);
-  const chooseBtns = c.status === "info" ? "" : [a, b].filter((x) => x && x.source !== "registry" && other(x) && other(x).source !== "registry").map((x, i) =>
+  const chooseBtns = c.status === "info" ? "" : [a, b].filter(x => x && other(x)
+    && !["registry", "reference-bank"].includes(other(x).source) && (!state.reviewDoc || other(x).doc_id === state.reviewDoc)).map(x =>
     `<button data-act="choose" data-claim="${esc(x.claim_id)}">Выбрать значение ${esc(x.doc_id)}</button>`).join("");
   return `<div class="conf ${decided ? "decided" : ""}" id="c-${esc(c.conflict_id)}">
     <div class="conf-h"><b>${esc(c.conflict_id)}</b> ${badge("type", TYPE_LABEL[c.type] || c.type)} ${sevBadge(c.severity)} ${stBadge(c.status)}
@@ -238,6 +286,7 @@ function confHtml(c) {
       <div class="prop"><b>Предложение:</b> ${esc(c.proposal)}</div>
       ${d ? `<div class="small" style="margin-top:6px">Решение: <b>${esc(d.action)}</b>${d.new_value ? ` → «${esc(d.new_value)}»` : ""}${d.comment ? ` · ${esc(d.comment)}` : ""} · ${esc(d.ts)}</div>` : ""}
     </div>
+    ${passportHtml(c.passport)}
     ${c.status === "info" ? "" : `<div class="actions" data-cid="${esc(c.conflict_id)}">
       <button class="ok" data-act="accept" ${canAccept ? "" : "disabled title='Нет автоматического предложения'"}>✓ ${c.needs_confirmation ? "Подтвердить и принять" : "Принять предложение"}</button>
       ${chooseBtns}
@@ -252,14 +301,16 @@ async function renderIndicator(id) {
   state.currentInd = id;
   const r = await api("/api/indicators/" + encodeURIComponent(id));
   const i = r.indicator;
-  const cm = Object.fromEntries(r.mentions.map((m) => [m.claim_id, m]));
   const noteLine = (n) => {
-    const a = cm[n.claim_a], b = cm[n.claim_b];
-    const loc = (x) => x ? `${esc(x.doc_id)} ${esc(x.location)} «${esc(x.value_raw)}»` : "";
-    return `<li>${loc(a)}${b ? " ⟷ " + loc(b) : ""} — <span class="muted">${esc(n.note)}</span></li>`;
+    const sources = n.passport.sources.map(s => `<div class="side"><a href="#" data-goto="${esc(s.doc_id)}"
+      data-claim="${esc(s.claim_id)}">${esc(s.filename || s.doc_id)} · ${esc(s.location || s.clause)}</a>
+      <div class="quote">«${esc(s.quote)}»</div>${s.modification ? `<div>Модификация ${esc(s.modification)}</div>` : ""}
+      ${s.condition ? `<div class="cond">${esc(s.condition)}</div>` : ""}</div>`);
+    return `<li><div class="sides">${sources.join("")}</div><p>${esc(n.note)}</p>${passportHtml(n.passport)}</li>`;
   };
-  const real = r.conflicts.filter((c) => !c.is_info);
-  const info = r.conflicts.filter((c) => c.is_info);
+  const cards = r.conflicts.filter(c => !state.reviewDoc || [c.doc_a, c.doc_b].includes(state.reviewDoc));
+  const real = cards.filter((c) => !c.is_info);
+  const info = cards.filter((c) => c.is_info);
   $("#indDetail").innerHTML = `
     <div class="ind-head"><div><h2>${esc(i.name)}</h2>${i.warning ? `<p>${esc(i.warning)}</p>` : ""}<div class="muted small">${esc(i.indicator_id)} · ранг ${i.rank} · значимость ${i.score}</div></div>
       <div>${badge("type", i.group)}</div></div>
@@ -273,7 +324,7 @@ async function renderIndicator(id) {
         <td class="small cond">${esc(m.condition || "—")}</td><td class="small">«${markQuote(m)}»<details><summary>Полный контекст</summary>${esc(m.context)}</details></td></tr>`).join("")}</table></div>
     <div class="sect"><h3>Коллизии ${badge(real.length ? "st-open" : "st-accepted", real.length)}</h3>${real.map(confHtml).join("") || `<div class="muted">Несоответствий не найдено.</div>`}</div>
     ${info.length ? `<div class="sect"><h3>Смена редакции (информационно) ${badge("sev-info", info.length)}</h3>${info.map(confHtml).join("")}</div>` : ""}
-    <div class="sect"><h3>Совместимо при разных условиях / в пределах ограничения ${badge("st-expert", r.compatible.length)}</h3>
+    <div class="sect"><h3>Почему это не конфликт ${badge("st-expert", r.compatible.length)}</h3>
       <ul class="note-list">${r.compatible.map(noteLine).join("") || `<li class="muted">нет</li>`}</ul></div>
     <div class="sect"><h3>Согласованные значения ${badge("st-accepted", r.consistent.length)}</h3>
       <ul class="note-list">${r.consistent.map(noteLine).join("") || `<li class="muted">нет пар для сравнения</li>`}</ul></div>`;
@@ -283,8 +334,20 @@ async function renderIndicator(id) {
     showTab("viewer", [a.dataset.goto, a.dataset.claim]);
   }));
 }
+function passportHtml(p) {
+  if (!p) return "";
+  const units = {comparable: "сопоставимы", needs_expert: "требуют уточнения", not_applicable: "сверка не требуется"};
+  const scope = {assessed: "учтена", different: "разные области", needs_expert: "требует уточнения", not_applicable: "нет пары"};
+  return `<details class="ctx"><summary>Паспорт проверки</summary><ul>
+    ${p.sources.map(s => `<li>${esc(s.filename || s.doc_id)} · ${esc(s.location || "пункт не определён")}
+      · ${s.quote_check === "verified" ? "цитата сверена с источником" : "позицию цитаты нужно сверить"}</li>`).join("")}
+    <li>Единицы · ${units[p.units]}${p.quantities.length ? " · " + p.quantities.map(q => `${esc(q.original)} → ${esc(q.normalized)}`).join(" / ") : ""}</li>
+    <li>Применимость · ${scope[p.applicability]}</li>
+    ${p.rule ? `<li>Правило · ${esc(p.rule)}</li>` : ""}</ul>
+    ${p.question ? `<p><b>Вопрос эксперту</b> · ${esc(p.question)}</p>` : ""}</details>`;
+}
 async function act(cid, action, claimId) {
-  let body = { action };
+  let body = { action, review_doc_id: state.reviewDoc, session_id: state.status?.last_run?.session_id };
   if (action === "choose") body.claim_id = claimId;
   if (["edit", "reject", "expert"].includes(action)) {
     const res = await modalForm(action, cid);
@@ -299,44 +362,143 @@ async function act(cid, action, claimId) {
 }
 function modalForm(action, cid) {
   const c = state.conflicts.find((x) => x.conflict_id === cid) || {};
-  const opts = [c.claim_a_obj, c.claim_b_obj].filter((x) => x && x.source !== "registry");
+  const opts = [c.claim_a_obj, c.claim_b_obj].filter(x => x && !["registry", "reference-bank"].includes(x.source)
+    && (!state.reviewDoc || x.doc_id === state.reviewDoc));
+  if (action === "edit" && !opts.length) {
+    toast("Для выбранного файла в этой карточке нет доступной правки");
+    return Promise.resolve(null);
+  }
   const title = { edit: "Изменить значение вручную", reject: "Отклонить (не является коллизией)", expert: "Передать эксперту" }[action];
   $("#modalBox").innerHTML = `<h3>${esc(title)} · ${esc(cid)}</h3>
     ${action === "edit" ? `<label class="lbl">Какой фрагмент править</label><select id="mClaim">${opts.map((o) => `<option value="${esc(o.claim_id)}" ${o.claim_id === c.target_claim ? "selected" : ""}>${esc(o.doc_id)} ${esc(o.location)}: «${esc(o.value_raw)}»</option>`).join("")}</select>
-      <label class="lbl">Новый текст фрагмента</label><input type="text" id="mValue" value="${esc(c.proposed_value || "")}">` : ""}
+      <label><input type="checkbox" id="mWholeQuote"> Заменить всю цитату (например, уточнить модификацию)</label>
+      <label class="lbl" for="mValue">Новый текст фрагмента</label><input type="text" id="mValue" value="${esc(c.proposed_value || "")}">` : ""}
     <label class="lbl">Комментарий (попадёт в журнал решений)</label><textarea id="mComment" rows="3"></textarea>
     <div class="btnrow" style="justify-content:flex-end"><button id="mCancel">Отмена</button><button class="primary" id="mOk">Сохранить</button></div>`;
   $("#modal").classList.remove("hidden");
+  if (action === "edit") {
+    const fillQuote = () => {
+      if ($("#mWholeQuote").checked) $("#mValue").value = opts.find(o => o.claim_id === $("#mClaim").value)?.quote || "";
+    };
+    $("#mWholeQuote").onchange = fillQuote;
+    $("#mClaim").onchange = fillQuote;
+  }
   return new Promise((resolve) => {
     $("#mCancel").onclick = () => { $("#modal").classList.add("hidden"); resolve(null); };
     $("#mOk").onclick = () => {
       const out = { comment: $("#mComment").value };
-      if (action === "edit") { out.value = $("#mValue").value; out.claim_id = $("#mClaim").value; }
+      if (action === "edit") {
+        out.value = $("#mValue").value; out.claim_id = $("#mClaim").value; out.whole_quote = $("#mWholeQuote").checked;
+      }
       $("#modal").classList.add("hidden"); resolve(out);
     };
   });
 }
 $("#acceptAllBtn").addEventListener("click", async () => {
   try {
-    const r = await api("/api/accept-all", { method: "POST", body: "{}" });
+    const scope = {session_id: state.status?.last_run?.session_id,
+      ...(state.reviewDoc ? {doc_id: state.reviewDoc, conflict_ids: state.reviewCards || []} : {})};
+    const r = await api("/api/accept-all", { method: "POST", body: JSON.stringify(scope) });
     toast(`Принято предложений: ${r.accepted.length}` + (r.skipped_expert.length ? `; ждут эксперта: ${r.skipped_expert.length}` : ""), 5000);
     await loadCollisions();
   } catch (e) { toast("Ошибка: " + e.message, 5000); }
 });
-$("#applyAllBtn").addEventListener("click", async () => {
+$("#applyAllBtn").addEventListener("click", () => applyCopies(state.reviewDoc));
+async function applyCopies(docId) {
   try {
-    const r = await api("/api/apply", { method: "POST", body: "{}" });
+    const r = await api("/api/apply", { method: "POST", body: JSON.stringify({
+      doc_id: docId, session_id: state.status?.last_run?.session_id}) });
     showDiffs(r);
+    await loadDocs();
   } catch (e) { toast("Ошибка: " + e.message, 5000); }
-});
+}
+function copyLinks(copy, primary=false) {
+  if (!copy.downloadable && Object.hasOwn(copy, "downloadable")) return "Сформируйте публичную копию заново";
+  const formats = Object.keys(copy.files || {});
+  const chosen = formats.includes("pdf") ? "pdf" : formats.includes("txt") ? "txt" : formats[0];
+  return formats.sort((a, b) => Number(b === chosen) - Number(a === chosen)).map(k => {
+    const label = primary && k === chosen && !copy.manual_review?.length
+      ? `Скачать исправленный файл (${k.toUpperCase()})` : k.toUpperCase();
+    return `<a href="/api/output/${encodeURIComponent(copy.files[k])}" download>${label}</a>`;
+  }).join(" · ");
+}
+function manualInstructions(copy) {
+  if (!copy.manual_review?.length) return "";
+  return `<details><summary>PDF требует ручной правки · доступен текстовый черновик</summary>
+    ${copy.manual_review.map(m => `<p>${esc(m.location)} · «${esc(m.quote)}»<br>${esc(m.reason)}
+      <br>Предлагаемая замена · «${esc(m.replacement)}»</p>`).join("")}</details>`;
+}
 function showDiffs(r) {
-  $("#modalBox").innerHTML = `<h3>Правки внесены в копии</h3><p class="muted small">${esc(r.note)}</p>` +
-    r.results.map((x) => `<div><b>${esc(x.doc_id)}</b>: ${["txt", "docx", "diff"].map((k) => `<a href="/api/output/${encodeURIComponent(x.files[k])}">${esc(x.files[k])}</a>`).join(" · ")}
+  $("#modalBox").innerHTML = `<h3>Результаты записи правок</h3><p class="muted small">${esc(r.note)}</p>` +
+    r.results.map((x) => `<div><b>${esc(x.doc_id)}</b>: ${copyLinks(x, true)}${manualInstructions(x)}
       <pre class="diff">${esc(x.diff).split("\n").map((l) => l.startsWith("+") && !l.startsWith("+++") ? `<span class="add">${l}</span>` : l.startsWith("-") && !l.startsWith("---") ? `<span class="del">${l}</span>` : l).join("\n")}</pre></div>`).join("") +
     `<div class="btnrow" style="justify-content:flex-end"><button class="primary" id="mClose">Закрыть</button></div>`;
   $(".modal-box").style.width = "min(900px, 94vw)";
   $("#modal").classList.remove("hidden");
   $("#mClose").onclick = () => { $("#modal").classList.add("hidden"); $(".modal-box").style.width = ""; };
+}
+
+let reviewRequest = 0;
+async function loadFileReview() {
+  const request = ++reviewRequest;
+  const [queue, bank] = await Promise.all([api("/api/file-review"), api("/api/reference-bank")]);
+  const selected = queue.documents.find(d => d.doc_id === state.reviewDoc);
+  const doc = selected && !selected.unreadable && selected.status === "reviewed"
+    ? await api("/api/documents/" + encodeURIComponent(selected.doc_id)) : null;
+  if (request !== reviewRequest) return;
+  const labels = {pending: "к ревью", reviewed: "ревью завершено", deferred: "отложен"};
+  const next = queue.documents.find(d => d.doc_id !== selected?.doc_id && d.status === "pending") ||
+    queue.documents.find(d => d.doc_id !== selected?.doc_id && d.status === "deferred");
+  const candidates = doc?.reference_candidates || [];
+  $("#acceptAllBtn").textContent = selected ? "Принять предложения по файлу" : "Принять все предложения";
+  $("#applyAllBtn").textContent = selected ? "Записать копию файла" : "Внести принятые правки в копии документов";
+  $("#applyAllBtn").disabled = $("#acceptAllBtn").disabled = Boolean(selected?.unreadable);
+  $("#fileReview").innerHTML = queue.documents.length ? `
+    <h3>Пофайловое ревью · ${queue.documents.filter(d => d.status === "reviewed").length} из ${queue.documents.length} просмотрено</h3>
+    <div class="btnrow"><label for="reviewDoc">Документ</label><select id="reviewDoc">
+      <option value="">Весь комплект</option>${queue.documents.map(d => `<option value="${esc(d.doc_id)}" ${d === selected ? "selected" : ""}>
+        ${esc(d.filename)} · ${labels[d.status]} · открыто ${d.open}</option>`).join("")}</select>
+      ${selected && !selected.unreadable ? '<button id="reviewText">Показать пункты в тексте</button>' : ""}
+      ${selected && selected.status !== "reviewed" && !selected.warning && !selected.open ? '<button id="finishFile">Завершить ревью файла</button>' : ""}
+      ${selected && selected.status !== "deferred" ? '<button id="deferFile">Отложить файл</button>' : ""}
+      ${next ? '<button id="nextFile">Следующий файл</button>' : ""}
+    </div>
+    ${selected?.warning ? `<p>${esc(selected.warning)}</p>` : ""}
+    ${candidates.length ? `<details id="referenceConfirm"><summary>Подтвердить пункт для базы эталонов</summary>
+      <label class="lbl" for="referenceCandidate">Пункт</label><select id="referenceCandidate">
+      ${candidates.map(c => `<option value="${esc(c.claim_id)}">${esc(c.location)} · ${esc(c.quote)} ·
+        ${esc(c.modification || "общая модификация")} · ${esc(c.condition || "без дополнительных условий")}</option>`).join("")}</select>
+      <label><input id="confirmScope" type="checkbox"> Подтверждаю пункт и его область применения</label>
+      <button id="saveReference">Сохранить эталон</button><span id="referenceMsg" role="status"></span></details>` : ""}
+    <details id="savedReferences"><summary>База эталонов · ${bank.length}</summary><ul>${bank.map(e =>
+      `<li>${esc(e.filename)} · ${esc(e.claim.location)} · «${esc(e.claim.quote)}» · ${esc(e.claim.modification || e.claim.condition || "общая область")}</li>`).join("")}</ul></details>` : "";
+  const pick = (docId) => {
+    state.reviewDoc = docId;
+    state.currentInd = null;
+    $("#fDoc").value = docId;
+    loadCollisions();
+  };
+  const setStatus = async (status) => {
+    try {
+      await api("/api/file-review/" + encodeURIComponent(selected.doc_id), {method: "POST",
+        body: JSON.stringify({session_id: queue.session_id, status})});
+      await loadFileReview();
+    } catch (e) { toast(e.message); }
+  };
+  if ($("#reviewDoc")) $("#reviewDoc").onchange = e => pick(e.target.value);
+  if ($("#nextFile")) $("#nextFile").onclick = () => pick(next.doc_id);
+  if ($("#reviewText")) $("#reviewText").onclick = () => showTab("viewer", [selected.doc_id]);
+  if ($("#finishFile")) $("#finishFile").onclick = () => setStatus("reviewed");
+  if ($("#deferFile")) $("#deferFile").onclick = () => setStatus("deferred");
+  if ($("#saveReference")) $("#saveReference").onclick = async () => {
+    try {
+      await api("/api/reference-bank", {method: "POST", body: JSON.stringify({session_id: queue.session_id,
+        claim_id: $("#referenceCandidate").value, confirmed: $("#confirmScope").checked})});
+      await loadFileReview();
+      $("#savedReferences").open = true;
+      toast("Эталон сохранён");
+    } catch (e) { $("#referenceMsg").textContent = e.message; }
+  };
 }
 
 // ---------------------------------------------------------------- просмотр документа
@@ -395,6 +557,16 @@ function bindTip(el, fn) {
 // ---------------------------------------------------------------- 4. дашборд
 async function loadDashboard() {
   const d = await api("/api/dashboard");
+  state.recheck = d.verification;
+  const mode = $("#recheckMode");
+  if (state.recheckSession !== d.run.session_id) {
+    state.recheckSession = d.run.session_id;
+    mode.value = d.run.backend === "openai_compat" ? "openai_compat" : "rules";
+  }
+  mode.options[1].disabled = !state.status?.backends?.openai_compat;
+  $("#recheckBtn").disabled = !d.run.session_id;
+  $("#continueBtn").hidden = !d.verification?.remaining;
+  $("#recheckMsg").textContent = d.verification ? `${d.resolution_label} · ${recheckLabel(d.verification)}` : "";
   const kpi = (v, l) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`;
   $("#kpis").innerHTML = kpi(d.indicators_total, "показателей в каталоге") + kpi(d.indicators_with_conflicts, "показателей с коллизиями") +
     kpi(d.conflicts_total, "коллизий") + kpi(d.critical, "критичных") + kpi(d.applied, "правок применено") + kpi(d.approved, "согласовано") + kpi(d.workflow?.dropped || 0, "непроверенных записей отброшено") +
@@ -405,7 +577,8 @@ async function loadDashboard() {
       Ревью завершено: ${d.review_complete ? "да" : "нет"}. ${esc(d.resolution_label)}</div><div class="muted">${d.closed} из ${d.conflicts_total} закрыто · ${pct}% · копий с правками: ${d.edits}</div></div>
     <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div style="width:${pct}%"></div></div>
     ${(d.verification?.workflow?.manual_review || d.workflow?.manual_review || []).map(item =>
-      `<div class="card"><b>Ручная проверка · ${esc(item.filename)}</b><p>${esc(item.reason)}</p></div>`).join("")}
+      `<div class="card"><b>Ручная проверка · ${esc(item.filename)} ${esc(item.location)}</b><p>${esc(item.reason)}</p>
+        ${item.quote ? `<blockquote>${esc(item.quote)}</blockquote><p>Предложение · ${esc(item.replacement)}</p>` : ""}</div>`).join("")}
     ${d.verification ? `<details><summary>Находки повторной сверки: ${d.verification.remaining}</summary>${d.verification.conflicts.map(c => {
       const cm = Object.fromEntries(d.verification.claims.map(x => [x.claim_id,x]));
       return `<div class="card"><b>${esc(c.type_label)}</b><p>${esc(c.explanation)}</p>${[c.claim_a,c.claim_b].map(id => cm[id] ? `<p>${esc(cm[id].doc_id)} ${esc(cm[id].location)}: «${esc(cm[id].quote)}»</p><details><summary>Контекст</summary>${esc(cm[id].context)}</details>` : "").join("")}</div>`;
@@ -437,12 +610,9 @@ async function loadJournal() {
   const j = await api("/api/journal");
   $("#journalTbl").innerHTML = `<tr><th>#</th><th>Время</th><th>Коллизия</th><th>Действие</th><th>Документ</th><th>Было</th><th>Стало</th><th>Комментарий</th><th>Кто</th></tr>` +
     (j.decisions.map((d) => `<tr style="${d.active ? "" : "opacity:.45"}"><td>${d.id}</td><td class="small">${esc(d.ts)}</td><td>${esc(d.conflict_id)}</td><td>${esc(d.action)}</td><td>${esc(d.target_doc || "")}</td><td class="small">${esc(d.old_value || "")}</td><td class="small">${esc(d.new_value || "")}</td><td class="small">${esc(d.comment || "")}</td><td class="small">${esc(d.user || "")}</td></tr>`).join("") || `<tr><td colspan="9" class="muted">Решений пока нет.</td></tr>`);
-  $("#editsList").innerHTML = j.edits.length ? j.edits.map((e) => {
-    const files = e.downloadable
-      ? Object.values(e.files).map((f) => `<a href="/api/output/${encodeURIComponent(f)}">${esc(f)}</a>`).join(" · ")
-      : "Сформируйте публичную копию заново";
-    return `<div>${esc(e.ts)} · <b>${esc(e.doc_id)}</b>: ${files} · правок: ${e.applied.filter((a) => !a.skipped).length}</div>`;
-  }).join("") : "Правки ещё не вносились.";
+  $("#editsList").innerHTML = j.edits.length ? [...j.edits].reverse().map(e =>
+    `<div>${esc(e.ts)} · <b>${esc(e.filename || e.doc_id)}</b> · сессия ${esc(e.session_id || "—")} ·
+      ${copyLinks(e)}${manualInstructions(e)}</div>`).join("") : "Правки ещё не вносились.";
 }
 $("#resetJournal").addEventListener("click", async () => {
   if (!confirm("Сбросить все решения? Журнал сохранится (записи станут неактивными).")) return;
@@ -453,9 +623,14 @@ $("#resetJournal").addEventListener("click", async () => {
 async function loadSessions() {
   const sessions = await api("/api/sessions");
   $("#sessionsTbl").innerHTML = sessions.length
-    ? `<tr><th>Сессия</th><th>Комплект</th><th>Дата анализа</th><th>Режим</th><th>Отчёт</th></tr>` +
-      sessions.map(s => `<tr><td>#${s.session_id} · ${esc(s.ts)}</td><td>${esc(s.corpus)} · ${s.n_docs} документов</td>
-        <td>${esc(s.analysis_date)}</td><td>${esc(s.backend)}</td><td><a href="/api/sessions/${s.session_id}/html" target="_blank" rel="noopener">HTML</a>
+    ? `<tr><th>Сессия</th><th>Комплект</th><th>Дата анализа</th><th>Анализ</th><th>Сверка копий</th><th>Отчёт</th></tr>` +
+      sessions.map(s => `<tr><td>#${s.session_id} · ${esc(s.ts)}${s.parent_session_id ? `<div>Продолжение #${s.parent_session_id}</div>` : ""}</td><td>${esc(s.corpus_name || s.corpus)} · ${s.n_docs} документов</td>
+        <td>${esc(s.analysis_date)}</td><td>${esc(modeLabel(s.backend))}</td><td>${s.recheck
+          ? `${esc(recheckLabel(s.recheck))}<div>${s.recheck.complete ? "Осталось находок: " + s.recheck.remaining : "Сверка неполная"}</div>`
+          : "—"}${s.rechecks.length > 1 || !s.recheck && s.rechecks.length
+          ? `<details><summary>Прогоны сверки (${s.rechecks.length})</summary>${s.rechecks.map(v =>
+            `<div>${esc(v.ts)} · ${esc(recheckLabel(v))} · ${v.complete ? "осталось " + v.remaining : "Сверка неполная"}</div>`).join("")}</details>` : ""}</td>
+        <td><a href="/api/sessions/${s.session_id}/html" target="_blank" rel="noopener">HTML</a>
         · <a href="/api/sessions/${s.session_id}">JSON</a></td></tr>`).join("")
     : `<tr><td>Сохранённые сессии появятся после анализа.</td></tr>`;
 }
@@ -489,9 +664,23 @@ $("#recheckBtn").addEventListener("click", async () => {
   const button = $("#recheckBtn"); button.disabled = true;
   $("#recheckMsg").textContent = "Повторная сверка исходников и исправленных копий…";
   try {
-    const r = await api("/api/recheck", {method:"POST", body:"{}"});
-    $("#recheckMsg").textContent = r.dashboard.resolution_label;
+    await api("/api/recheck", {method: "POST", body: JSON.stringify({
+      backend: $("#recheckMode").value, session_id: state.recheckSession})});
     await loadDashboard();
   } catch(e) { $("#recheckMsg").textContent = e.message; }
+  finally { button.disabled = false; }
+});
+$("#continueBtn").addEventListener("click", async () => {
+  const button = $("#continueBtn"); button.disabled = true;
+  try {
+    await api("/api/continue", {method: "POST", body: JSON.stringify({
+      session_id: state.recheckSession, signature: state.recheck?.signature, verification_id: state.recheck?.verification_id})});
+    state.currentInd = null; state.reviewDoc = null;
+    for (const id of ["#fDoc", "#fType", "#fSev", "#fStatus", "#fSource"]) $(id).value = "";
+    $("#fOnlyOpen").checked = false;
+    await loadStatus(); await loadDocs();
+    showTab("collisions");
+    toast("Открыт новый проход с исправленными копиями");
+  } catch (e) { $("#recheckMsg").textContent = e.message; }
   finally { button.disabled = false; }
 });
