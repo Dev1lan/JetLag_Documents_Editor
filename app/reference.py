@@ -68,16 +68,24 @@ def apply_reference(res, claims, docs, reference):
             reason = f'Подтверждённый оператором эталон: {ref.doc_id}, {ref.location}. Цитата: «{ref.quote}».'
             if not c.modification:
                 cf = _mk_conflict(ref, c, 'date_term', ind['group'], docs, 'expert_required', None,
-                                  'Не указана модификация. Уточните применимость эталона. ' + reason)
+                                  'Не указана модификация. Уточните применимость эталона. ' + reason,
+                                  expert_question=f'К какой модификации относится требование {c.doc_id}, {c.location}?')
             elif c.condition_key != ref.condition_key:
                 cf = _mk_conflict(ref, c, 'date_term', ind['group'], docs, 'expert_required', None,
-                                  'Условия применения различаются; требуется уточнение. ' + reason)
+                                  'Условия применения различаются; требуется уточнение. ' + reason,
+                                  expert_question=f'Применяется ли эталон к условиям {c.doc_id}, {c.location}?')
             elif c.dim == ref.dim and compare_numeric(ref, c)[0] in ('equal', 'compatible'):
                 res['consistent'].append(_mk_note(ref, c, ind, 'Соответствует подтверждённому эталону.'))
                 continue
             elif c.dim != ref.dim:
                 cf = _mk_conflict(ref, c, 'date_term', ind['group'], docs, 'expert_required', None,
-                                  'Не установлено правило приведения единиц. ' + reason)
+                                  'Не установлено правило приведения единиц. ' + reason,
+                                  expert_question='Какое правило приведения единиц применимо к этой паре требований?')
+            elif docs[ref.doc_id].priority_level > docs[c.doc_id].priority_level:
+                cf = _mk_conflict(ref, c, 'date_term', ind['group'], docs, 'expert_required', None,
+                                  'Эталон расходится с документом более высокого уровня. '
+                                  'Уточните, какое требование применяется. ' + reason,
+                                  expert_question=f'Какое требование действует для {c.doc_id}, {c.location}, и на каком основании?')
             else:
                 cf = _mk_conflict(ref, c, 'date_term', ind['group'], docs, 'operator_reference', ref, reason)
             res['conflicts'].append(cf)

@@ -73,11 +73,37 @@ def test_plain_reference_does_not_invent_source_priority():
     assert not links_to(a,b)
 
 
-def test_corroboration_in_golden_set_includes_third_source():
+def test_frequency_in_golden_set_is_an_expert_hint_with_third_source():
     result=run_pipeline(list_corpus(ROOT/'data/synthetic'),analysis_date='2026-12-05')
     report=export_json(state(result))
-    selected=[f for f in report['findings'] if f['rule_applied']=='corroboration']
-    assert selected and all(f['supporting_sources'] for f in selected)
+    selected=[f for f in report['findings'] if 'Подсказка' in f['basis']]
+    assert selected and all(f['rule_applied']=='expert_required' and f['supporting_sources'] for f in selected)
+
+
+def test_majority_does_not_authorize_an_edit(tmp_path):
+    for doc_id, value in zip("ABC", (12, 24, 24)):
+        (tmp_path / f"{doc_id}.txt").write_text(
+            f"doc_id: {doc_id}\npriority_level: 4\n\n1.1 Масса изделия X: {value} кг.\n", encoding="utf-8"
+        )
+    result = run_pipeline(list_corpus(tmp_path), backend="rules")
+    assert len(result["conflicts"]) == 2
+    assert all(c["expert_required"] and not c["proposed_value"] and not c["target_claim"]
+               and "Подсказка" in c["explanation"] for c in result["conflicts"])
+
+
+def test_lower_tier_reference_conflict_requires_expert(tmp_path):
+    for doc_id, priority, value in (("REF", 4, 12), ("NORM", 1, 24)):
+        (tmp_path / f"{doc_id}.txt").write_text(
+            f"doc_id: {doc_id}\npriority_level: {priority}\n\n"
+            f"3.2 Для насоса Н-1 модификации А в штатном режиме интервал контроля составляет {value} месяцев.\n",
+            encoding="utf-8",
+        )
+    result = run_pipeline(list_corpus(tmp_path), backend="rules",
+                          reference={"filename": "REF.txt", "clause": "3.2", "confirmed": True})
+    finding, = export_json(state(result))["findings"]
+    assert finding["rule_applied"] == "expert_required"
+    assert "более высокого уровня" in finding["basis"]
+    assert finding["unification"].endswith("?")
 
 
 def test_expert_card_is_not_closed_by_sibling_auto_accept(tmp_path,monkeypatch):

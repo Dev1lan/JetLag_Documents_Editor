@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from .edits import PUBLIC_COPY_VERSION, apply_edits
-from .ingest import load_document, read_embedded_metadata
+from .ingest import load_document
 from .pipeline import run_pipeline
 from . import privacy
 
@@ -26,7 +26,7 @@ def signature(store, output):
         copies.append((name, digest(p.read_text('utf-8')) if name and p.is_file() else None,
                        digest(local.read_text('utf-8')) if local.is_file() else None))
     run = store.last_run() or {}
-    payload = [4, docs, decisions, copies, run.get('backend'), run.get('analysis_date'), run.get('reference')]
+    payload = [5, docs, decisions, copies, run.get('backend'), run.get('analysis_date'), run.get('reference')]
     return digest(json.dumps(payload, sort_keys=True, ensure_ascii=False))
 
 
@@ -35,13 +35,8 @@ def verify(store, output):
     if not docs:
         raise ValueError('Сначала выполните анализ')
     run = store.last_run() or {}
-    metadata_by_doc = {
-        doc['doc_id']: read_embedded_metadata(Path(doc.get('path') or doc['filename']))
-        for doc in docs
-    }
+    metadata_by_doc = privacy.register_stored_metadata(docs)
     g = privacy.guard()
-    for metadata in metadata_by_doc.values():
-        g.public(metadata)
     spans = {}
     for c in store.all('conflicts'):
         if c['status'] in ('accepted', 'edited'):

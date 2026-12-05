@@ -45,6 +45,32 @@ def field_kind(field,value):
     return kind if valid else None
 
 
+def _windows_key_blob(value, *, decrypt=False):
+    """Protect the key for the current Windows user using DPAPI."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Blob(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("data", ctypes.POINTER(ctypes.c_ubyte))]
+
+    source = (ctypes.c_ubyte * len(value)).from_buffer_copy(value)
+    incoming, outgoing = Blob(len(value), source), Blob()
+    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    call = crypt32.CryptUnprotectData if decrypt else crypt32.CryptProtectData
+    call.argtypes = [ctypes.POINTER(Blob), ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                     ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(Blob)]
+    call.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [wintypes.HLOCAL]
+    kernel32.LocalFree.restype = wintypes.HLOCAL
+    if not call(ctypes.byref(incoming), None, None, None, None, 1, ctypes.byref(outgoing)):
+        raise PrivacyError()
+    try:
+        return ctypes.string_at(outgoing.data, outgoing.size)
+    finally:
+        kernel32.LocalFree(outgoing.data)
+
+
 def secret():
     configured = os.environ.get('PII_HMAC_SECRET')
     if configured is not None:
@@ -52,7 +78,8 @@ def secret():
             raise PrivacyError()
         return configured.encode()
     root = Path(os.environ.get('SBORSHCHIK_WORKSPACE', Path(__file__).resolve().parents[1] / 'workspace'))
-    path = root / 'private' / 'pii-hmac.key'
+    windows = os.name == 'nt'
+    path = root / 'private' / ('pii-hmac.key.dpapi' if windows else 'pii-hmac.key')
     try:
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         if not path.exists():
@@ -62,10 +89,13 @@ def secret():
                 pass
             else:
                 with os.fdopen(fd, 'wb') as f:
-                    f.write(secrets.token_bytes(32))
-        if path.is_symlink() or (path.stat().st_mode & 0o077):
+                    key = secrets.token_bytes(32)
+                    f.write(_windows_key_blob(key) if windows else key)
+        if path.is_symlink() or (not windows and path.stat().st_mode & 0o077):
             raise PrivacyError()
         value = path.read_bytes()
+        if windows:
+            value = _windows_key_blob(value, decrypt=True)
         if len(value) < 32:
             raise PrivacyError()
         return value
@@ -258,6 +288,21 @@ def inspect_documents(docs):
                 'note':'ФИО в известных полях; сомнительные случаи требуют ручной проверки. Регулярные выражения не гарантируют обнаружение всех ПД.'}
     except Exception:
         raise PrivacyError() from None
+
+
+def register_stored_metadata(docs):
+    """Re-register the metadata of the exact source snapshot being analyzed."""
+    g = guard()
+    metadata = {}
+    for doc in docs:
+        if "_file_metadata" not in doc and Path(doc.get("path") or doc["filename"]).suffix.lower() in (
+                ".docx", ".pdf", ".xlsx"):
+            # Old analyses never persisted the snapshot. Its source may have since been replaced.
+            raise PrivacyError()
+        fields = doc.get("_file_metadata", {})
+        g.public(fields)
+        metadata[doc["doc_id"]] = fields
+    return metadata
 
 
 def local_digest(value):

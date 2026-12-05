@@ -516,6 +516,23 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
                                  f"{ref_claim.location}: «{ref_claim.value_raw}».")
             if rule is None:
                 rule, winner, expl = pair_rule(a, b, docs, support)
+            authority_dispute = []
+            if rule == "hierarchy" and winner is not None and ref_claim is None:
+                other = b if winner is a else a
+                authority_dispute = [
+                    peer for peer in active
+                    if peer.doc_id not in {a.doc_id, b.doc_id}
+                    and docs[peer.doc_id].priority_level == docs[winner.doc_id].priority_level
+                    and condition_relation(peer, winner) == "same"
+                    and _ref_applies(peer, a, b)
+                    and _agrees(peer, other) and not _agrees(peer, winner)
+                ]
+                if authority_dispute:
+                    authority = authority_dispute[0]
+                    rule, winner = "expert_required", None
+                    expl = (f"Источники одного приоритетного уровня расходятся: "
+                            f"требование {authority.doc_id}, {authority.location}, подтверждает другую сторону пары. "
+                            "Уточните применимый первоисточник.")
             mp = (a.modality, b.modality) if a.kind == "modality" else None
             value_from = None
             if (winner is not None and ref_claim is not None and ref_claim is not winner and a.kind == "numeric"
@@ -526,10 +543,11 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
                                           value_from=value_from))
             if ref_claim is not None and ref_claim not in (a, b) and _ref_applies(ref_claim, a, b):
                 conflicts[-1]["supporting_claims"] = [ref_claim.claim_id]
-            if rule == "corroboration" and winner is not None:
-                support_docs = support.get(winner.claim_id, set()) - {a.doc_id, b.doc_id}
-                evidence = [candidate.claim_id for candidate in active if candidate.doc_id in support_docs
-                            and _agrees(candidate, winner)]
+            if rule == "expert_required":
+                evidence = [candidate.claim_id for candidate in active if candidate.doc_id not in {a.doc_id, b.doc_id}
+                            and any(candidate.doc_id in support.get(side.claim_id, set())
+                                    and _agrees(candidate, side) for side in (a, b))]
+                evidence.extend(peer.claim_id for peer in authority_dispute)
                 conflicts[-1]["supporting_claims"] = sorted(set(conflicts[-1].get("supporting_claims", []) + evidence))
 
     pair_claims, pair_log = _citation_stage(docs, registry, indicators, conflicts, len(claims)), []
@@ -995,7 +1013,7 @@ def _mk_note(a: Claim, b: Claim | None, ind: dict, note: str, rule: str = "") ->
 def _mk_conflict(a: Claim, b: Claim | None, ctype: str, group: str, docs: dict, rule: str, winner: Claim | None,
                  explanation: str, rd: float | None = None, modality_pair=None, proposal_value: str | None = None,
                  note: str = "", value_from: Claim | None = None, sev_override: str | None = None,
-                 info_proposal: str | None = None) -> dict:
+                 info_proposal: str | None = None, expert_question: str | None = None) -> dict:
     sev = sev_override or severity(ctype, group, rd, modality_pair)
     cmp_text = _comparison_text(a, b, ctype, note)
     if cmp_text:
@@ -1028,7 +1046,8 @@ def _mk_conflict(a: Claim, b: Claim | None, ctype: str, group: str, docs: dict, 
     if info_proposal and not proposal_value:
         proposal = info_proposal
     elif rule == "expert_required" or winner is None and ctype != "revision":
-        proposal = "Требуется решение эксперта: правила не дают однозначного выбора."
+        proposal = expert_question or (f"Какой источник задаёт действующее требование для «{a.name or a.attribute}» "
+                                       f"в этих условиях?")
     elif ctype == "revision" and loser is not None and proposal_value:
         new_value = proposal_value
         proposal = f"Заменить ссылку «{_flat(loser.value_raw)}» на «{new_value}» в {loser.doc_id}, {loser.location}."

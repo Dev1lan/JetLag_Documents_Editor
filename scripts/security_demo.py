@@ -1,5 +1,6 @@
 """Offline acceptance demo: fake HTTP provider, real pipeline/API/cache/export paths."""
 from pathlib import Path
+from contextlib import ExitStack
 import argparse
 import io
 import json
@@ -16,10 +17,11 @@ sys.path.insert(0,str(ROOT))
 
 def demonstrate():
     from fastapi.testclient import TestClient
-    from app import llm, privacy
+    from app import llm, main, privacy
     from app.pipeline import run_pipeline, list_corpus
     from app.export import export_json
     from app.metrics import evaluate
+    from app.store import Store
     controls=['Иванов Иван Иванович','pii.control@example.org','+7 (912) 345-67-89','4510 123456','123-456-789 00']
     requests=[]
     def clean(text):
@@ -40,13 +42,16 @@ def demonstrate():
         else:
             data={'contradiction':'unclear','conflict':False,'reason':'Offline test provider'}
         return io.BytesIO(json.dumps({'choices':[{'message':{'content':json.dumps(data,ensure_ascii=False)}}]}).encode())
-    with TemporaryDirectory(prefix='sprint2-proof-') as temp, patch.dict(os.environ,{
+    with TemporaryDirectory(prefix='sprint2-proof-') as temp, ExitStack() as cleanup, patch.dict(os.environ,{
         'SBORSHCHIK_WORKSPACE':temp,'LLM_BASE_URL':'https://offline.invalid/v1','LLM_MODEL':'offline-test-model'}):
         with patch.object(llm,'CACHE_DIR',Path(temp)/'cache'),patch.object(llm.urllib.request,'urlopen',provider):
-            import importlib
-            from app import main
-            importlib.reload(main)
-            client=TestClient(main.app)
+            workspace = Path(temp)
+            store = Store(workspace / "sborshchik.db")
+            cleanup.callback(store.conn.close)
+            cleanup.enter_context(patch.object(main, "store", store))
+            cleanup.enter_context(patch.object(main, "OUTPUT", workspace / "output"))
+            cleanup.enter_context(patch.object(main, "UPLOADS", workspace / "uploads"))
+            client=cleanup.enter_context(TestClient(main.app))
             files=[('files',('control.txt',(ROOT/'fixtures/security/personal-data-control.txt').read_bytes(),'text/plain')),
                    ('files',('reference.txt',b'doc_id: REF\npriority_level: 1\n\n1.1 '+ 'Масса изделия X: 12 кг.'.encode(),'text/plain'))]
             uploaded=client.post('/api/upload',files=files);uploaded.raise_for_status()

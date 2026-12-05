@@ -118,11 +118,10 @@ def _docs() -> dict:
 
 
 def _register_source_metadata(docs):
-    from .ingest import read_embedded_metadata
-
-    guard = privacy.guard()
-    for doc in docs:
-        guard.public(read_embedded_metadata(Path(doc.get("path") or doc["filename"])))
+    try:
+        privacy.register_stored_metadata(docs)
+    except privacy.PrivacyError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @app.get("/api/documents")
@@ -130,7 +129,7 @@ def documents():
     out = []
     conflicts = store.all("conflicts")
     for d in store.all("documents"):
-        x = {k: v for k, v in d.items() if k != "text"}
+        x = {k: v for k, v in d.items() if k not in ("text", "_file_metadata")}
         x["n_conflicts"] = sum(1 for c in conflicts if d["doc_id"] in (c["doc_a"], c["doc_b"]) and not c.get("is_info"))
         out.append(x)
     return out
@@ -158,7 +157,7 @@ def document(doc_id: str):
                       "kind": c["kind"], "conflicts": cs,
                       "state": "conflict" if open_cs else ("resolved" if cs else "ok"),
                       "severity": max((x["severity"] for x in cs), key=lambda s: SEV_ORDER[s], default=None)})
-    return {**d, "marks": marks}
+    return {k: v for k, v in d.items() if k != "_file_metadata"} | {"marks": marks}
 
 
 @app.get("/api/indicators")

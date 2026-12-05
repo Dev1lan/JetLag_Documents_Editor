@@ -176,6 +176,7 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
         m["title"] = g.redact(m["title"])
         m["text"] = d.text
         m["path"] = d.path
+        m["_file_metadata"] = d.header.get("file_metadata", {})
         m["retrieved"] = d.header.get("retrieved", "")
         m["n_claims"] = sum(1 for c in claims if c.doc_id == d.doc_id)
         m["language"] = lang[d.doc_id]

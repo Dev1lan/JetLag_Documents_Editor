@@ -221,9 +221,15 @@ def test_missing_secret_is_generated_locally_and_stable(tmp_path,monkeypatch):
     first=privacy.guard().redact(PII[1])
     privacy._guards.clear()
     assert privacy.guard().redact(PII[1])==first
-    key=tmp_path/'private/pii-hmac.key'
-    assert key.exists() and key.stat().st_mode & 0o077 == 0
-    assert len(key.read_bytes())==32
+    import os
+    if os.name == 'nt':
+        key = tmp_path / 'private/pii-hmac.key.dpapi'
+        assert key.read_bytes() != privacy.secret()
+        assert len(privacy.secret()) == 32
+    else:
+        key = tmp_path / 'private/pii-hmac.key'
+        assert key.exists() and key.stat().st_mode & 0o077 == 0
+        assert len(key.read_bytes()) == 32
 
 
 def test_repeated_token_with_different_phone_format_preserves_source_offsets(monkeypatch,http_model):
@@ -272,6 +278,9 @@ def test_recheck_loads_embedded_metadata_after_restart(tmp_path, monkeypatch, ht
     assert response.status_code == 200
     assert http_model
     assert person not in json.dumps(http_model, ensure_ascii=False)
+    assert 'file_metadata' not in client.get('/api/documents').text
+    doc.core_properties.author = 'Replacement Author'
+    doc.save(inputs / 'test.docx')
     privacy._guards.clear()
     assert person not in client.get('/api/export/json').text
     privacy._guards.clear()

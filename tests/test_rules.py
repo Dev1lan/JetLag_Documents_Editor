@@ -36,10 +36,11 @@ def test_explicit_link():
     assert rule == "explicit_link" and w.claim_id == "a"
 
 
-def test_corroboration_and_expert():
+def test_corroboration_is_advisory():
     docs = {"A": doc("A", 4, "X"), "B": doc("B", 4, "Y")}
-    rule, w, _ = pair_rule(cl("a", "A"), cl("b", "B"), docs, {"a": {"C"}})
-    assert rule == "corroboration" and w.claim_id == "a"
+    rule, w, explanation = pair_rule(cl("a", "A"), cl("b", "B"), docs, {"a": {"C"}})
+    assert rule == "expert_required" and w is None
+    assert "Подсказка" in explanation and "(C)" in explanation
     rule, w, _ = pair_rule(cl("a", "A"), cl("b", "B"), docs, {})
     assert rule == "expert_required" and w is None
 
