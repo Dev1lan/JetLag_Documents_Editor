@@ -112,6 +112,7 @@ class Document:
     force_note: str = ""
     path: str = ""
     revision_end: str = ""
+    cancellation_fragment: str = ""
 
     def meta(self) -> dict:
         return {k: getattr(self, k) for k in (
@@ -231,7 +232,11 @@ def _norm_date(s: str) -> str:
 
 
 def load_document(path: Path, doc_id: str) -> Document:
-    text, pages = read_raw(path)
+    try:
+        text, pages = read_raw(path)
+    except Exception:
+        from .privacy import PrivacyError
+        raise PrivacyError() from None
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     hdr, hdr_lines = parse_header(text)
     lines = text.split("\n")
@@ -249,30 +254,9 @@ def load_document(path: Path, doc_id: str) -> Document:
         created_for_testing=str(hdr.get("created_for_testing", "")).lower() in ("true", "yes", "да", "1"),
         text=text, sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(), header=hdr, path=str(path),
     )
-    # Read embedded metadata locally before any model request; never silently skip a parser failure.
-    suffix = path.suffix.lower()
-    try:
-        metadata = {}
-        if suffix == '.docx':
-            import docx
-            props = docx.Document(path).core_properties
-            metadata = {name:getattr(props,name) for name in ('author','last_modified_by','title','subject','comments','keywords')}
-        elif suffix == '.pdf':
-            from pypdf import PdfReader
-            metadata = {str(k).lstrip('/').lower():str(v) for k,v in (PdfReader(path).metadata or {}).items()}
-        elif suffix == '.xlsx':
-            import openpyxl
-            book = openpyxl.load_workbook(path, read_only=True, data_only=True)
-            try:
-                metadata = {'author':book.properties.creator or '', 'last_modified_by':book.properties.lastModifiedBy or '',
-                            'title':book.properties.title or '', 'description':book.properties.description or ''}
-            finally:
-                book.close()
-        if metadata:
-            doc.header['file_metadata'] = metadata
-    except Exception:
-        from .privacy import PrivacyError
-        raise PrivacyError() from None
+    metadata = read_embedded_metadata(path)
+    if metadata:
+        doc.header["file_metadata"] = metadata
     doc.fragments = segment(doc, hdr_lines, pages)
     infer_identity(doc, lines[hdr_lines:])
     if not doc.effective_date:
@@ -289,6 +273,33 @@ def load_document(path: Path, doc_id: str) -> Document:
                 doc.effective_date = normalized
                 break
     return doc
+
+
+def read_embedded_metadata(path: Path) -> dict:
+    """Read metadata locally and require a successful parse for supported containers."""
+    suffix = path.suffix.lower()
+    try:
+        if suffix == ".docx":
+            import docx
+            props = docx.Document(path).core_properties
+            fields = ("author", "last_modified_by", "title", "subject", "comments", "keywords")
+            return {name: getattr(props, name) for name in fields}
+        if suffix == ".pdf":
+            from pypdf import PdfReader
+            return {str(k).lstrip("/").lower(): str(v) for k, v in (PdfReader(path).metadata or {}).items()}
+        if suffix == ".xlsx":
+            import openpyxl
+            book = openpyxl.load_workbook(path, read_only=True, data_only=True)
+            try:
+                props = book.properties
+                return {"author": props.creator or "", "last_modified_by": props.lastModifiedBy or "",
+                        "title": props.title or "", "description": props.description or ""}
+            finally:
+                book.close()
+    except Exception:
+        from .privacy import PrivacyError
+        raise PrivacyError() from None
+    return {}
 
 
 # Обозначение документа: заглавные буквы (с суффиксами через дефис), необязательная литера, номер с группами
@@ -505,18 +516,29 @@ def location_label(fr: Fragment) -> str:
 def resolve_revisions(docs: list[Document], analysis_date: str | None = None) -> None:
     """Определить, какая редакция действует на дату анализа (реестр версий корпуса)."""
     ad = analysis_date or date.today().isoformat()
-    inactive_words = ("заменён", "заменен", "отменён", "отменен", "утратил", "недейств", "superseded", "cancel", "withdrawn")
+    replacement_words = ("заменён", "заменен", "superseded")
+    inactive_words = ("отменён", "отменен", "утратил", "недейств", "cancel", "withdrawn")
     for d in docs:
+        d.in_force, d.force_note, d.revision_end, d.cancellation_fragment = True, "", "", ""
         successors = [n for n in docs if n is not d and (
             (d.doc_code and _code_key(n.doc_code) == _code_key(d.doc_code) and _rev_num(n.revision) > _rev_num(d.revision))
             or (n.supersedes and _code_key(n.supersedes) in (_code_key(d.doc_id), _code_key(f"{d.doc_code} ред. {d.revision}"))))]
-        future_replacement = any((n.effective_date or n.version_date) > ad for n in successors)
-        if any(w in d.status.lower() for w in inactive_words) and not future_replacement:
+        status = d.status.lower()
+        start = d.effective_date or d.version_date
+        replacement_dates = [n.effective_date or n.version_date for n in successors
+                             if (n.effective_date or n.version_date) > start]
+        if any(w in status for w in inactive_words):
             d.in_force = False
             d.force_note = f"статус в шапке: «{d.status}»"
-        if (d.effective_date or d.version_date) and (d.effective_date or d.version_date) > ad:
+        elif any(w in status for w in replacement_words):
+            transition = min(replacement_dates, default="")
+            if not transition or transition <= ad:
+                d.in_force = False
+                d.revision_end = transition
+                d.force_note = f"статус в шапке: «{d.status}»" + (f" с {transition}" if transition else "")
+        if start > ad:
             d.in_force = False
-            d.force_note = f"редакция вступает в силу {(d.effective_date or d.version_date)} (после даты анализа {ad})"
+            d.force_note = f"редакция вступает в силу {start} (после даты анализа {ad})"
     by_code: dict[str, list[Document]] = {}
     for d in docs:
         if d.doc_code:
@@ -531,7 +553,7 @@ def resolve_revisions(docs: list[Document], analysis_date: str | None = None) ->
             if d.in_force:
                 d.in_force = False
                 d.revision_end = successor.effective_date or successor.version_date
-                d.force_note = f"заменена редакцией {latest.doc_code} ред. {latest.revision} с {latest.effective_date or latest.version_date} ({latest.doc_id})"
+                d.force_note = f"заменена редакцией {successor.doc_code} ред. {successor.revision} с {d.revision_end} ({successor.doc_id})"
             if not d.superseded_by:
                 d.superseded_by = latest.doc_id
     for d in docs:

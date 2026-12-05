@@ -379,7 +379,11 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
                                                       rd=rel_diff(old, new)))
 
         if ind["kind"] == "reference":
-            for c in active:
+            historical_cancellations = [
+                c for c in members if not c.in_force and c.condition_key[:2] == ["__link__", "cancels"]
+                and docs[c.condition_key[2]].cancellation_fragment == c.frag_id
+            ]
+            for c in active + historical_cancellations:
                 if "__link__" in c.condition_key:
                     lf = _link_finding(c, docs, group)
                     if lf:
@@ -877,13 +881,13 @@ def _link_finding(c: Claim, docs: dict, group: str) -> dict | None:
                                          f"документа (реестр версий корпуса)."),
                             proposal_value=c.ref_code, sev_override="medium")
     if rel in ("cancels", "supplements"):
-        if (rel == "cancels" and (dst.in_force or not src.in_force or not (src.effective_date or src.version_date))) or (rel == "supplements" and not src.in_force):
+        if (rel == "cancels" and dst.cancellation_fragment != c.frag_id) or (rel == "supplements" and not src.in_force):
             return _mk_conflict(c, hdr, "supersession", group, docs, rule="expert_required", winner=None,
                 explanation=f"{c.doc_id} содержит указание об изменении статуса {dst_id}, но переход на дату анализа не подтверждён. {dst.force_note}",
-                info_proposal="Уточнить дату вступления отмены в силу и подтвердить её применимость.")
+                info_proposal="Уточнить дату вступления изменения в силу и подтвердить его применимость.")
         verb = "отменяет (утратил силу)" if rel == "cancels" else "дополняет"
         return _mk_conflict(c, hdr, "supersession", group, docs, rule="valid_revision", winner=c if rel == "cancels" else None,
-                            explanation=(f"{c.doc_id} от {src.version_date} {verb} {dst_id} № {c.ref_code} от {dst.version_date}. "
+                            explanation=(f"{c.doc_id} от {src.effective_date or src.version_date} {verb} {dst_id} № {c.ref_code} от {dst.version_date}. "
                                          + (f"На дату анализа {dst_id} не действует; его требования не применяются, ссылки на него "
                                             f"в других документах проверяются как ссылки на отменённую редакцию."
                                             if rel == "cancels" else "Оба документа действуют совместно.")),

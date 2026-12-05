@@ -24,7 +24,7 @@ PATTERNS = [
     ('PHONE', re.compile(r'(?<![\w\d])\+\d(?:[ \t().-]*\d){6,14}(?!\d)')),
     ('PASSPORT', re.compile(r'(?i)(?:паспорт|passport)(?:\s+РФ)?\s*[:№]?\s*(\d{4}\s?\d{6})(?!\d)')),
     ('SNILS', re.compile(r'(?i)(?:СНИЛС|SNILS)\s*[:№]?\s*(\d{11})(?!\d)')),
-    ('EMAIL', re.compile(r'(?<![\w.+-])[\w.+-]+@[\w.-]+\.[A-Za-zА-Яа-я]{2,}(?![\w.-])')),
+    ('EMAIL', re.compile(r'(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-zА-Яа-яЁё]{2,}(?![\w-]|\.[\w-])')),
     ('SNILS', re.compile(r'(?<!\d)\d{3}[- ]\d{3}[- ]\d{3}[ -]\d{2}(?!\d)')),
     ('PASSPORT', re.compile(r'(?<!\d)\d{2}\s?\d{2}\s+\d{6}(?!\d)')),
     ('PHONE', re.compile(r'(?<![\w\d])(?:\+7|8)[ \t(.-]*(?:\d[ \t().-]*){9}\d(?!\d)')),
@@ -87,7 +87,7 @@ class Guard:
         normalized = re.sub(r'\s+', ' ', value.strip()).casefold()
         if kind in ('PHONE', 'SNILS', 'PASSPORT'):
             normalized = re.sub(r'\D', '', value)
-            if kind == 'PHONE' and normalized.startswith('8'):
+            if kind == 'PHONE' and len(normalized) == 11 and normalized.startswith('8'):
                 normalized = '7' + normalized[1:]
         digest = hmac.new(self.key, (kind + ':' + normalized).encode(), hashlib.sha256).hexdigest()[:24]
         label = f'[PII_{kind}_{digest}]'
@@ -222,7 +222,8 @@ def to_public(offset,mapping,end=False):
     shift=0
     for a,b,x,y in mapping:
         if offset < a:break
-        if a <= offset < b:return y if end else x
+        if offset == a:return x
+        if a < offset < b:return y if end else x
         shift=(y-x)-(b-a)+shift
     return offset+shift
 

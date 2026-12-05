@@ -145,6 +145,7 @@ def apply_cancellations(docs: list[Document], links: list[Link], analysis_date: 
         if (dates[b.doc_id] and dates[b.doc_id] > effective) or b.doc_id in cancelled_on:
             continue
         cancelled_on[b.doc_id] = effective
+        b.cancellation_fragment = ln.frag_id
         if b.in_force:
             b.in_force = False
             b.force_note = f"отменён документом {a.doc_id} ({doc_code_of(a)}), {ln.location}"

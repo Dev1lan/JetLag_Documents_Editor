@@ -212,7 +212,7 @@ def cached_json(backend: str, kind: str, system: str, user: str, cache_key: str,
     identity = json.dumps([safe_key, safe_system, safe_user, model, os.environ.get("LLM_BASE_URL", ""),
                            hashlib.sha256(g.key).hexdigest()], ensure_ascii=False)
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    path = _cache_path(backend, kind, identity, 'privacy-v1:' + (version or PROMPT_VERSION))
+    path = _cache_path(backend, kind, identity, 'privacy-v2:' + (version or PROMPT_VERSION))
     hit = path.exists()
     if hit:
         data = g.public(json.loads(path.read_text("utf-8"))["response"])

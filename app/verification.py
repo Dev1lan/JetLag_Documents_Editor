@@ -4,8 +4,8 @@ import hashlib
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from .edits import apply_edits
-from .ingest import load_document
+from .edits import PUBLIC_COPY_VERSION, apply_edits
+from .ingest import load_document, read_embedded_metadata
 from .pipeline import run_pipeline
 from . import privacy
 
@@ -26,7 +26,7 @@ def signature(store, output):
         copies.append((name, digest(p.read_text('utf-8')) if name and p.is_file() else None,
                        digest(local.read_text('utf-8')) if local.is_file() else None))
     run = store.last_run() or {}
-    payload = [3, docs, decisions, copies, run.get('backend'), run.get('analysis_date'), run.get('reference')]
+    payload = [4, docs, decisions, copies, run.get('backend'), run.get('analysis_date'), run.get('reference')]
     return digest(json.dumps(payload, sort_keys=True, ensure_ascii=False))
 
 
@@ -35,6 +35,13 @@ def verify(store, output):
     if not docs:
         raise ValueError('Сначала выполните анализ')
     run = store.last_run() or {}
+    metadata_by_doc = {
+        doc['doc_id']: read_embedded_metadata(Path(doc.get('path') or doc['filename']))
+        for doc in docs
+    }
+    g = privacy.guard()
+    for metadata in metadata_by_doc.values():
+        g.public(metadata)
     spans = {}
     for c in store.all('conflicts'):
         if c['status'] in ('accepted', 'edited'):
@@ -57,13 +64,18 @@ def verify(store, output):
             if any(e.get('skipped') for e in applied):
                 raise ValueError('Есть пересекающиеся несовместимые правки; согласуйте их перед повторной сверкой')
         candidates = [e for e in store.edits() if e['doc_id'] == doc['doc_id']
-                      and e.get('source_sha256') == doc['sha256']]
+                      and e.get('source_sha256') == doc['sha256']
+                      and e.get('privacy_version') == PUBLIC_COPY_VERSION]
         if not candidates:
             raise ValueError('Сначала запишите принятые правки в копии документов')
-        public_path = output / candidates[-1]['files']['txt']
-        p = Path(candidates[-1]['local_txt']) if candidates[-1].get('local_txt') else public_path
-        if (not p.is_file() or p.read_text('utf-8') != expected or not public_path.is_file()
-                or public_path.read_text('utf-8') != privacy.guard().redact(expected)):
+        safe_expected = g.redact(expected)
+        for edit in reversed(candidates):
+            public_path = output / edit['files']['txt']
+            local_path = Path(edit['local_txt']) if edit.get('local_txt') else public_path
+            if (local_path.is_file() and local_path.read_text('utf-8') == expected and public_path.is_file()
+                    and public_path.read_text('utf-8') == safe_expected):
+                break
+        else:
             raise ValueError('Копия не соответствует текущим решениям. Повторно примените правки')
         texts[doc['doc_id']] = expected
     backend = run.get('backend', 'rules')
@@ -79,6 +91,9 @@ def verify(store, output):
                 if field in doc:
                     setattr(loaded, field, doc[field])
             loaded.filename = doc['filename']
+            metadata = metadata_by_doc[doc['doc_id']]
+            if metadata:
+                loaded.header['file_metadata'] = metadata
             for fr in loaded.fragments:
                 fr.doc_id = loaded.doc_id
                 fr.frag_id = f'{loaded.doc_id}:{fr.frag_id}'

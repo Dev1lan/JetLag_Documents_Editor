@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import llm, privacy
-from .edits import edit_span, write_outputs
+from .edits import PUBLIC_COPY_VERSION, edit_span, write_outputs
 from .export import export_docx, export_html, export_json
 from .metrics import evaluate
 from .pipeline import SUPPORTED, list_corpus, run_pipeline
@@ -115,6 +115,14 @@ def _claims() -> dict:
 
 def _docs() -> dict:
     return {d["doc_id"]: d for d in store.all("documents")}
+
+
+def _register_source_metadata(docs):
+    from .ingest import read_embedded_metadata
+
+    guard = privacy.guard()
+    for doc in docs:
+        guard.public(read_embedded_metadata(Path(doc.get("path") or doc["filename"])))
 
 
 @app.get("/api/documents")
@@ -258,6 +266,7 @@ def decide(cid: str, payload: dict = Body(...)):
     action = payload.get("action")
     if action not in ("accept", "choose", "edit", "reject", "expert", "reopen"):
         raise HTTPException(400, "Неизвестное действие")
+    _register_source_metadata(store.all("documents"))
     cm = _claims()
     target = winner = None
     new_value = None
@@ -297,19 +306,19 @@ def decide(cid: str, payload: dict = Body(...)):
     c = store.get("conflicts", "conflict_id", cid)
     # та же правка закрывает родственные коллизии (тот же исправляемый фрагмент, то же новое значение)
     siblings = []
-    if span and action in ("accept", "choose", "edit"):
+    if span and action == "accept":
         for o in store.all("conflicts"):
-            od = o.get("decision") or {}
             if o["conflict_id"] == cid or o["status"] != "open":
                 continue
-            if (target["claim_id"] in (o["claim_a"], o["claim_b"])
-                    and o.get("target_claim") == target["claim_id"]
-                    and not o.get("expert_required") and not o.get("needs_confirmation")
-                    and o.get("proposed_value") is not None
-                    and o.get("proposed_value") in (c.get("proposed_value"), new_value)) :
-                store.add_decision(o, action, payload.get("claim_id"), f"та же правка, что в {cid}", "авто",
-                                   target["doc_id"], target["value_raw"], new_value, span)
-                siblings.append(o["conflict_id"])
+            if (o.get("target_claim") != target["claim_id"] or o.get("expert_required")
+                    or o.get("needs_confirmation") or not o.get("proposed_value")):
+                continue
+            sibling_winner = cm.get(o.get("winner_claim") or "")
+            if edit_span(o, target, sibling_winner, o["proposed_value"], action) != (s, e, nv):
+                continue
+            store.add_decision(o, action, None, f"та же правка, что в {cid}", "авто",
+                               target["doc_id"], target["value_raw"], new_value, span)
+            siblings.append(o["conflict_id"])
     return {"decision": dec, "conflict": c, "siblings": siblings, "dashboard": dashboard()}
 
 
@@ -336,6 +345,7 @@ def accept_all(payload: dict = Body(default={})):
 def apply(payload: dict = Body(default={})):
     only = payload.get("doc_id")
     dm = _docs()
+    _register_source_metadata(dm.values())
     by_doc = defaultdict(list)
     for c in store.all("conflicts"):
         d = c.get("decision") or {}
@@ -350,7 +360,8 @@ def apply(payload: dict = Body(default={})):
             continue
         r = write_outputs(dm[doc_id], eds, OUTPUT)
         files = {k: Path(r[k]).name for k in ("txt", "diff", "docx")}
-        store.add_edit(doc_id, {"local_txt": r.get("local_txt"), "source_sha256": dm[doc_id].get("sha256"), "files": files, "applied": r["applied"]})
+        store.add_edit(doc_id, {"local_txt": r["local_txt"], "privacy_version": PUBLIC_COPY_VERSION,
+                                "source_sha256": dm[doc_id].get("sha256"), "files": files, "applied": r["applied"]})
         results.append({"doc_id": doc_id, "files": files, "applied": r["applied"], "diff": r["diff_text"]})
     if not results:
         raise HTTPException(400, "Нет принятых решений с правками")
@@ -359,6 +370,10 @@ def apply(payload: dict = Body(default={})):
 
 @app.get("/api/output/{name}")
 def output_file(name: str):
+    # Older workspaces may contain downloadable copies written before redaction existed.
+    if not any(edit.get("privacy_version") == PUBLIC_COPY_VERSION and name in edit.get("files", {}).values()
+               for edit in store.edits()):
+        raise HTTPException(404, "Публичная копия не найдена. Сформируйте её заново.")
     p = (OUTPUT / name).resolve()
     if OUTPUT.resolve() not in p.parents or not p.exists():
         raise HTTPException(404, "Файл не найден")
@@ -367,7 +382,8 @@ def output_file(name: str):
 
 @app.get("/api/journal")
 def journal():
-    return privacy.public({"decisions": store.decisions(), "edits": store.edits()})
+    edits = [{**edit, "downloadable": edit.get("privacy_version") == PUBLIC_COPY_VERSION} for edit in store.edits()]
+    return privacy.public({"decisions": store.decisions(), "edits": edits})
 
 
 @app.post("/api/journal/reset")
@@ -381,7 +397,7 @@ def journal_reset():
 @app.post("/api/recheck")
 def recheck():
     try:
-        result = verify(store, OUTPUT)
+        result = privacy.public(verify(store, OUTPUT))
     except (ValueError, llm.LLMError, privacy.PrivacyError) as e:
         raise HTTPException(409, str(e)) from e
     store.save_verification(result)
@@ -444,7 +460,7 @@ def dashboard():
              else f"Повторная сверка: осталось {verification['remaining']} находок" if verified and verification['complete']
              else "Повторная сверка неполна: проверьте документы и ошибки извлечения" if verified
              else "Ожидает повторной сверки" if fixed else "Устранение не проверено")
-    return {
+    return privacy.public({
         "analysis_complete": workflow.get("complete", False) and not needs_manual_review,
         "workflow": workflow,
         "verification": verification if verified else None,
@@ -464,7 +480,7 @@ def dashboard():
         "by_type": dict(by_type), "by_severity": dict(by_sev), "by_status": dict(st), "per_doc": per_doc,
         "compatible": len([n for n in store.all("notes") if n.get("kind") == "compatible"]),
         "edits": len(store.edits()), "run": run,
-    }
+    })
 
 
 @app.get("/api/metrics")
@@ -474,7 +490,9 @@ def metrics():
 
 
 def _state() -> dict:
-    return {"documents": store.all("documents"), "claims": list(_claims().values()),
+    docs = store.all("documents")
+    _register_source_metadata(docs)
+    return {"documents": docs, "claims": list(_claims().values()),
             "indicators": store.all("indicators", "ORDER BY rank"),
             "conflicts": sorted(store.all("conflicts"), key=lambda c: (-SEV_ORDER[c["severity"]], c["conflict_id"])),
             "notes": store.all("notes"), "decisions": store.decisions(), "edits": store.edits(),

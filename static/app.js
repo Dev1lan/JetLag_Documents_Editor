@@ -103,7 +103,7 @@ $("#runBtn").addEventListener("click", async () => {
       $("#runMsg").innerHTML += `<br>Каталог: ${r.run.workflow.catalog_count}; запросов поиска: ${r.run.workflow.discovery_calls}; сбора: ${r.run.workflow.collection_calls}; отклонено непроверенных записей: ${r.run.workflow.dropped}.`;
     }
     if (r.run.privacy) {
-      $("#runMsg").innerHTML += `<details><summary>Защита данных: проверка выполнена, HMAC-метки</summary>${Object.entries(r.run.privacy.counts || {}).map(([k,v]) => `${esc(k)}: ${v}`).join("; ")}<p>${esc(r.run.privacy.note)}</p><p>Запросы, кэш, журнал и публичные копии обезличены. Оригиналы доступны локально.</p></details>`;
+      $("#runMsg").innerHTML += `<details><summary>Защита данных: проверка выполнена, HMAC-метки</summary>${Object.entries(r.run.privacy.counts || {}).map(([k,v]) => `${esc(k)}: ${v}`).join("; ")}<p>${esc(r.run.privacy.note)}</p><p>Распознанные реквизиты заменены метками в запросах, кэше, журнале и публичных копиях. Оригиналы доступны локально.</p></details>`;
     }
     await loadStatus(); await loadDocs();
     toast(complete ? "Анализ завершён" : "Анализ неполный. Проверьте результаты");
@@ -174,7 +174,7 @@ async function loadCollisions() {
       const maxSev = cs.map((c) => c.severity).sort((a, b) => sevRank(b) - sevRank(a))[0];
       return `<div class="rank-item ${state.currentInd === i.indicator_id ? "active" : ""}" data-ind="${esc(i.indicator_id)}">
         <div class="t">#${i.rank} · ${esc(i.name)}</div>
-        <div class="m">${esc(i.group)} · ${cs.every((c) => c.is_info) ? `${cs.length} инфо` : `${cs.filter((c) => !c.is_info).length} колл.`} ${sevBadge(maxSev)} ${open ? badge("st-open", `открыто ${open}`) : cs.every((c) => c.is_info) ? badge("st-info", "к сведению") : badge("st-accepted", "всё решено")}</div>
+        <div class="m">${esc(i.group)} · ${cs.every((c) => c.is_info) ? `${cs.length} инфо` : `${cs.filter((c) => !c.is_info).length} колл.`} ${sevBadge(maxSev)} ${open ? badge("st-open", `открыто ${open}`) : cs.every((c) => c.is_info) ? badge("st-info", "к сведению") : badge("st-accepted", "карточки обработаны")}</div>
         <div class="scorebar" title="Значимость ${i.score}"><div style="width:${Math.max(3, 100 * i.score / maxScore)}%"></div></div></div>`;
     }).join("") || `<div class="empty muted" style="padding:20px">Нет коллизий по фильтру.</div>`);
   $$("#rankList .rank-item").forEach((el) => el.addEventListener("click", () => openIndicator(el.dataset.ind, false)));
@@ -409,7 +409,12 @@ async function loadJournal() {
   const j = await api("/api/journal");
   $("#journalTbl").innerHTML = `<tr><th>#</th><th>Время</th><th>Коллизия</th><th>Действие</th><th>Документ</th><th>Было</th><th>Стало</th><th>Комментарий</th><th>Кто</th></tr>` +
     (j.decisions.map((d) => `<tr style="${d.active ? "" : "opacity:.45"}"><td>${d.id}</td><td class="small">${esc(d.ts)}</td><td>${esc(d.conflict_id)}</td><td>${esc(d.action)}</td><td>${esc(d.target_doc || "")}</td><td class="small">${esc(d.old_value || "")}</td><td class="small">${esc(d.new_value || "")}</td><td class="small">${esc(d.comment || "")}</td><td class="small">${esc(d.user || "")}</td></tr>`).join("") || `<tr><td colspan="9" class="muted">Решений пока нет.</td></tr>`);
-  $("#editsList").innerHTML = j.edits.length ? j.edits.map((e) => `<div>${esc(e.ts)} · <b>${esc(e.doc_id)}</b>: ${Object.values(e.files).map((f) => `<a href="/api/output/${encodeURIComponent(f)}">${esc(f)}</a>`).join(" · ")} · правок: ${e.applied.filter((a) => !a.skipped).length}</div>`).join("") : "Правки ещё не вносились.";
+  $("#editsList").innerHTML = j.edits.length ? j.edits.map((e) => {
+    const files = e.downloadable
+      ? Object.values(e.files).map((f) => `<a href="/api/output/${encodeURIComponent(f)}">${esc(f)}</a>`).join(" · ")
+      : "Сформируйте публичную копию заново";
+    return `<div>${esc(e.ts)} · <b>${esc(e.doc_id)}</b>: ${files} · правок: ${e.applied.filter((a) => !a.skipped).length}</div>`;
+  }).join("") : "Правки ещё не вносились.";
 }
 $("#resetJournal").addEventListener("click", async () => {
   if (!confirm("Сбросить все решения? Журнал сохранится (записи станут неактивными).")) return;

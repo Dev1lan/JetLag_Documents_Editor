@@ -96,10 +96,11 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
                    else "В документе не извлечён текст. Проверьте исходный файл вручную."}
         for d in docs if not d.text.strip()
     ]
+    filenames = {d.doc_id: d.filename for d in docs}
     for claim in claims:
         if claim.kind == "numeric" and re.search(r"(?i)номинальн\w*\s+диаметр|условн\w*\s+проход|\bDN\s*\d|\bДу\s*\d", claim.quote):
             claim.scope_known = False
-            manual_review.append({"doc_id":claim.doc_id, "location":claim.location,
+            manual_review.append({"doc_id":claim.doc_id, "filename":filenames[claim.doc_id], "location":claim.location,
                 "reason":"Номинальное обозначение трубы: нужен критерий по стандарту или ручная проверка; физическое преобразование единиц недостаточно."})
     workflow_stats["manual_review"] = manual_review
     # упоминания документов корпуса по номеру (отмена / дополнение / ссылка / опечатка в номере)
@@ -136,12 +137,12 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
     if reference:
         apply_reference(res, claims, {d.doc_id: d for d in docs}, reference)
     claims = claims + res["pair_claims"]
-    if docs and not any(c.in_force for c in claims):
-        manual_review.extend(
-            {"doc_id": d.doc_id, "filename": d.filename,
-             "reason": "Не найдено утверждений для сверки. Проверьте требования вручную."}
-            for d in docs if d.text.strip()
-        )
+    covered_docs = {c.doc_id for c in claims if c.in_force}
+    manual_review.extend(
+        {"doc_id": d.doc_id, "filename": d.filename,
+         "reason": "Не найдено утверждений для сверки. Проверьте требования вручную."}
+        for d in docs if (d.in_force or not covered_docs) and d.text.strip() and d.doc_id not in covered_docs
+    )
     workflow_stats["complete"] = workflow_stats["complete"] and not manual_review
     run_links = [{"src": l.src, "dst": l.dst, "relation": l.relation, "typo": l.typo, "mention": l.mention,
                   "location": l.location} for l in links]
@@ -172,6 +173,7 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
     review_reasons = {item["doc_id"]: item["reason"] for item in manual_review}
     for d in docs:
         m = d.meta()
+        m["title"] = g.redact(m["title"])
         m["text"] = d.text
         m["path"] = d.path
         m["retrieved"] = d.header.get("retrieved", "")

@@ -8,13 +8,13 @@
 from __future__ import annotations
 
 import difflib
-import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
 import os
 from . import privacy
 
 AUTHOR = "Сборщик правок"
+PUBLIC_COPY_VERSION = 2
 
 
 def edit_span(conflict: dict, target: dict, winner: dict | None, new_value: str, action: str) -> tuple[int, int, str]:
@@ -62,13 +62,13 @@ def write_outputs(doc: dict, edits: list[dict], out_dir: Path) -> dict:
     safe_new = g.redact(new_text)
     private_dir = out_dir.parent / "private" / "copies"
     private_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    local_txt = private_dir / (privacy.local_digest([doc["doc_id"], doc.get("sha256") or hashlib.sha256(original.encode()).hexdigest()])[:24] + ".txt")
+    revision = [(edit["start"], edit["end"], edit["new"]) for edit in applied if not edit.get("skipped")]
+    version_id = privacy.local_digest([PUBLIC_COPY_VERSION, doc["doc_id"], doc["filename"], original, revision])
+    local_txt = private_dir / (version_id[:24] + ".txt")
     with os.fdopen(os.open(local_txt, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w', encoding='utf-8') as stream:
         stream.write(new_text)
     stem = Path(g.redact(doc["filename"])).stem[:80]
-    source_key = "\0".join((doc["doc_id"], doc["filename"], original))
-    source_id = hashlib.sha256(source_key.encode("utf-8")).hexdigest()[:16]
-    basename = f"{stem}_{source_id}_правки"
+    basename = f"{stem}_{version_id[:16]}_правки"
     txt = out_dir / f"{basename}.txt"
     txt.write_text(safe_new, "utf-8")
     diff = "".join(difflib.unified_diff(safe_original.splitlines(True), safe_new.splitlines(True),
