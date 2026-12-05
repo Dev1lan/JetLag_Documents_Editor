@@ -63,15 +63,16 @@ def test_review_rejection_is_not_resolution(tmp_path, monkeypatch):
 
 def test_reference_equivalent_units_and_different_regime(tmp_path):
     for name, value in [('01-reference.txt', '12 месяцев'), ('02-regulation.txt', '1 год')]:
-        text = (ROOT / 'fixtures/demo' / name).read_text()
+        text = (ROOT / 'fixtures/demo' / name).read_text(encoding='utf-8')
         if name.startswith('02'):
             text = text.replace('24 месяца', value)
-        (tmp_path / name).write_text(text)
+        (tmp_path / name).write_text(text, encoding='utf-8')
     ref = {'filename':'01-reference.txt', 'confirmed': True}
     result = run_pipeline(list_corpus(tmp_path), reference=ref)
     assert not result['conflicts']
     p = tmp_path / '02-regulation.txt'
-    p.write_text(p.read_text().replace('штатном', 'аварийном').replace('1 год', '24 месяца'))
+    text = p.read_text(encoding='utf-8').replace('штатном', 'аварийном').replace('1 год', '24 месяца')
+    p.write_text(text, encoding='utf-8')
     result = run_pipeline(list_corpus(tmp_path), reference=ref)
     assert len(result['conflicts']) == 1 and result['conflicts'][0]['expert_required']
 

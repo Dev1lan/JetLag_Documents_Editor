@@ -1,0 +1,23 @@
+{
+  "passed": true,
+  "concepts": 8,
+  "source_navigation": true,
+  "manual_save_reload_reset": true,
+  "alias_search": true,
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "mobile_width": 390,
+  "page_errors": [],
+  "pytest_passed": 337,
+  "new_ontology_tests": 27,
+  "blind": {
+    "precision": 0.98,
+    "recall": 0.94
+  },
+  "heldout": {
+    "precision": 0.96,
+    "recall": 0.81
+  }
+}

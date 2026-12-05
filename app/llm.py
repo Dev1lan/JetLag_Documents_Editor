@@ -69,34 +69,22 @@ EXTRACT_USER = """Документ (строки пронумерованы, н�
 TERM_SYSTEM = "Ты сравниваешь два определения одного технического термина. Ответ — только JSON."
 TERM_USER = """Определение A: «{a}»
 Определение B: «{b}»
-Противоречат ли определения друг другу по смыслу (описывают разные понятия/разные способы измерения)?
-Верни JSON: {{"conflict": true|false, "reason": "коротко, по-русски"}}"""
+Противоречат ли они по смыслу (разные понятия или способы измерения)? JSON: {{"conflict":true|false,"reason":"коротко"}}"""
 
 
-PAIR_PROMPT_VERSION = "pair-v1"
-PAIR_SYSTEM = """Ты — инженер по технической документации в авиации. Тебе дают два места из разных (или одного)
-технических документов. Определи, противоречат ли они друг другу ПО СМЫСЛУ, с учётом знаний предметной
-области: частный случай может подпадать под общий запрет или обязанность, даже если слова разные
-(например, конкретный материал относится к запрещённому классу материалов, конкретная операция — к
-операциям, после которых что-то обязательно).
-Противоречие есть, только если в одной и той же ситуации нельзя выполнить оба требования одновременно.
-Противоречия нет, если речь о разных объектах, ситуации не пересекаются, одно требование лишь уточняет
-другое или строже, но оба выполнимы.
-Ты НЕ решаешь, какое требование правильное, и не предлагаешь правку.
-quote_a и quote_b — ДОСЛОВНЫЕ фрагменты (символ в символ) из текста A и текста B (или их контекста), на
-которых основан вывод. Если не уверен — "unclear". Ответ — только JSON без пояснений."""
-PAIR_USER = """A — документ «{a_doc}», пункт {a_clause} ({a_mod}):
-текст A: «{a_text}»
-контекст A: «{a_ctx}»
-
-B — документ «{b_doc}», пункт {b_clause} ({b_mod}):
-текст B: «{b_text}»
-контекст B: «{b_ctx}»
-
-Верни JSON строго такого вида:
-{{"contradiction": "yes|no|unclear", "kind": "modality|terminology|scope|other",
-  "reason": "одно-два предложения по-русски: в чём именно противоречие или почему его нет",
-  "quote_a": "дословный фрагмент из A", "quote_b": "дословный фрагмент из B"}}"""
+PAIR_PROMPT_VERSION = "pair-v2"
+PAIR_SYSTEM = """Ты — инженер по технической документации в авиации. Даны два места из технических документов.
+Определи, противоречат ли они ПО СМЫСЛУ с учётом предметной области: частный случай может подпадать под общий
+запрет или обязанность при разных словах (материал из запрещённого класса; операция, после которой что-то обязательно).
+Противоречие есть, только если в одной ситуации нельзя выполнить оба требования. Нет — если объекты разные,
+ситуации не пересекаются или одно лишь уточняет/ужесточает другое, но оба выполнимы.
+Не решай, какое требование правильное, и не предлагай правку.
+quote_a, quote_b — ДОСЛОВНЫЕ фрагменты из A и B (или их контекста). Не уверен — "unclear". Ответ — только JSON."""
+PAIR_USER = """A — «{a_doc}», п. {a_clause} ({a_mod}):
+«{a_text}»{a_ctx}
+B — «{b_doc}», п. {b_clause} ({b_mod}):
+«{b_text}»{b_ctx}
+Верни JSON: {{"contradiction":"yes|no|unclear","kind":"modality|terminology|scope|other","reason":"1–2 предложения по-русски","quote_a":"","quote_b":""}}"""
 
 
 class LLMError(RuntimeError):
@@ -335,7 +323,7 @@ def cached_json(backend: str, kind: str, system: str, user: str, cache_key: str,
                     entry["stage"] = kind
         data = g.public(_parse_json(text))
         path.write_text(json.dumps({"backend":backend, "kind":kind, "prompt_version":version or PROMPT_VERSION,
-                                    "pseudonymized":True, "response":data}, ensure_ascii=False, indent=1), "utf-8")
+                                    "pseudonymized":True, "response":data}, ensure_ascii=False, separators=(",", ":")), "utf-8")
     return g.restore_response(data, user), hit
 
 
@@ -355,7 +343,7 @@ def make_term_checker(backend: str):
     def check(a: str, b: str):
         try:
             key = "\n".join(sorted([a, b]))
-            data, _ = cached_json(backend, "term", TERM_SYSTEM, TERM_USER.format(a=a, b=b), key)
+            data, _ = cached_json(backend, "term", TERM_SYSTEM, TERM_USER.format(a=a, b=b), key, version="term-v2")
             return bool(data.get("conflict")), str(data.get("reason", ""))[:300]
         except Exception:  # noqa: BLE001 — вспомогательный сигнал не должен ломать анализ
             return None
@@ -370,9 +358,10 @@ def make_pair_checker(backend: str):
 
     def check(p: dict) -> dict:
         a, b = p["a"], p["b"]
+        ctx = lambda side: f"\nконтекст: «{side['context']}»" if side["context"] and side["context"] != side["text"] else ""
         user = PAIR_USER.format(a_doc=a["doc"], a_clause=a["clause"], a_mod=a["modality"], a_text=a["text"],
-                                a_ctx=a["context"] or "—", b_doc=b["doc"], b_clause=b["clause"], b_mod=b["modality"],
-                                b_text=b["text"], b_ctx=b["context"] or "—")
+                                a_ctx=ctx(a), b_doc=b["doc"], b_clause=b["clause"], b_mod=b["modality"],
+                                b_text=b["text"], b_ctx=ctx(b))
         data, hit = cached_json(backend, "pair", PAIR_SYSTEM, user, user, version=PAIR_PROMPT_VERSION)
         return {**data, "cache_hit": hit} if isinstance(data, dict) else {"error": "ответ не JSON-объект"}
     return check

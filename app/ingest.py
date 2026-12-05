@@ -259,6 +259,8 @@ def load_document(path: Path, doc_id: str) -> Document:
         doc.header["file_metadata"] = metadata
     doc.fragments = segment(doc, hdr_lines, pages)
     infer_identity(doc, lines[hdr_lines:])
+    from .english import infer_easa_metadata
+    infer_easa_metadata(doc)
     if not doc.effective_date:
         for fr in doc.fragments:
             if fr.is_header:
