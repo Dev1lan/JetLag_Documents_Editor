@@ -1,0 +1,688 @@
+{
+  "generated_at": "2026-12-05T14:12:25.284303+00:00",
+  "runs": [
+    {
+      "backend": "rules",
+      "status": "completed",
+      "diagnostics": {
+        "error_count": 0,
+        "error_stages": [],
+        "requests": [],
+        "dropped": 0,
+        "input_tokens": null,
+        "output_tokens": null,
+        "failure_codes": []
+      },
+      "metrics": {
+        "applicable": true,
+        "dataset_id": "rrj95-text-review-v1",
+        "dataset_title": "RRJ‑95: контрольные пары из шести открытых директив",
+        "coverage": "partial",
+        "review_status": "text_reviewed_domain_expert_pending",
+        "description": "Ручная разметка контрольных пар по текстовым копиям. Не экспертное заключение. Подтверждённых технических конфликтов в выборке нет; два различия номеров требуют проверки PDF. Метрики оценивают только перечисленные пары.",
+        "backend": "rules",
+        "model": null,
+        "analysis_date": "2026-12-05",
+        "duration_s": 1.69,
+        "complete": true,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "rows": [
+          {
+            "id": "RRJ-01",
+            "expected_outcome": "info",
+            "expected_rule": "valid_revision",
+            "sources": [
+              {
+                "doc_id": "OPEN-002",
+                "clause": "5",
+                "quote": "С выходом Директивы летной годности № 2019-322-01 Директиву летной\nгодности № 2018-322-08 считать утратившей силу.",
+                "start": 6891,
+                "end": 7005,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_06.02.19_2019-322-01_RRJ-95_RUS.pdf"
+              },
+              {
+                "doc_id": "OPEN-001",
+                "clause": "шапка",
+                "quote": "title: ДЛГ № 2018-322-08 от 29.12.2018. Директива лётной годности. Применимость — самолёты RRJ-95 (титановые полуфабрикаты неподтверждённого происхождения)",
+                "start": 17,
+                "end": 172,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_29.12.18_2018-322-08_RRJ-95_RUS.pdf"
+              }
+            ],
+            "support": [],
+            "reason": "Прямая отмена директивы 2018 года. Это событие редакций, а не одновременно действующие требования.",
+            "found": [
+              "CNF-0006"
+            ],
+            "observed_outcome": "info",
+            "outcome_ok": true,
+            "rule_ok": true,
+            "false_positive": false,
+            "missed": false
+          },
+          {
+            "id": "RRJ-02",
+            "expected_outcome": "info",
+            "expected_rule": "valid_revision",
+            "sources": [
+              {
+                "doc_id": "OPEN-006",
+                "clause": "4",
+                "quote": "Настоящая    Директива       отменяет     действие    Директивы\n№ 2020-FATA-01020A-15 и является дополнением к требованиям Директивы\n№ 2020-FATA-01020A-04, не отменяя её действие.",
+                "start": 3819,
+                "end": 3998,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2021-FATA-01020А-01_03.02.2021_RUS.pdf"
+              },
+              {
+                "doc_id": "OPEN-005",
+                "clause": "шапка",
+                "quote": "title: Airworthiness Directive No. 2020-FATA-01020A-15 dated 31.12.2020 (ДЛГ № 2020-FATA-01020A-15, официальная англоязычная версия Росавиации). Applicability — RRJ-95 aeroplanes",
+                "start": 17,
+                "end": 195,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2020-FATA-01020А-15_31.12.2020_ENG.pdf"
+              }
+            ],
+            "support": [],
+            "reason": "Прямо отменяется директива 2020-FATA-01020A-15.",
+            "found": [
+              "CNF-0008"
+            ],
+            "observed_outcome": "info",
+            "outcome_ok": true,
+            "rule_ok": true,
+            "false_positive": false,
+            "missed": false
+          },
+          {
+            "id": "RRJ-03",
+            "expected_outcome": "info",
+            "expected_rule": "valid_revision",
+            "sources": [
+              {
+                "doc_id": "OPEN-006",
+                "clause": "4",
+                "quote": "Настоящая    Директива       отменяет     действие    Директивы\n№ 2020-FATA-01020A-15 и является дополнением к требованиям Директивы\n№ 2020-FATA-01020A-04, не отменяя её действие.",
+                "start": 3819,
+                "end": 3998,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2021-FATA-01020А-01_03.02.2021_RUS.pdf"
+              },
+              {
+                "doc_id": "OPEN-004",
+                "clause": "шапка",
+                "quote": "title: ДЛГ № 2020-FATA-01020A-04 от 11.03.2020. Директива лётной годности. Применимость — самолёты RRJ-95 (отключение системы EPAS; с приложением Технического решения № RRJ0000-OR-470-4159/А)",
+                "start": 17,
+                "end": 208,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2020-FATA-01020А-04_11.03.2020_RUS.pdf"
+              }
+            ],
+            "support": [],
+            "reason": "Документ прямо дополняет -04, не отменяя её действие; это связь документов.",
+            "found": [
+              "CNF-0007"
+            ],
+            "observed_outcome": "info",
+            "outcome_ok": true,
+            "rule_ok": true,
+            "false_positive": false,
+            "missed": false
+          },
+          {
+            "id": "RRJ-04",
+            "expected_outcome": "expert",
+            "expected_rule": "expert_required",
+            "sources": [
+              {
+                "doc_id": "OPEN-004",
+                "clause": "3",
+                "quote": "На воздушных судах RRJ-95 с отключенной системой автоматического\nоткрытия дверей EPAS ДЛГ №2020-FATA-0120A-03 от 28.02.2020 не выполнять.",
+                "start": 2825,
+                "end": 2962,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2020-FATA-01020А-04_11.03.2020_RUS.pdf"
+              },
+              {
+                "doc_id": "OPEN-003",
+                "clause": "шапка",
+                "quote": "title: ДЛГ № 2020-FATA-01020A-03 от 28.02.2020. Директива лётной годности. Применимость — самолёты RRJ-95 (система «Дверь аварийного выхода/аварийный трап»)",
+                "start": 17,
+                "end": 173,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2020-FATA-01020А-03_28.02.2020_RUS.pdf"
+              }
+            ],
+            "support": [],
+            "reason": "В текстовой копии номер 0120A-03 отличается от 01020A-03. Нужна сверка с оригинальным PDF; условие отключения EPAS нельзя потерять. Автоматическая замена нормы не обоснована.",
+            "found": [
+              "CNF-0002"
+            ],
+            "observed_outcome": "conflict",
+            "outcome_ok": false,
+            "rule_ok": false,
+            "false_positive": false,
+            "missed": false
+          },
+          {
+            "id": "RRJ-05",
+            "expected_outcome": "expert",
+            "expected_rule": "expert_required",
+            "sources": [
+              {
+                "doc_id": "OPEN-004",
+                "clause": "11",
+                "quote": "Принимая во внимание итоги выполнения дополнительной проверки\nсистемы «Дверь аварийного выхода/аварийный трап» согласно ДЛГ №2020-\nFATA-0120A-03 от 28.02.2020, результаты исследования неработоспособного\nдемпфера, выполненные в Авиационном регистре России, продемонстрировавшие\nнепрогнозируемую возможность деградации его демпфирующих свойств, а так же\nто, что основным способом открытия двери в аварийной ситуации является\nручное открытие, в целях поддержания летной годности воздушных судов RRJ-95",
+                "start": 1137,
+                "end": 1635,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2020-FATA-01020А-04_11.03.2020_RUS.pdf"
+              },
+              {
+                "doc_id": "OPEN-003",
+                "clause": "шапка",
+                "quote": "title: ДЛГ № 2020-FATA-01020A-03 от 28.02.2020. Директива лётной годности. Применимость — самолёты RRJ-95 (система «Дверь аварийного выхода/аварийный трап»)",
+                "start": 17,
+                "end": 173,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2020-FATA-01020А-03_28.02.2020_RUS.pdf"
+              }
+            ],
+            "support": [],
+            "reason": "Историческая ссылка с отличающимся номером в текстовой копии. Проверить оригинал PDF и номер; это не основание объявлять прежнее требование действующим или менять его автоматически.",
+            "found": [
+              "CNF-0001"
+            ],
+            "observed_outcome": "conflict",
+            "outcome_ok": false,
+            "rule_ok": false,
+            "false_positive": false,
+            "missed": false
+          },
+          {
+            "id": "RRJ-06",
+            "expected_outcome": "compatible",
+            "expected_rule": "different_objects",
+            "sources": [
+              {
+                "doc_id": "OPEN-003",
+                "clause": "2",
+                "quote": "На очередной форме технического обслуживания (далее - ТО) WY-\n Check/8 дней на ВС RRJ-95 разово выполнить проверку правильности установки\n аварийного трапа на передних (задних) входных и служебных дверях, в\n соответствии с Методикой проверки правильности установки аварийного трапа,\n представленной      в     приложении      к     Техническому      решению\n № RRJ0000-QR-47O-4159 (прилагается).\n                                                                         1",
+                "start": 2329,
+                "end": 2799,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2020-FATA-01020А-03_28.02.2020_RUS.pdf"
+              },
+              {
+                "doc_id": "OPEN-006",
+                "clause": "1",
+                "quote": "На ближайшей форме ТО WY-Check (8 дней) на ВС RRJ-95\nвыполнить     работы     в    соответствии    с    Техническим       решением\n№ RRJ0000-OR-470-4950/A.",
+                "start": 1824,
+                "end": 1979,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2021-FATA-01020А-01_03.02.2021_RUS.pdf"
+              }
+            ],
+            "support": [],
+            "reason": "Одинаковый интервал WY-Check не означает одинаковый показатель: проверка установки трапа и работы по иному техническому решению относятся к разным действиям.",
+            "found": [],
+            "observed_outcome": "not_reported",
+            "outcome_ok": true,
+            "rule_ok": false,
+            "false_positive": false,
+            "missed": false
+          },
+          {
+            "id": "RRJ-07",
+            "expected_outcome": "compatible",
+            "expected_rule": "valid_revision",
+            "sources": [
+              {
+                "doc_id": "OPEN-001",
+                "clause": "1",
+                "quote": "В соответствии с техническим решением № RRJ0000-OR-470-2581\n(Решение) на ближайшей форме периодического технического обслуживания с\nминимальной кратностью - 750 часов налета, 100 дней и им кратные на\nэксплуатируемом парке воздушных судов (ВС) типа RRJ-95, произвести разовое\nвыполнение задач согласно требованиям и применимости, указанным в таблице\n№ 1 Решения.",
+                "start": 1560,
+                "end": 1921,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_29.12.18_2018-322-08_RRJ-95_RUS.pdf"
+              },
+              {
+                "doc_id": "OPEN-002",
+                "clause": "1",
+                "quote": "В соответствии с техническим решением № RRJ0000-OR-470-2581/A\nот 01.02.2019 (Решение) начиная с 06.02.2019 на ближайшей форме\nпериодического технического обслуживания (ПТО) с минимальной кратностью -\n750 часов налета, 100 дней и им кратные на эксплуатируемом парке воздушных\nсудов (ВС) типа RRJ-95, произвести разовое выполнение следующих задач\nсогласно применимости и критериям предмета осмотра, указанным в таблице № 1\nРешения:",
+                "start": 2101,
+                "end": 2530,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_06.02.19_2019-322-01_RRJ-95_RUS.pdf"
+              }
+            ],
+            "support": [
+              {
+                "doc_id": "OPEN-002",
+                "clause": "5",
+                "quote": "С выходом Директивы летной годности № 2019-322-01 Директиву летной\nгодности № 2018-322-08 считать утратившей силу.",
+                "start": 6891,
+                "end": 7005,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_06.02.19_2019-322-01_RRJ-95_RUS.pdf"
+              }
+            ],
+            "reason": "Разные ссылки на техническое решение находятся в последовательных директивах; старая прямо отменена. Нельзя считать их одновременно применимым конфликтом только из-за /A.",
+            "found": [
+              "CNF-0004"
+            ],
+            "observed_outcome": "info",
+            "outcome_ok": true,
+            "rule_ok": false,
+            "false_positive": false,
+            "missed": false
+          },
+          {
+            "id": "RRJ-08",
+            "expected_outcome": "compatible",
+            "expected_rule": "scope_exception",
+            "sources": [
+              {
+                "doc_id": "OPEN-004",
+                "clause": "3",
+                "quote": "На воздушных судах RRJ-95 с отключенной системой автоматического\nоткрытия дверей EPAS ДЛГ №2020-FATA-0120A-03 от 28.02.2020 не выполнять.",
+                "start": 2825,
+                "end": 2962,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2020-FATA-01020А-04_11.03.2020_RUS.pdf"
+              },
+              {
+                "doc_id": "OPEN-003",
+                "clause": "2",
+                "quote": "На очередной форме технического обслуживания (далее - ТО) WY-\n Check/8 дней на ВС RRJ-95 разово выполнить проверку правильности установки\n аварийного трапа на передних (задних) входных и служебных дверях, в\n соответствии с Методикой проверки правильности установки аварийного трапа,\n представленной      в     приложении      к     Техническому      решению\n № RRJ0000-QR-47O-4159 (прилагается).\n                                                                         1",
+                "start": 2329,
+                "end": 2799,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2020-FATA-01020А-03_28.02.2020_RUS.pdf"
+              }
+            ],
+            "support": [],
+            "reason": "Не выполнять прежнюю директиву предписано для ВС с отключённой EPAS. Частное условие явно задано, поэтому универсальный конфликт обязательности из этой пары не следует.",
+            "found": [],
+            "observed_outcome": "not_reported",
+            "outcome_ok": true,
+            "rule_ok": false,
+            "false_positive": false,
+            "missed": false
+          }
+        ],
+        "unlabelled_findings": [
+          "CNF-0003",
+          "CNF-0005"
+        ],
+        "confirmed_conflict_count": 0,
+        "metric_scope": "Обнаружение требующих проверки расхождений на размеченных парах, не качество на всём корпусе",
+        "outcomes_correct": 6,
+        "case_count": 8
+      }
+    },
+    {
+      "backend": "openai_compat",
+      "status": "completed",
+      "diagnostics": {
+        "error_count": 0,
+        "error_stages": [],
+        "requests": [
+          {
+            "status": 200,
+            "duration_s": 0.654
+          },
+          {
+            "status": 200,
+            "duration_s": 3.341
+          },
+          {
+            "status": 200,
+            "duration_s": 1.158
+          },
+          {
+            "status": 200,
+            "duration_s": 0.999
+          },
+          {
+            "status": 200,
+            "duration_s": 0.917
+          },
+          {
+            "status": 200,
+            "duration_s": 0.977
+          },
+          {
+            "status": 200,
+            "duration_s": 1.095
+          },
+          {
+            "status": 200,
+            "duration_s": 1.009
+          },
+          {
+            "status": 200,
+            "duration_s": 0.517
+          },
+          {
+            "status": 200,
+            "duration_s": 0.69
+          },
+          {
+            "status": 200,
+            "duration_s": 1.294
+          },
+          {
+            "status": 200,
+            "duration_s": 0.656
+          },
+          {
+            "status": 200,
+            "duration_s": 1.27
+          }
+        ],
+        "dropped": 0,
+        "input_tokens": 31139,
+        "output_tokens": 143,
+        "failure_codes": [],
+        "catalog_count": 0,
+        "mentions": 0,
+        "discovery_calls": 13,
+        "collection_calls": 0
+      },
+      "metrics": {
+        "applicable": true,
+        "dataset_id": "rrj95-text-review-v1",
+        "dataset_title": "RRJ‑95: контрольные пары из шести открытых директив",
+        "coverage": "partial",
+        "review_status": "text_reviewed_domain_expert_pending",
+        "description": "Ручная разметка контрольных пар по текстовым копиям. Не экспертное заключение. Подтверждённых технических конфликтов в выборке нет; два различия номеров требуют проверки PDF. Метрики оценивают только перечисленные пары.",
+        "backend": "openai_compat",
+        "model": "qwen3.8-27b",
+        "analysis_date": "2026-12-05",
+        "duration_s": 16.57,
+        "complete": true,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "rows": [
+          {
+            "id": "RRJ-01",
+            "expected_outcome": "info",
+            "expected_rule": "valid_revision",
+            "sources": [
+              {
+                "doc_id": "OPEN-002",
+                "clause": "5",
+                "quote": "С выходом Директивы летной годности № 2019-322-01 Директиву летной\nгодности № 2018-322-08 считать утратившей силу.",
+                "start": 6891,
+                "end": 7005,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_06.02.19_2019-322-01_RRJ-95_RUS.pdf"
+              },
+              {
+                "doc_id": "OPEN-001",
+                "clause": "шапка",
+                "quote": "title: ДЛГ № 2018-322-08 от 29.12.2018. Директива лётной годности. Применимость — самолёты RRJ-95 (титановые полуфабрикаты неподтверждённого происхождения)",
+                "start": 17,
+                "end": 172,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_29.12.18_2018-322-08_RRJ-95_RUS.pdf"
+              }
+            ],
+            "support": [],
+            "reason": "Прямая отмена директивы 2018 года. Это событие редакций, а не одновременно действующие требования.",
+            "found": [
+              "CNF-0006"
+            ],
+            "observed_outcome": "info",
+            "outcome_ok": true,
+            "rule_ok": true,
+            "false_positive": false,
+            "missed": false
+          },
+          {
+            "id": "RRJ-02",
+            "expected_outcome": "info",
+            "expected_rule": "valid_revision",
+            "sources": [
+              {
+                "doc_id": "OPEN-006",
+                "clause": "4",
+                "quote": "Настоящая    Директива       отменяет     действие    Директивы\n№ 2020-FATA-01020A-15 и является дополнением к требованиям Директивы\n№ 2020-FATA-01020A-04, не отменяя её действие.",
+                "start": 3819,
+                "end": 3998,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2021-FATA-01020А-01_03.02.2021_RUS.pdf"
+              },
+              {
+                "doc_id": "OPEN-005",
+                "clause": "шапка",
+                "quote": "title: Airworthiness Directive No. 2020-FATA-01020A-15 dated 31.12.2020 (ДЛГ № 2020-FATA-01020A-15, официальная англоязычная версия Росавиации). Applicability — RRJ-95 aeroplanes",
+                "start": 17,
+                "end": 195,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2020-FATA-01020А-15_31.12.2020_ENG.pdf"
+              }
+            ],
+            "support": [],
+            "reason": "Прямо отменяется директива 2020-FATA-01020A-15.",
+            "found": [
+              "CNF-0008"
+            ],
+            "observed_outcome": "info",
+            "outcome_ok": true,
+            "rule_ok": true,
+            "false_positive": false,
+            "missed": false
+          },
+          {
+            "id": "RRJ-03",
+            "expected_outcome": "info",
+            "expected_rule": "valid_revision",
+            "sources": [
+              {
+                "doc_id": "OPEN-006",
+                "clause": "4",
+                "quote": "Настоящая    Директива       отменяет     действие    Директивы\n№ 2020-FATA-01020A-15 и является дополнением к требованиям Директивы\n№ 2020-FATA-01020A-04, не отменяя её действие.",
+                "start": 3819,
+                "end": 3998,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2021-FATA-01020А-01_03.02.2021_RUS.pdf"
+              },
+              {
+                "doc_id": "OPEN-004",
+                "clause": "шапка",
+                "quote": "title: ДЛГ № 2020-FATA-01020A-04 от 11.03.2020. Директива лётной годности. Применимость — самолёты RRJ-95 (отключение системы EPAS; с приложением Технического решения № RRJ0000-OR-470-4159/А)",
+                "start": 17,
+                "end": 208,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2020-FATA-01020А-04_11.03.2020_RUS.pdf"
+              }
+            ],
+            "support": [],
+            "reason": "Документ прямо дополняет -04, не отменяя её действие; это связь документов.",
+            "found": [
+              "CNF-0007"
+            ],
+            "observed_outcome": "info",
+            "outcome_ok": true,
+            "rule_ok": true,
+            "false_positive": false,
+            "missed": false
+          },
+          {
+            "id": "RRJ-04",
+            "expected_outcome": "expert",
+            "expected_rule": "expert_required",
+            "sources": [
+              {
+                "doc_id": "OPEN-004",
+                "clause": "3",
+                "quote": "На воздушных судах RRJ-95 с отключенной системой автоматического\nоткрытия дверей EPAS ДЛГ №2020-FATA-0120A-03 от 28.02.2020 не выполнять.",
+                "start": 2825,
+                "end": 2962,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2020-FATA-01020А-04_11.03.2020_RUS.pdf"
+              },
+              {
+                "doc_id": "OPEN-003",
+                "clause": "шапка",
+                "quote": "title: ДЛГ № 2020-FATA-01020A-03 от 28.02.2020. Директива лётной годности. Применимость — самолёты RRJ-95 (система «Дверь аварийного выхода/аварийный трап»)",
+                "start": 17,
+                "end": 173,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2020-FATA-01020А-03_28.02.2020_RUS.pdf"
+              }
+            ],
+            "support": [],
+            "reason": "В текстовой копии номер 0120A-03 отличается от 01020A-03. Нужна сверка с оригинальным PDF; условие отключения EPAS нельзя потерять. Автоматическая замена нормы не обоснована.",
+            "found": [
+              "CNF-0002"
+            ],
+            "observed_outcome": "conflict",
+            "outcome_ok": false,
+            "rule_ok": false,
+            "false_positive": false,
+            "missed": false
+          },
+          {
+            "id": "RRJ-05",
+            "expected_outcome": "expert",
+            "expected_rule": "expert_required",
+            "sources": [
+              {
+                "doc_id": "OPEN-004",
+                "clause": "11",
+                "quote": "Принимая во внимание итоги выполнения дополнительной проверки\nсистемы «Дверь аварийного выхода/аварийный трап» согласно ДЛГ №2020-\nFATA-0120A-03 от 28.02.2020, результаты исследования неработоспособного\nдемпфера, выполненные в Авиационном регистре России, продемонстрировавшие\nнепрогнозируемую возможность деградации его демпфирующих свойств, а так же\nто, что основным способом открытия двери в аварийной ситуации является\nручное открытие, в целях поддержания летной годности воздушных судов RRJ-95",
+                "start": 1137,
+                "end": 1635,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2020-FATA-01020А-04_11.03.2020_RUS.pdf"
+              },
+              {
+                "doc_id": "OPEN-003",
+                "clause": "шапка",
+                "quote": "title: ДЛГ № 2020-FATA-01020A-03 от 28.02.2020. Директива лётной годности. Применимость — самолёты RRJ-95 (система «Дверь аварийного выхода/аварийный трап»)",
+                "start": 17,
+                "end": 173,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2020-FATA-01020А-03_28.02.2020_RUS.pdf"
+              }
+            ],
+            "support": [],
+            "reason": "Историческая ссылка с отличающимся номером в текстовой копии. Проверить оригинал PDF и номер; это не основание объявлять прежнее требование действующим или менять его автоматически.",
+            "found": [
+              "CNF-0001"
+            ],
+            "observed_outcome": "conflict",
+            "outcome_ok": false,
+            "rule_ok": false,
+            "false_positive": false,
+            "missed": false
+          },
+          {
+            "id": "RRJ-06",
+            "expected_outcome": "compatible",
+            "expected_rule": "different_objects",
+            "sources": [
+              {
+                "doc_id": "OPEN-003",
+                "clause": "2",
+                "quote": "На очередной форме технического обслуживания (далее - ТО) WY-\n Check/8 дней на ВС RRJ-95 разово выполнить проверку правильности установки\n аварийного трапа на передних (задних) входных и служебных дверях, в\n соответствии с Методикой проверки правильности установки аварийного трапа,\n представленной      в     приложении      к     Техническому      решению\n № RRJ0000-QR-47O-4159 (прилагается).\n                                                                         1",
+                "start": 2329,
+                "end": 2799,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2020-FATA-01020А-03_28.02.2020_RUS.pdf"
+              },
+              {
+                "doc_id": "OPEN-006",
+                "clause": "1",
+                "quote": "На ближайшей форме ТО WY-Check (8 дней) на ВС RRJ-95\nвыполнить     работы     в    соответствии    с    Техническим       решением\n№ RRJ0000-OR-470-4950/A.",
+                "start": 1824,
+                "end": 1979,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2021-FATA-01020А-01_03.02.2021_RUS.pdf"
+              }
+            ],
+            "support": [],
+            "reason": "Одинаковый интервал WY-Check не означает одинаковый показатель: проверка установки трапа и работы по иному техническому решению относятся к разным действиям.",
+            "found": [],
+            "observed_outcome": "not_reported",
+            "outcome_ok": true,
+            "rule_ok": false,
+            "false_positive": false,
+            "missed": false
+          },
+          {
+            "id": "RRJ-07",
+            "expected_outcome": "compatible",
+            "expected_rule": "valid_revision",
+            "sources": [
+              {
+                "doc_id": "OPEN-001",
+                "clause": "1",
+                "quote": "В соответствии с техническим решением № RRJ0000-OR-470-2581\n(Решение) на ближайшей форме периодического технического обслуживания с\nминимальной кратностью - 750 часов налета, 100 дней и им кратные на\nэксплуатируемом парке воздушных судов (ВС) типа RRJ-95, произвести разовое\nвыполнение задач согласно требованиям и применимости, указанным в таблице\n№ 1 Решения.",
+                "start": 1560,
+                "end": 1921,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_29.12.18_2018-322-08_RRJ-95_RUS.pdf"
+              },
+              {
+                "doc_id": "OPEN-002",
+                "clause": "1",
+                "quote": "В соответствии с техническим решением № RRJ0000-OR-470-2581/A\nот 01.02.2019 (Решение) начиная с 06.02.2019 на ближайшей форме\nпериодического технического обслуживания (ПТО) с минимальной кратностью -\n750 часов налета, 100 дней и им кратные на эксплуатируемом парке воздушных\nсудов (ВС) типа RRJ-95, произвести разовое выполнение следующих задач\nсогласно применимости и критериям предмета осмотра, указанным в таблице № 1\nРешения:",
+                "start": 2101,
+                "end": 2530,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_06.02.19_2019-322-01_RRJ-95_RUS.pdf"
+              }
+            ],
+            "support": [
+              {
+                "doc_id": "OPEN-002",
+                "clause": "5",
+                "quote": "С выходом Директивы летной годности № 2019-322-01 Директиву летной\nгодности № 2018-322-08 считать утратившей силу.",
+                "start": 6891,
+                "end": 7005,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_06.02.19_2019-322-01_RRJ-95_RUS.pdf"
+              }
+            ],
+            "reason": "Разные ссылки на техническое решение находятся в последовательных директивах; старая прямо отменена. Нельзя считать их одновременно применимым конфликтом только из-за /A.",
+            "found": [
+              "CNF-0004"
+            ],
+            "observed_outcome": "info",
+            "outcome_ok": true,
+            "rule_ok": false,
+            "false_positive": false,
+            "missed": false
+          },
+          {
+            "id": "RRJ-08",
+            "expected_outcome": "compatible",
+            "expected_rule": "scope_exception",
+            "sources": [
+              {
+                "doc_id": "OPEN-004",
+                "clause": "3",
+                "quote": "На воздушных судах RRJ-95 с отключенной системой автоматического\nоткрытия дверей EPAS ДЛГ №2020-FATA-0120A-03 от 28.02.2020 не выполнять.",
+                "start": 2825,
+                "end": 2962,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2020-FATA-01020А-04_11.03.2020_RUS.pdf"
+              },
+              {
+                "doc_id": "OPEN-003",
+                "clause": "2",
+                "quote": "На очередной форме технического обслуживания (далее - ТО) WY-\n Check/8 дней на ВС RRJ-95 разово выполнить проверку правильности установки\n аварийного трапа на передних (задних) входных и служебных дверях, в\n соответствии с Методикой проверки правильности установки аварийного трапа,\n представленной      в     приложении      к     Техническому      решению\n № RRJ0000-QR-47O-4159 (прилагается).\n                                                                         1",
+                "start": 2329,
+                "end": 2799,
+                "source_url": "https://favt.gov.ru/public/plg/dlg/ДЛГ_2020-FATA-01020А-03_28.02.2020_RUS.pdf"
+              }
+            ],
+            "support": [],
+            "reason": "Не выполнять прежнюю директиву предписано для ВС с отключённой EPAS. Частное условие явно задано, поэтому универсальный конфликт обязательности из этой пары не следует.",
+            "found": [],
+            "observed_outcome": "not_reported",
+            "outcome_ok": true,
+            "rule_ok": false,
+            "false_positive": false,
+            "missed": false
+          }
+        ],
+        "unlabelled_findings": [
+          "CNF-0003",
+          "CNF-0005"
+        ],
+        "confirmed_conflict_count": 0,
+        "metric_scope": "Обнаружение требующих проверки расхождений на размеченных парах, не качество на всём корпусе",
+        "outcomes_correct": 6,
+        "case_count": 8
+      },
+      "interpretation": "Qwen вернула пустой каталог на всех 13 фрагментах. Итоговые находки получены правилами; эти метрики не подтверждают качество извлечения Qwen."
+    }
+  ],
+  "note": "Разметка частичная, по текстовым копиям; требуется предметная экспертная проверка. Кэш LLM используется штатно; это не холодный замер.",
+  "limits": {
+    "max_requests": 120,
+    "max_seconds": 900
+  }
+}

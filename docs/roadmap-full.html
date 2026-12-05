@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Сборщик правок · Полный роадмап JetLag</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #122443; --muted: #435773; --blue: #084eb7; --navy: #10254f;
+      --paper: #f1f5fb; --line: #d7e2f1; --green: #116452; --pending: #77501b;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-padding-top: 16px; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 "Segoe UI", system-ui, sans-serif; }
+    main { width: min(100% - 48px, 1240px); margin: 28px auto; }
+    a { color: var(--blue); text-underline-offset: .15em; }
+    a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+    h1, h2, h3 { line-height: 1.15; letter-spacing: -.025em; }
+    h2 { font-size: clamp(1.45rem, 3vw, 2rem); margin: 0 0 12px; }
+    h3 { font-size: 1.15rem; margin: 0 0 8px; }
+    p { margin: 0 0 11px; }
+    .hero { border-radius: 22px; background: linear-gradient(110deg, #10254f, #084eb7); color: white; padding: 32px 38px; }
+    .hero h1 { margin: 0 0 14px; font-size: clamp(2.4rem, 6vw, 4.65rem); letter-spacing: -.055em; }
+    .hero p:last-child { color: #e3eeff; font-size: 1.13rem; margin: 0; max-width: 59ch; }
+    .eyebrow, .stage { margin: 0 0 8px; font-size: .79rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .eyebrow { color: #bfd9ff; }
+    nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 24px; }
+    nav a { padding: 6px 12px; border-radius: 8px; background: white; border: 1px solid var(--line); font-weight: 600; }
+    .timeline { margin: 0; padding: 0; list-style: none; }
+    .phase { display: grid; grid-template-columns: minmax(138px, 19%) minmax(0, 1fr); gap: 24px; padding: 24px 27px; background: white; border: 1px solid var(--line); border-left: 5px solid var(--blue); border-radius: 14px; margin: 0 0 14px; }
+    .stage { color: var(--blue); }
+    .state { display: inline-block; font-size: .87rem; font-weight: 700; background: #e6f4ee; color: var(--green); padding: 3px 9px; border-radius: 6px; }
+    .state.pending { background: #fff0d9; color: var(--pending); }
+    .state.future { background: #e9f1ff; color: var(--blue); }
+    .items { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 28px; }
+    .items p, .metric p { color: var(--muted); margin: 0; }
+    .accept { margin: 15px 0 0; padding: 9px 13px; background: #e9f1ff; border-radius: 8px; }
+    .evidence { margin: 24px 0; }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .metric { padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: #e6effc; }
+    .metric strong { display: block; font-size: 1.6rem; color: var(--navy); }
+    footer { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 18px 0; color: var(--muted); font-size: .85rem; }
+    footer p { margin: 0; }
+    @media (max-width: 850px) {
+      .phase { grid-template-columns: 1fr; gap: 13px; }
+      .metrics { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 540px) {
+      main { width: calc(100% - 24px); margin: 12px auto; }
+      .hero, .phase { padding: 18px; }
+      .items { grid-template-columns: 1fr; }
+    }
+    @media print {
+      @page { margin: 11mm; }
+      body { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; font-size: 10pt; }
+      main { width: 100%; margin: 0; }
+      .hero, .phase, .metric { break-inside: avoid; }
+      .hero, .phase { padding: 12px 16px; }
+      .hero h1 { font-size: 30pt; }
+      .phase, .items, .metrics { gap: 10px 16px; }
+      nav { display: none; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <p class="eyebrow">JetLag · Кейс Т1</p>
+    <h1>Полный роадмап<br>«Сборщика правок»</h1>
+    <p>От проверки противоречивых требований до согласованной копии и повторной сверки. План развития после хакатона опирается на результаты контрольных прогонов.</p>
+  </header>
+  <nav aria-label="Этапы роадмапа">
+    <a href="#morning">Первый чек</a>
+    <a href="#day">Между чеками</a>
+    <a href="#evening">Второй чек</a>
+    <a href="#final">Финальная защита</a>
+    <a href="#next">После защиты</a>
+    <a href="roadmap-checkpoint-2.html">Короткий экран для чека</a>
+  </nav>
+
+  <ol class="timeline">
+    <li id="morning" class="phase">
+      <div><p class="stage">Первый чек</p><span class="state">Базовый сценарий готов</span></div>
+      <section>
+        <h2>Загрузка, анализ и предложения</h2>
+        <div class="items">
+          <div><h3>Документы и источники</h3><p>Загрузка комплекта, извлечение текста и привязка утверждений к пунктам и цитатам.</p></div>
+          <div><h3>Сравнение требований</h3><p>Локальные правила сверяют значения, сроки, условия применения и редакции. Подтверждённый оператором пункт служит эталоном.</p></div>
+        </div>
+        <p class="accept"><strong>Контроль первого чека.</strong> Из пяти учебных TXT получить две обоснованные правки по эталону и отдельный вопрос эксперту.</p>
+      </section>
+    </li>
+    <li id="day" class="phase">
+      <div><p class="stage">Между чеками</p><span class="state">Собрано в develop</span></div>
+      <section>
+        <h2>Согласование, исправление и проверка</h2>
+        <div class="items">
+          <div><h3>Путь оператора</h3><p>Именованные комплекты, пофайловое ревью, подтверждение пунктов для базы эталонов и история сессий.</p></div>
+          <div><h3>Копии и повторная сверка</h3><p>Постоянные ссылки на скачивание, выбор режима повторной сверки и продолжение работы с оставшимися коллизиями без новой загрузки.</p></div>
+          <div><h3>Объяснение и защита данных</h3><p>Паспорт проверки, обе цитаты в совместимых парах, пояснения применимости и учебный комплект с HMAC-метками в публичном JSON.</p></div>
+          <div><h3>Интерфейс и PDF</h3><p>Обновили оформление и темы. Для поддерживаемых точечных правок сохраняем PDF-копию. В сложных случаях показываем место и инструкцию для ручной правки.</p></div>
+        </div>
+        <p class="accept"><strong>Приёмка сборки.</strong> Сквозной сценарий в Chromium дошёл до повторной правки без новой загрузки и сверки с нулём оставшихся коллизий.</p>
+      </section>
+    </li>
+    <li id="evening" class="phase">
+      <div><p class="stage">Второй чек</p><span class="state">Демо проверено</span></div>
+      <section>
+        <h2>Что показываем экспертам</h2>
+        <div class="items">
+          <div><h3>Учебная цепочка</h3><p>Подтверждаем п. 3.2, согласуем 24 → 12 и 18 → 12 месяцев, скачиваем копии и выполняем повторную сверку.</p></div>
+          <div><h3>Реальные данные и обезличивание</h3><p>На RRJ‑95 показываем находку, цитаты и правило. В отдельном учебном комплекте показываем одинаковую HMAC-метку для совпадающего email.</p></div>
+        </div>
+        <p class="accept"><strong>Материалы чека.</strong> Короткий роадмап и сценарий готовы. Черновик презентации в работе.</p>
+      </section>
+    </li>
+    <li id="final" class="phase">
+      <div><p class="stage">До финальной защиты</p><span class="state pending">Осталось выполнить</span></div>
+      <section>
+        <h2>Приёмка, материалы и репетиция</h2>
+        <div class="items">
+          <div><h3>Качество на RRJ‑95</h3><p>Перепроверить с экспертом две спорные пары. Подписывать размер выборки и режим прогона. Для оценки обнаружения технических коллизий расширить разметку примерами таких коллизий.</p></div>
+          <div><h3>Показ и комплект сдачи</h3><p>Закончить презентацию и репетицию на ноутбуке для защиты. Подготовить учебные входы, исправленные копии, JSON и HTML-отчёт. На случай сбоя API подготовить показ по правилам.</p></div>
+          <div><h3>Экономическое обоснование</h3><p>Замерить время ручной сверки и сверки с сервисом на одном комплекте, включая проверку спорных карточек. До замера обозначить экономию как гипотезу.</p></div>
+        </div>
+        <p class="accept"><strong>Готовность к защите.</strong> Один воспроизводимый сценарий от цитаты до проверенной копии, актуальная презентация и отчёты, которые можно открыть при сбое сервера.</p>
+      </section>
+    </li>
+    <li id="next" class="phase">
+      <div><p class="stage">После защиты</p><span class="state future">План развития</span></div>
+      <section>
+        <h2>Ускорение и подготовка к пилоту</h2>
+        <div class="items">
+          <div><h3>Меньше запросов к Qwen</h3><p>Отбирать пары «фрагмент — показатель» на втором проходе. Проверить на одной разметке время, токены, пропуски и точность цитат.</p></div>
+          <div><h3>Исправленные XLSX</h3><p>Вносить изменения по адресу ячейки в копии книги. Проверять формулы, стили и сохранность остальных ячеек.</p></div>
+          <div><h3>PostgreSQL</h3><p>Подготовить миграцию с SQLite для командного запуска. Проверить перенос сессий, решений, эталонов и ссылок на копии.</p></div>
+          <div><h3>Локальная модель</h3><p>Проверить запуск на доступном оборудовании. Сравнить экстракцию, время и стоимость с API на одном контрольном наборе перед переходом.</p></div>
+        </div>
+      </section>
+    </li>
+  </ol>
+
+  <section class="evidence" aria-labelledby="evidence-title">
+    <h2 id="evidence-title">Что подтверждено прогонами</h2>
+    <div class="metrics">
+      <div class="metric"><strong>248 из 248</strong><p>автоматических тестов прошли на сборке второго чека.</p></div>
+      <div class="metric"><strong>18,14 секунды</strong><p>на пяти учебных TXT с живым Qwen. Получены две ожидаемые правки по эталону.</p></div>
+      <div class="metric"><strong>6 из 8</strong><p>ожидаемых исходов на размеченных парах RRJ‑95 совпали. В этом прогоне Qwen вернул пустой каталог, находки дали правила.</p></div>
+    </div>
+  </section>
+  <footer>
+    <p>Срез сборки <code>develop · 14114c6</code></p>
+    <a href="evidence/defense-workflow-results.md">Протокол сквозного сценария</a>
+    <a href="defense-4-6.md">Разметка и метрики RRJ‑95</a>
+    <a href="backlog.md">Бэклог проекта</a>
+  </footer>
+</main>
+</body>
+</html>

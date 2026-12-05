@@ -1,35 +1,46 @@
 """HTTP API и раздача одностраничного интерфейса «Сборщик правок»."""
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 import re
-import shutil
 import subprocess
 from collections import Counter, defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from hashlib import file_digest
 from pathlib import Path
-from tempfile import mkdtemp
+from tempfile import TemporaryDirectory
 
-from fastapi import Body, FastAPI, File, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from . import ontology
 
 from . import llm, privacy
-from .edits import PUBLIC_COPY_VERSION, edit_span, write_outputs
+from .edits import PUBLIC_COPY_VERSION, apply_edits, edit_span, write_outputs
+from .evidence import describe
 from .export import export_docx, export_html, export_json
 from .metrics import evaluate
+from .rrj_metrics import evaluate_rrj
 from .pipeline import SUPPORTED, list_corpus, run_pipeline
 from .rules import SEV_ORDER
 from .store import Store
 from .verification import verify, signature
+from .recheck_report import build_report
 
 ROOT = Path(__file__).resolve().parent.parent
 WORK = Path(os.environ.get("SBORSHCHIK_WORKSPACE", ROOT / "workspace"))
 OUTPUT = WORK / "output"
 UPLOADS = WORK / "uploads"
 GT_PATH = ROOT / "data" / "ground_truth.json"
-CORPORA = {"synthetic": ROOT / "data" / "synthetic", "open": ROOT / "data" / "open"}
+CORPORA = {"synthetic": ROOT / "data" / "synthetic", "open": ROOT / "data" / "open",
+           "English-demo": ROOT / "data" / "english" / "demo", "EASA-ATR72": ROOT / "data" / "english" / "easa",
+           "Ontology-demo": ROOT / "data" / "ontology-demo"}
+UPLOAD_METADATA = ".corpus.json"
+UPLOAD_TIMEZONE = timezone(timedelta(hours=3), "MSK")
+CORPUS_NAME_LIMIT = 120
 
 app = FastAPI(title="Сборщик правок", version="0.1.0")
 store = Store(WORK / "sborshchik.db")
@@ -52,6 +63,23 @@ def index():
 
 # ------------------------------------------------------------------ состояние / запуск
 
+def _default_upload_name(created: datetime) -> str:
+    return created.astimezone(UPLOAD_TIMEZONE).strftime("Загрузка от %d.%m, %H:%M")
+
+
+def _uploaded_name(folder: Path) -> str:
+    try:
+        metadata = json.loads((folder / UPLOAD_METADATA).read_text("utf-8"))
+        if isinstance(metadata, dict) and isinstance(metadata.get("name"), str) and metadata["name"].strip():
+            return metadata["name"]
+    except (OSError, ValueError):
+        pass
+    try:
+        return _default_upload_name(datetime.fromtimestamp(folder.stat().st_mtime, timezone.utc))
+    except OSError:
+        return folder.name
+
+
 def _corpus_folders() -> dict:
     out = {}
     for k, p in CORPORA.items():
@@ -61,6 +89,10 @@ def _corpus_folders() -> dict:
         files = [name for name in out["open"]["files"] if re.match(r"^OPEN-00[1-6]_rrj95_", name)]
         if len(files) == 6:
             out["RRJ-95"] = {"path": out["open"]["path"], "files": files}
+    privacy_demo = ROOT / "fixtures" / "security"
+    if privacy_demo.is_dir():
+        out["privacy-demo"] = {"path": str(privacy_demo), "files": [p.name for p in list_corpus(privacy_demo)],
+                               "name": "Демо обезличивания"}
     blind = ROOT / "data" / "blind"   # слепые контрольные наборы (рядом answer_key.json — эталон для scripts/eval.py)
     if blind.exists():
         for sub in sorted(blind.iterdir()):
@@ -68,35 +100,64 @@ def _corpus_folders() -> dict:
                 out[f"blind/{sub.name}"] = {"path": str(sub), "files": [f.name for f in list_corpus(sub)]}
     if UPLOADS.exists():
         for sub in sorted(UPLOADS.iterdir(), reverse=True):
-            if sub.is_dir() and list_corpus(sub):
-                out[f"uploads/{sub.name}"] = {"path": str(sub), "files": [f.name for f in list_corpus(sub)]}
+            if sub.name.startswith(".pending-") or not sub.is_dir():
+                continue
+            files = [f.name for f in list_corpus(sub)]
+            if files:
+                out[f"uploads/{sub.name}"] = {"path": str(sub), "files": files, "name": _uploaded_name(sub)}
     return out
+
+
+def _named_run(run: dict, folders: dict) -> dict:
+    corpus = run.get("corpus")
+    return {**run, "corpus_name": run.get("corpus_name") or folders.get(corpus, {}).get("name") or corpus}
 
 
 @app.get("/api/status")
 def status():
+    folders = _corpus_folders()
+    run = store.last_run()
     return {"backends": llm.available_backends(), "default_backend": llm.resolve_backend(None),
             "anthropic_model": llm.ANTHROPIC_MODEL, "configured_model": os.environ.get("LLM_MODEL"),
-            "corpora": _corpus_folders(), "last_run": store.last_run(),
+            "corpora": folders, "last_run": _named_run(run, folders) if run else None,
             "today": date.today().isoformat()}
 
 
 @app.post("/api/upload")
-async def upload(files: list[UploadFile] = File(...)):
+async def upload(files: list[UploadFile] = File(...), name: str = Form("")):
+    name = " ".join(name.split())
+    if len(name) > CORPUS_NAME_LIMIT:
+        raise HTTPException(400, f"Название комплекта должно содержать не более {CORPUS_NAME_LIMIT} символов")
+    now = datetime.now(UPLOAD_TIMEZONE)
+    try:
+        name = privacy.public(name) if name else _default_upload_name(now)
+    except privacy.PrivacyError as exc:
+        raise HTTPException(400, str(exc)) from exc
     UPLOADS.mkdir(parents=True, exist_ok=True)
-    prefix = datetime.now().strftime("%Y%m%d-%H%M%S-%f-")
-    folder = Path(mkdtemp(prefix=prefix, dir=UPLOADS))
-    saved = []
-    for f in files:
-        name = Path(f.filename or "file.txt").name
-        if Path(name).suffix.lower() not in SUPPORTED:
-            continue
-        (folder / name).write_bytes(await f.read())
-        saved.append(name)
-    if not saved:
-        shutil.rmtree(folder, ignore_errors=True)
-        raise HTTPException(400, "Нет файлов поддерживаемых форматов (TXT, DOCX, PDF, XLSX)")
-    return {"corpus": f"uploads/{folder.name}", "files": saved}
+    prefix = now.strftime("%Y%m%d-%H%M%S-%f-")
+    with TemporaryDirectory(prefix=".pending-", dir=UPLOADS) as staging:
+        folder = Path(staging)
+        saved = []
+        for f in files:
+            filename = Path(f.filename or "file.txt").name
+            if Path(filename).suffix.lower() not in SUPPORTED:
+                continue
+            (folder / filename).write_bytes(await f.read())
+            saved.append(filename)
+        if not saved:
+            raise HTTPException(400, "Нет файлов поддерживаемых форматов (TXT, DOCX, PDF, XLSX)")
+        (folder / UPLOAD_METADATA).write_text(json.dumps({"name": name}, ensure_ascii=False), "utf-8")
+        upload_id = prefix + folder.name.removeprefix(".pending-")
+        destination = UPLOADS / upload_id
+        for attempt in range(4):
+            try:
+                folder.rename(destination)
+                break
+            except PermissionError as exc:
+                if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == 3:
+                    raise HTTPException(503, "Не удалось сохранить комплект. Повторите загрузку.") from exc
+                await asyncio.sleep(0.05 * (attempt + 1))
+    return {"corpus": f"uploads/{upload_id}", "corpus_name": name, "files": saved}
 
 
 @app.post("/api/analyze")
@@ -125,10 +186,11 @@ def analyze(payload: dict = Body(default={})):
         manifest.append({"filename": path.name, "file_sha256": checksum})
     try:
         res = run_pipeline(paths, backend=payload.get("backend") or llm.resolve_backend(None),
-                           analysis_date=payload.get("analysis_date") or None, log=lambda *_: None, reference=payload.get("reference"))
+                           analysis_date=payload.get("analysis_date") or None, log=lambda *_: None, reference=payload.get("reference"),
+                           confirmed_references=store.reference_bank())
+        res["run"].update(corpus=corpus, corpus_name=privacy.public(folders.get(corpus, {}).get("name") or corpus))
     except (llm.LLMError, ValueError, privacy.PrivacyError) as e:
         raise HTTPException(400, str(e)) from e
-    res["run"]["corpus"] = corpus
     res["run"]["code_version"] = _code_version()
     res["run"]["input_files"] = privacy.public(manifest)
     res["run"]["session_id"] = store.replace_analysis(
@@ -158,9 +220,25 @@ def _register_source_metadata(docs):
 def documents():
     out = []
     conflicts = store.all("conflicts")
+    session_id = (store.last_run() or {}).get("session_id")
+    edits = defaultdict(list)
+    for edit in store.edits():
+        if edit.get("session_id") == session_id and edit.get("privacy_version") == PUBLIC_COPY_VERSION:
+            edits[edit["doc_id"]].append(_download_info(edit))
     for d in store.all("documents"):
-        x = {k: v for k, v in d.items() if k not in ("text", "_file_metadata")}
+        x = {k: v for k, v in d.items() if k not in ("text", "_file_metadata", "path")}
         x["n_conflicts"] = sum(1 for c in conflicts if d["doc_id"] in (c["doc_a"], c["doc_b"]) and not c.get("is_info"))
+        copies = [e for e in edits[d["doc_id"]] if e.get("source_sha256") == d["sha256"]]
+        x["copy"] = privacy.public(copies[-1]) if copies else None
+        spans = [span for c in conflicts if c["status"] in ("accepted", "edited")
+                 and (span := (c.get("decision") or {}).get("span")) and span["doc_id"] == d["doc_id"]]
+        x["can_apply"] = bool(spans)
+        if spans and copies:
+            _, proposed = apply_edits(d["text"], spans)
+            saved = copies[-1].get("applied", [])
+            keys = ("start", "end", "new", "skipped")
+            x["can_apply"] = ({tuple(s.get(k) for k in keys) for s in proposed}
+                              != {tuple(s.get(k) for k in keys) for s in saved})
         out.append(x)
     return out
 
@@ -187,7 +265,103 @@ def document(doc_id: str):
                       "kind": c["kind"], "conflicts": cs,
                       "state": "conflict" if open_cs else ("resolved" if cs else "ok"),
                       "severity": max((x["severity"] for x in cs), key=lambda s: SEV_ORDER[s], default=None)})
-    return {k: v for k, v in d.items() if k != "_file_metadata"} | {"marks": marks}
+    available = [c for c in claims if _eligible_reference(c, d)]
+    return {k: v for k, v in d.items() if k not in ("_file_metadata", "path")} | {
+        "marks": marks, "reference_candidates": [
+            {k: c[k] for k in ("claim_id", "quote", "location", "modification", "condition")} for c in available]}
+
+
+class OntologyAssignment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    session_id: int
+    direction: str = Field(min_length=1, max_length=120)
+    subsystem: str = Field(default="", max_length=120)
+    object_label: str = Field(min_length=1, max_length=300)
+    label: str = Field(min_length=1, max_length=300)
+    aliases: list[str] = Field(default_factory=list, max_length=32)
+
+    @field_validator("direction", "subsystem", "object_label", "label")
+    @classmethod
+    def tidy(cls, value):
+        return " ".join(value.split())
+
+    @field_validator("aliases")
+    @classmethod
+    def tidy_aliases(cls, value):
+        out=[]
+        for item in value:
+            item=" ".join(item.split())
+            if not item or len(item)>200:
+                raise ValueError("Синоним должен содержать от 1 до 200 символов")
+            if item not in out:out.append(item)
+        return out
+
+    @model_validator(mode="after")
+    def validate_path(self):
+        if not self.direction or not self.object_label or not self.label:
+            raise ValueError("Укажите направление, объект и характеристику")
+        path=[x.casefold() for x in (self.direction,self.subsystem,self.object_label) if x]
+        if len(path)!=len(set(path)):
+            raise ValueError("Уровни иерархии должны различаться")
+        return self
+
+
+def _ontology_graph(snapshot=None):
+    if snapshot is None:
+        run=store.last_run() or {}
+        docs=store.all("documents")
+        _register_source_metadata(docs)
+        return ontology.build(indicators(),store.all("claims"),docs,store.all("conflicts"),
+            store.ontology_assignments(ontology.scope_key(run)),run.get("session_id"))
+    return ontology.build(snapshot["indicators"],snapshot["claims"],snapshot["documents"],snapshot["conflicts"],
+                          snapshot.get("ontology_overrides",{}),snapshot["run"]["session_id"])
+
+
+def _light_ontology(graph):
+    return {**graph,"nodes":{key:{k:v for k,v in n.items() if k!="sources"} | {"source_count":len(n.get("sources",[]))}
+                            for key,n in graph["nodes"].items()}}
+
+
+@app.get("/api/ontology")
+def ontology_tree(session_id: int | None = None):
+    with store.lock:
+        snapshot=store.session(session_id) if session_id is not None else None
+        if session_id is not None and snapshot is None:
+            raise HTTPException(404,"Сессия не найдена")
+        return privacy.public(_light_ontology(_ontology_graph(snapshot)))
+
+
+@app.get("/api/ontology/concepts/{concept_id}")
+def ontology_concept(concept_id: str):
+    with store.lock:
+        graph=_ontology_graph();node=graph["nodes"].get(concept_id)
+        if not node or node["kind"]!="indicator":raise HTTPException(404,"Показатель онтологии не найден")
+        return privacy.public({**node,"session_id":graph["session_id"],
+                               "variant_labels":[graph["nodes"][v]["label"] for v in node["variants"]]})
+
+
+@app.put("/api/ontology/concepts/{concept_id}")
+def assign_ontology(concept_id: str, payload: OntologyAssignment):
+    with store.lock:
+        _check_session(payload.model_dump())
+        graph=_ontology_graph()
+        node=graph["nodes"].get(concept_id)
+        if not node or node["kind"]!="indicator":raise HTTPException(404,"Показатель онтологии не найден")
+        data=privacy.public(payload.model_dump(exclude={"session_id"}))
+        data["updated_at"]=datetime.now(timezone.utc).isoformat(timespec="seconds")
+        store.set_ontology_assignment(ontology.scope_key(store.last_run()),concept_id,data)
+        return {"saved":True,"concept_id":concept_id,"session_id":payload.session_id}
+
+
+@app.delete("/api/ontology/concepts/{concept_id}")
+def reset_ontology(concept_id: str, session_id: int):
+    with store.lock:
+        _check_session({"session_id":session_id})
+        graph=_ontology_graph()
+        node=graph["nodes"].get(concept_id)
+        if not node or node["kind"]!="indicator":raise HTTPException(404,"Показатель онтологии не найден")
+        store.set_ontology_assignment(ontology.scope_key(store.last_run()),concept_id,None)
+        return {"saved":True,"concept_id":concept_id}
 
 
 @app.get("/api/indicators")
@@ -228,7 +402,8 @@ def indicator(ind_id: str):
     mentions.sort(key=lambda m: (m["priority_level"], not m["doc_in_force"], m["doc_id"]))
     conflicts = store.all("conflicts", "WHERE indicator_id=?", (ind_id,))
     conflicts.sort(key=lambda c: (-SEV_ORDER[c["severity"]], c["conflict_id"]))
-    notes = store.all("notes", "WHERE indicator_id=?", (ind_id,))
+    notes = [{**n, "passport": describe(n, cm, dm)}
+             for n in store.all("notes", "WHERE indicator_id=?", (ind_id,))]
     return {"indicator": ind, "mentions": mentions, "conflicts": [_enrich(c, cm, dm) for c in conflicts],
             "consistent": [n for n in notes if n.get("kind") == "consistent"],
             "compatible": [n for n in notes if n.get("kind") == "compatible"]}
@@ -236,6 +411,7 @@ def indicator(ind_id: str):
 
 def _enrich(c: dict, cm: dict, dm: dict) -> dict:
     out = dict(c)
+    out["passport"] = describe(c, cm, dm)
     for k in ("claim_a", "claim_b"):
         x = cm.get(c.get(k) or "")
         if x:
@@ -279,6 +455,10 @@ def conflicts(type: str | None = None, severity: str | None = None, status: str 
 # ------------------------------------------------------------------ решения и правки
 
 def _value_text(w: dict, l: dict) -> str:
+    from .english import numeric_replacement, enum_replacement
+    rendered = numeric_replacement(w, l) or enum_replacement(w, l)
+    if rendered is not None:
+        return rendered
     if w["kind"] != "numeric":
         return w["value_raw"]
     q = w["quote"]
@@ -289,12 +469,26 @@ def _value_text(w: dict, l: dict) -> str:
 
 @app.post("/api/conflicts/{cid}/decision")
 def decide(cid: str, payload: dict = Body(...)):
+    with store.lock:
+        _check_session(payload)
+        return _decide(cid, payload)
+
+
+def _check_session(payload):
+    session_id = payload.get("session_id")
+    if session_id is not None and session_id != (store.last_run() or {}).get("session_id"):
+        raise HTTPException(409, "Активная сессия изменилась")
+
+
+def _decide(cid, payload):
     c = store.get("conflicts", "conflict_id", cid)
     if not c:
         raise HTTPException(404, "Коллизия не найдена")
     action = payload.get("action")
     if action not in ("accept", "choose", "edit", "reject", "expert", "reopen"):
         raise HTTPException(400, "Неизвестное действие")
+    if payload.get("review_doc_id") and payload["review_doc_id"] not in (c["doc_a"], c["doc_b"]):
+        raise HTTPException(400, "Карточка не относится к текущему файлу")
     _register_source_metadata(store.all("documents"))
     cm = _claims()
     target = winner = None
@@ -313,8 +507,12 @@ def decide(cid: str, payload: dict = Body(...)):
         winner = cm[chosen]
         other = c["claim_b"] if chosen == c["claim_a"] else c["claim_a"]
         target = cm.get(other)
-        if target is None or target.get("source") == "registry":
+        if target is None or target.get("source") in ("registry", "reference-bank"):
             raise HTTPException(400, "Это утверждение нельзя править (запись реестра)")
+        from .english import language, enum_replacement
+        if winner["kind"] in ("modality", "term", "enum") and language(winner["quote"]) != language(target["quote"]):
+            if winner["kind"] != "enum" or enum_replacement(winner,target) is None:
+                raise HTTPException(400, "Для разных языков укажите правку на языке документа через «Изменить»")
         new_value = winner["quote"] if target["kind"] == "modality" else _value_text(winner, target)
     elif action == "edit":
         new_value = (payload.get("value") or "").strip()
@@ -324,18 +522,29 @@ def decide(cid: str, payload: dict = Body(...)):
         if target_id not in (c["claim_a"], c["claim_b"]):
             raise HTTPException(400, "Выберите утверждение из этой карточки")
         target = cm.get(target_id)
-        if target is None or target.get("source") == "registry":
+        if target is None or target.get("source") in ("registry", "reference-bank"):
             raise HTTPException(400, "Это утверждение нельзя править")
     span = None
     if target is not None and new_value is not None:
-        s, e, nv = edit_span(c, target, winner, new_value, action)
-        span = {"start": s, "end": e, "new": nv, "doc_id": target["doc_id"], "claim_id": target["claim_id"]}
+        if target["source"] == "reference-bank":
+            raise HTTPException(400, "Пункт базы эталонов доступен только для чтения")
+        if payload.get("review_doc_id") and payload["review_doc_id"] != target["doc_id"]:
+            raise HTTPException(400, "Выберите правку к текущему файлу")
+        if action == "edit" and payload.get("whole_quote") is True:
+            s, e, nv = target["quote_start"], target["quote_end"], new_value
+            doc = store.get("documents", "doc_id", target["doc_id"])
+            if not doc or not 0 <= s < e or doc["text"][s:e] != target["quote"]:
+                raise HTTPException(409, "Не удалось сверить позицию цитаты в документе")
+        else:
+            s, e, nv = edit_span(c, target, winner, new_value, action)
+        span = {"start": s, "end": e, "new": nv, "doc_id": target["doc_id"], "claim_id": target["claim_id"],
+                "location": target["location"]}
     dec = store.add_decision(c, action, payload.get("claim_id"), payload.get("comment", ""), payload.get("user", "эксперт"),
                              target["doc_id"] if target else None, target["value_raw"] if target else None, new_value, span)
     c = store.get("conflicts", "conflict_id", cid)
     # та же правка закрывает родственные коллизии (тот же исправляемый фрагмент, то же новое значение)
     siblings = []
-    if span and action == "accept":
+    if span and action == "accept" and not payload.get("review_doc_id"):
         for o in store.all("conflicts"):
             if o["conflict_id"] == cid or o["status"] != "open":
                 continue
@@ -353,10 +562,27 @@ def decide(cid: str, payload: dict = Body(...)):
 
 @app.post("/api/accept-all")
 def accept_all(payload: dict = Body(default={})):
+    with store.lock:
+        _check_session(payload)
+        return _accept_all(payload)
+
+
+def _accept_all(payload):
     """Принять по умолчанию все автоматические предложения: значение заменяется на значение из документа
     более высокого приоритета (иерархия / новая редакция). Коллизии, где нужен эксперт, не трогаются."""
     accepted, skipped = [], []
+    doc_id = payload.get("doc_id")
+    selected = payload.get("conflict_ids")
+    if selected is not None and (not isinstance(selected, list) or not all(isinstance(x, str) for x in selected)):
+        raise HTTPException(400, "Укажите список карточек")
+    if doc_id and doc_id not in _docs():
+        raise HTTPException(404, "Документ не найден")
+    cm = _claims()
     for c in store.all("conflicts"):
+        if selected is not None and c["conflict_id"] not in selected:
+            continue
+        if doc_id and cm.get(c.get("target_claim"), {}).get("doc_id") != doc_id:
+            continue
         cur = store.get("conflicts", "conflict_id", c["conflict_id"])
         if cur["status"] != "open" or cur.get("is_info"):
             continue
@@ -364,14 +590,100 @@ def accept_all(payload: dict = Body(default={})):
                 or not cur.get("proposed_value"):
             skipped.append(cur["conflict_id"])
             continue
-        decide(cur["conflict_id"], {"action": "accept", "user": payload.get("user", "эксперт"),
+        _decide(cur["conflict_id"], {"action": "accept", "user": payload.get("user", "эксперт"),
+                                    "review_doc_id": doc_id,
                                     "comment": "принято пакетно: значение документа более высокого приоритета"})
         accepted.append(cur["conflict_id"])
     return {"accepted": accepted, "skipped_expert": skipped, "dashboard": dashboard()}
 
 
+@app.get("/api/file-review")
+def file_review():
+    run = store.last_run() or {}
+    rows = store.document_reviews(run.get("session_id"))
+    cards = [c for c in store.all("conflicts") if not c.get("is_info")]
+    queue = []
+    for d in _docs().values():
+        if d.get("reference_only"):
+            continue
+        mine = [c for c in cards if d["doc_id"] in (c["doc_a"], c["doc_b"])]
+        pending = sum(c["status"] in ("open", "expert") for c in mine)
+        status = rows.get(d["doc_id"], "pending")
+        if status == "reviewed" and (pending or d.get("needs_manual_review")):
+            status = "pending"
+        queue.append({"doc_id": d["doc_id"], "filename": d["filename"], "open": pending, "status": status,
+                      "warning": d.get("warning") if d.get("needs_manual_review") else None})
+    for item in run.get("workflow", {}).get("manual_review", []):
+        if item.get("unreadable"):
+            queue.append({"doc_id": item["doc_id"], "filename": item["filename"], "open": 0,
+                          "status": rows.get(item["doc_id"], "pending"), "warning": item["reason"], "unreadable": True})
+    return {"session_id": run.get("session_id"), "documents": queue}
+
+
+@app.post("/api/file-review/{doc_id}")
+def set_file_review(doc_id: str, payload: dict = Body(...)):
+    with store.lock:
+        queue = file_review()
+        if payload.get("session_id") != queue["session_id"]:
+            raise HTTPException(409, "Активная сессия изменилась")
+        item = next((d for d in queue["documents"] if d["doc_id"] == doc_id), None)
+        if not item:
+            raise HTTPException(404, "Документ не найден в очереди ревью")
+        status = payload.get("status")
+        if status not in ("reviewed", "deferred", "pending"):
+            raise HTTPException(400, "Неизвестный статус ревью")
+        if status == "reviewed" and (item["open"] or item.get("warning")):
+            raise HTTPException(409, "У документа есть открытые вопросы. Его можно отложить.")
+        store.set_document_review(queue["session_id"], doc_id, status)
+        return file_review()
+
+
+def _eligible_reference(claim, doc):
+    start, end = claim.get("quote_start", -1), claim.get("quote_end", -1)
+    return (claim.get("kind") == "numeric" and claim.get("scope_known") and claim.get("key_entity")
+            and claim.get("attr_known") and doc["in_force"] and not doc.get("reference_only") and claim.get("clause")
+            and 0 <= start < end and doc["text"][start:end] == claim["quote"])
+
+
+@app.get("/api/reference-bank")
+def list_reference_bank():
+    return privacy.public([{k: e[k] for k in ("id", "confirmed_at", "session_id")} |
+                           {"filename": e["document"]["filename"], "claim": {k: e["claim"].get(k)
+                            for k in ("quote", "location", "modification", "condition")}} for e in store.reference_bank()])
+
+
+@app.post("/api/reference-bank")
+def confirm_reference(payload: dict = Body(...)):
+    with store.lock:
+        run = store.last_run() or {}
+        if payload.get("session_id") != run.get("session_id"):
+            raise HTTPException(409, "Активная сессия изменилась")
+        if payload.get("confirmed") is not True:
+            raise HTTPException(400, "Подтвердите выбранный пункт и его область применения")
+        claim = _claims().get(payload.get("claim_id"))
+        doc = _docs().get(claim["doc_id"]) if claim else None
+        if not doc or not _eligible_reference(claim, doc):
+            raise HTTPException(400, "Выберите точную цитату числового требования с известной применимостью")
+        if not any(d["doc_id"] == doc["doc_id"] and d["status"] == "reviewed" for d in file_review()["documents"]):
+            raise HTTPException(409, "Сначала завершите ревью файла")
+        _register_source_metadata([doc])
+        if privacy.guard().redact(claim["quote"]) != claim["quote"]:
+            raise HTTPException(409, "Для базы эталонов выберите пункт без персональных данных")
+        ident = privacy.local_digest([doc["doc_id"], doc["sha256"], claim["quote_start"], claim["value_start"]])
+        store.add_reference(ident, {"id": ident, "session_id": run["session_id"], "claim": claim,
+            "document": {k: v for k, v in doc.items() if k not in ("text", "path", "_file_metadata")},
+            "confirmed_at": datetime.now().isoformat(timespec="seconds")})
+        return {"id": ident}
+
+
 @app.post("/api/apply")
 def apply(payload: dict = Body(default={})):
+    with store.lock:
+        _check_session(payload)
+        return _apply(payload)
+
+
+def _apply(payload):
     only = payload.get("doc_id")
     dm = _docs()
     _register_source_metadata(dm.values())
@@ -388,10 +700,12 @@ def apply(payload: dict = Body(default={})):
         if not eds:
             continue
         r = write_outputs(dm[doc_id], eds, OUTPUT)
-        files = {k: Path(r[k]).name for k in ("txt", "diff", "docx")}
+        files = {k: Path(r[k]).name for k in ("txt", "diff", "docx", "pdf") if r.get(k)}
         store.add_edit(doc_id, {"local_txt": r["local_txt"], "privacy_version": PUBLIC_COPY_VERSION,
-                                "source_sha256": dm[doc_id].get("sha256"), "files": files, "applied": r["applied"]})
-        results.append({"doc_id": doc_id, "files": files, "applied": r["applied"], "diff": r["diff_text"]})
+                                "source_sha256": dm[doc_id].get("sha256"), "files": files, "applied": r["applied"],
+                                "filename": dm[doc_id]["filename"], "manual_review": r.get("manual_review", [])})
+        results.append({"doc_id": doc_id, "files": files, "applied": r["applied"], "diff": r["diff_text"],
+                        "manual_review": r.get("manual_review", [])})
     if not results:
         raise HTTPException(400, "Нет принятых решений с правками")
     return privacy.public({"results": results, "note": "Исходные файлы не изменены; публичные копии обезличены (папка output/)."})
@@ -411,8 +725,12 @@ def output_file(name: str):
 
 @app.get("/api/journal")
 def journal():
-    edits = [{**edit, "downloadable": edit.get("privacy_version") == PUBLIC_COPY_VERSION} for edit in store.edits()]
+    edits = [_download_info(edit) for edit in store.edits()]
     return privacy.public({"decisions": store.decisions(), "edits": edits})
+
+
+def _download_info(edit):
+    return {**edit, "downloadable": edit.get("privacy_version") == PUBLIC_COPY_VERSION}
 
 
 @app.post("/api/journal/reset")
@@ -424,38 +742,92 @@ def journal_reset():
 # ------------------------------------------------------------------ дашборд / метрики / экспорт
 
 @app.post("/api/recheck")
-def recheck():
+def recheck(payload: dict = Body(default={})):
     try:
+        _check_session(payload)
         session_id = (store.last_run() or {}).get("session_id")
-        result = privacy.public(verify(store, OUTPUT))
-        store.save_verification(result, expected_session=session_id)
+        backend = payload.get("backend")
+        if backend is not None and backend not in ("rules", "openai_compat"):
+            raise ValueError("Выберите режим повторной сверки")
+        result, candidate = verify(store, OUTPUT, backend, include_candidate=True)
+        result = privacy.public(result) | {"verification_id": os.urandom(16).hex(),
+                                           "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        with store.lock:
+            if result["signature"] != signature(store, OUTPUT):
+                raise ValueError("Документы или решения изменились. Повторите сверку.")
+            store.save_verification(result, expected_session=session_id,
+                                    candidate=candidate if result["remaining"] else None)
     except (ValueError, llm.LLMError, privacy.PrivacyError) as e:
         raise HTTPException(409, str(e)) from e
     return {"verification": result, "dashboard": dashboard()}
 
 
+def _recheck_report():
+    return build_report(store.all("conflicts"), store.all("claims"), store.all("documents"),
+                        store.last_verification(), current_signature=signature(store, OUTPUT),
+                        reference_doc=((store.last_run() or {}).get("reference") or {}).get("filename"))
+
+
+@app.get("/api/recheck/report")
+def recheck_report():
+    """Экран «Что изменилось после правок»: устранено / осталось / появилось / не проверено."""
+    with store.lock:
+        return privacy.public(_recheck_report())
+
+
+@app.post("/api/continue")
+def continue_review(payload: dict = Body(...)):
+    with store.lock:
+        parent = store.last_run() or {}
+        session_id = parent.get("session_id")
+        if not session_id or payload.get("session_id") != session_id:
+            raise HTTPException(409, "Активная сессия изменилась. Откройте её повторную сверку.")
+        current = signature(store, OUTPUT)
+        verification = store.last_verification() or {}
+        candidate = store.continuation(session_id, current)
+        if (not candidate or payload.get("signature") != current
+                or payload.get("verification_id") != verification.get("verification_id")):
+            raise HTTPException(409, "Повторно сверьте текущие копии: доступного прохода с коллизиями нет.")
+        run = candidate["run"]
+        parent = _named_run(parent, {} if parent.get("corpus_name") else _corpus_folders())
+        run.update(corpus=parent.get("corpus"), corpus_name=parent.get("corpus_name"),
+                   parent_session_id=session_id, code_version=_code_version())
+        run["input_files"] = [{"filename": d["filename"], "text_sha256": d["sha256"]}
+                              for d in candidate["documents"] if not d.get("reference_only")]
+        run["session_id"] = store.replace_analysis(candidate["documents"], candidate["claims"], candidate["indicators"],
+                                                   candidate["conflicts"], candidate["notes"], run, carry_decisions=False)
+        return {"run": run, "dashboard": dashboard()}
+
+
 @app.get("/api/sessions")
 def sessions():
-    return privacy.public(store.sessions())
+    rows = store.sessions()
+    folders = _corpus_folders() if any(not row.get("corpus_name") for row in rows) else {}
+    return privacy.public([_named_run(row, folders) for row in rows])
 
 
 def _session_state(session_id):
     snapshot = store.session(session_id)
     if not snapshot:
         raise HTTPException(404, "Сессия не найдена")
+    if not snapshot["run"].get("corpus_name"):
+        snapshot["run"] = _named_run(snapshot["run"], _corpus_folders())
     _register_source_metadata(snapshot["documents"])
+    snapshot["ontology"] = _ontology_graph(snapshot)
     real = [card for card in snapshot["conflicts"] if not card.get("is_info")]
     closed = sum(card["status"] in ("accepted", "edited", "rejected") for card in real)
     verification = snapshot.get("verification")
     label = "Устранение не проверено"
     if verification:
         label = (f"Осталось находок: {verification['remaining']}" if verification["complete"]
-                 else "Повторная сверка неполна")
+                 else "Сверка неполная")
     snapshot["dashboard"] = {
         "conflicts_total": len(real), "critical": sum(c["severity"] == "critical" for c in real),
         "closed": closed, "review_complete": closed == len(real) and snapshot["run"]["workflow"]["complete"],
         "resolution_label": label, "verification": verification,
     }
+    if snapshot['run'].get('corpus') == 'RRJ-95':
+        snapshot['metrics'] = evaluate_rrj(snapshot['documents'],snapshot['claims'],snapshot['conflicts'],snapshot['run'])
     return snapshot
 
 
@@ -479,7 +851,10 @@ def dashboard():
     approved = st["accepted"] + st["edited"]
     # Only edits matching the current decision and current source count as applied.
     applied = set()
+    run = store.last_run() or {}
     for edit in store.edits():
+        if edit.get("session_id") != run.get("session_id") or edit.get("manual_review"):
+            continue
         if edit.get("source_sha256") != next((d.get("sha256") for d in docs if d["doc_id"] == edit["doc_id"]), None):
             continue
         for span in edit.get("applied", []):
@@ -515,7 +890,6 @@ def dashboard():
     by_type = Counter(c["type"] for c in cs)
     by_sev = Counter(c["severity"] for c in real)
     total = len(real)
-    run = store.last_run() or {}
     workflow = run.get("workflow", {})
     needs_manual_review = bool(workflow.get("manual_review")) or any(not d["text"].strip() for d in docs)
     verification = store.last_verification()
@@ -523,7 +897,7 @@ def dashboard():
     resolved = verified and verification.get("all_resolved", False)
     label = ("Коллизии не обнаружены при повторной сверке (в рамках поддерживаемых проверок)" if resolved
              else f"Повторная сверка: осталось {verification['remaining']} находок" if verified and verification['complete']
-             else "Повторная сверка неполна: проверьте документы и ошибки извлечения" if verified
+             else "Сверка неполная: проверьте документы и ошибки извлечения" if verified
              else "Ожидает повторной сверки" if fixed else "Устранение не проверено")
     return privacy.public({
         "analysis_complete": workflow.get("complete", False) and not needs_manual_review,
@@ -548,9 +922,23 @@ def dashboard():
     })
 
 
+@app.get("/api/benchmarks/rrj95")
+def rrj_benchmark():
+    path = ROOT / "docs" / "evidence" / "rrj95-comparison.json"
+    if not path.exists():
+        return {"runs": [], "note": "Сравнительный прогон ещё не выполнен"}
+    return privacy.public(json.loads(path.read_text("utf-8")))
+
+
 @app.get("/api/metrics")
 def metrics():
+    run = store.last_run() or {}
+    if run.get("corpus") == "RRJ-95":
+        return privacy.public(evaluate_rrj(store.all("documents"), list(_claims().values()), store.all("conflicts"), run))
     m = evaluate(GT_PATH, store.all("documents"), list(_claims().values()), store.all("conflicts"))
+    if m and m.get("applicable"):
+        m.update(dataset_title="Синтетический комплект", dataset_id="synthetic", backend=run.get("backend"),
+                 analysis_date=run.get("analysis_date"), duration_s=run.get("duration_s"))
     return m or {"applicable": False, "reason": "Нет разметки"}
 
 
@@ -561,7 +949,9 @@ def _state() -> dict:
             "indicators": store.all("indicators", "ORDER BY rank"),
             "conflicts": sorted(store.all("conflicts"), key=lambda c: (-SEV_ORDER[c["severity"]], c["conflict_id"])),
             "notes": store.all("notes"), "decisions": store.decisions(), "edits": store.edits(),
-            "run": store.last_run(), "dashboard": dashboard(), "metrics": metrics()}
+            "run": store.last_run(), "dashboard": dashboard(), "metrics": metrics(),
+            "document_reviews": {d["doc_id"]: d["status"] for d in file_review()["documents"]},
+            "recheck_report": _recheck_report(), "ontology": _ontology_graph()}
 
 
 @app.get("/api/export/json")

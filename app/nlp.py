@@ -61,7 +61,7 @@ ATTRIBUTES = {
     "ёмкость": "ёмкость", "емкость": "ёмкость", "время": "время", "продолжительность": "продолжительность",
     "количество": "количество", "число": "количество", "отклонение": "отклонение", "люфт": "люфт",
     "биение": "биение", "натяг": "натяг", "размер": "размер", "глубина": "глубина", "износ": "износ",
-    "концентрация": "концентрация", "содержание": "содержание", "уровень": "уровень", "ход": "ход",
+    "доля": "доля", "концентрация": "концентрация", "содержание": "содержание", "уровень": "уровень", "ход": "ход",
     "угол": "угол", "сила": "усилие", "нагрузка": "нагрузка", "твердость": "твёрдость",
     "твёрдость": "твёрдость", "шероховатость": "шероховатость", "точность": "точность", "погрешность": "погрешность",
 }
@@ -97,7 +97,7 @@ _TIME = {"calendar", "duration", "flight_hours", "cycles"}
 ATTR_DIMS = {
     "давление": {"pressure"}, "температура": {"temperature"}, "масса": {"mass"}, "момент затяжки": {"torque"},
     "усилие": {"force", "mass"}, "нагрузка": {"force", "mass", "pressure"}, "расход": {"flow", "mass_flow", "volume"},
-    "ток": {"current"}, "мощность": {"power"}, "частота": {"frequency"}, "скорость": {"speed"},
+    "доля": {"percent"}, "ток": {"current"}, "мощность": {"power"}, "частота": {"frequency"}, "скорость": {"speed"},
     "длина": _LEN, "диаметр": _LEN, "толщина": _LEN, "ширина": _LEN, "высота": _LEN, "глубина": _LEN,
     "зазор": _LEN, "люфт": _LEN, "биение": _LEN, "натяг": _LEN, "размер": _LEN, "ход": _LEN,
     "износ": _LEN | {"percent"}, "допуск": _LEN | {"angle", "percent"}, "отклонение": _LEN | {"angle", "percent"},
@@ -120,6 +120,8 @@ def expand_lemmas(word: str) -> list[str]:
     if w.isupper() and len(w) >= 2 and w.lower() in ABBR:
         return [lemma(x) for x, _, _ in tokens(ABBR[w.lower()]) if lemma(x) not in STOP]
     l = lemma(word)
+    from .english import WORDS
+    l = lemma(WORDS[l]) if l in WORDS else l
     return [LEMMA_SYNONYMS.get(l, l)]
 
 COND_MARKERS = re.compile(
@@ -141,6 +143,7 @@ def content_lemmas(text: str, drop: set[str] | None = None) -> list[str]:
     return out
 
 
+@lru_cache(maxsize=50000)
 def is_participle(word: str) -> bool:
     if re.search(r"[аяеё]нн(?:ый|ая|ое|ые|ого|ых|ому|ым|ой|ую|ыми)$", word.lower()):
         return True   # страдательные причастия pymorphy часто размечает как прилагательные («установленных»)

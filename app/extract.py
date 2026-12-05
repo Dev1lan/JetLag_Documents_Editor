@@ -32,6 +32,10 @@ BOUND_MAX_RE = re.compile(r"(?<![А-Яа-яЁё])(?:не\s+(?:\w+\s+){0,2}(?:б�
 TARGET_RE = re.compile(r"(?:довести|доводить|доведено|дозаправить|заправить|зарядить|подкачать|накачать|затянуть|"
                        r"нагреть|охладить|поднять|снизить|установить)(?:\s+[\w«»№-]+){0,5}\s+до\s*$", re.I)
 BOUND_MIN_RE = re.compile(r"(?<![А-Яа-яЁё])(?:не\s+(?:\w+\s+){0,2}(?:менее|меньше|ниже)|не\s+менее|не\s+ниже|не\s+меньше|минимум|мин\.|(?<![А-Яа-яЁё])от|свыше|(?<!не\s)более|(?<!не\s)(?:выше|больше|превыша\w*)|не\s+чаще(?:\s+\S+){0,3}\s+раз\w*\s+в|≥|>=?)\s*$", re.I)
+# Preserve source offsets while recognising English bounds and ranges.
+BOUND_MAX_RE = re.compile(BOUND_MAX_RE.pattern + r"|\b(?:no\s+(?:more|greater|higher)\s+than|not\s+(?:more|greater|higher)\s+than|not\s+exceed(?:ing)?|not\s+exceed\s+|at\s+most|within|up\s+to|maximum(?:\s+of)?|less\s+than|below)\s*$", re.I)
+BOUND_MIN_RE = re.compile(BOUND_MIN_RE.pattern + r"|\b(?:no\s+(?:less|lower)\s+than|not\s+(?:less|lower)\s+than|at\s+least|minimum(?:\s+of)?|more\s+than|above)\s*$", re.I)
+RANGE_SEP_RE = re.compile(r"\s*(?:\.\.\.|…|–|-|—|до|to\b|and\b)\s*", re.I)
 SUPERSESSION_RE = re.compile(r"замен\w*|взамен|отмен\w*|утрат\w*\s+сил|вместо|предыдущ\w+\s+редакц", re.I)
 
 
@@ -78,6 +82,8 @@ class Claim:
     ref_rev: str = ""
     catalog_key: str = ""
     catalog_group: str = ""
+    ontology_system: str = ""
+    ontology_object: str = ""
     enum_value: str = ""
     scope_known: bool = True
     modification: str = ""
@@ -155,6 +161,9 @@ def _modality_match(text: str):
 
 
 def detect_modality(text: str) -> str:
+    from .english import is_english, modality
+    if is_english(text):
+        return modality(text)
     for name, rx in MODALITY_PATTERNS:
         if rx.search(text):
             return name
@@ -420,7 +429,16 @@ def _attr_entity(phrase: str, dim: str | None = None) -> tuple[str, str, list[st
     ent = []
     prev = ""
     toks = nlp.tokens(phrase)
+    compound = next((k for k in range(len(toks)-1)
+                     if [nlp.lemma(toks[k][0]), nlp.lemma(toks[k+1][0])] == ["сила", "ток"]), None)
+    if compound is not None and nlp.attr_fits("ток", dim):
+        attr = "ток"
+        attr_surface = phrase[toks[compound][1]:toks[compound+1][2]]
+    else:
+        compound = None
     for k, (w, _, _) in enumerate(toks):
+        if compound is not None and k in (compound, compound+1):
+            continue
         l = nlp.lemma(w)
         if l == "момент" and prev == "на":
             l = "момент_"
@@ -515,11 +533,17 @@ PERIOD_PREFIX_RE = re.compile(r"(?:(?:(?:один|одного|1)\s+)?раз(?:�
 
 def _numbers(sent: str) -> list[_Num]:
     found = []
-    for m in NUM_RE.finditer(sent):
+    from .english import is_english
+    english_numbers = is_english(sent)
+    number_re = re.compile(r"(?<![\w.,/\-])([+−-]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?))(?![\w.,])") if english_numbers else NUM_RE
+    for m in number_re.finditer(sent):
         pm = PERIOD_PREFIX_RE.search(sent[max(0, m.start() - 30):m.start()])
         prefix = m.start() - (len(sent[max(0, m.start() - 30):m.start()]) - pm.start()) if pm else None
-        found.append(_Num(m.start(), m.end(), m.group(1), prefix=prefix))
-    for m in SIGNED_RE.finditer(sent):
+        number = m.group(1)
+        if english_numbers and re.fullmatch(r"[+−-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?", number):
+            number = number.replace(',', '')
+        found.append(_Num(m.start(), m.end(), number, prefix=prefix))
+    for m in ([] if english_numbers else SIGNED_RE.finditer(sent)):
         found.append(_Num(m.start(), m.end(), m.group(1)))
     for m in WORD_NUM_RE.finditer(sent):
         u = units.match_unit(sent[m.end():].lstrip())
@@ -602,7 +626,7 @@ def find_values(sent: str) -> list[dict]:
             uend = post.end()
         elif num2 is not None:
             bound = "range"
-            fm = re.search(r"(?:от)\s*$", left)
+            fm = re.search(r"(?:от|from|between)\s*$", left)
             if fm:
                 bstart = a - (len(left) - fm.start())
         elif bm and (not bn or bm.start() <= bn.start()) and not TARGET_RE.search(left):
@@ -630,6 +654,8 @@ ROW_UNIT_RE = re.compile(r"^(?P<name>[^|\t]+?)\s*(?:,\s*|\(\s*)(?P<unit>[^,()|\t
 
 def _header_unit_values(sent: str) -> list[dict]:
     """Строка таблицы, где единица стоит в названии параметра: «Наработка ВСУ, ч | 1 420»."""
+    if "|" not in sent and "\t" not in sent:
+        return []   # без разделителя ячеек шаблон не совпадёт, а на длинном предложении он перебирает O(n²)
     m = ROW_UNIT_RE.match(sent)
     if not m:
         return []
@@ -773,6 +799,10 @@ def extract_fragment(doc: Document, fr: Fragment, registry: dict) -> list[Claim]
                              condition_key=["__supersession__"] if supersession else [],
                              confidence=round(0.85 * best[0], 2), **common))
 
+    from .english import extract_english, is_english
+    if is_english(s):
+        return out + extract_english(doc, fr)
+
     # 3) числовые параметры
     cspans = condition_spans(s)
     all_vals = find_values(s)
@@ -889,7 +919,7 @@ def extract_fragment(doc: Document, fr: Fragment, registry: dict) -> list[Claim]
         c.head = _heads(phrase)[:1]
         if attr_surface:
             toks = [nlp.lemma(w) for w, _, _ in nlp.tokens(phrase)]
-            k = next((i for i, (w, _, _) in enumerate(nlp.tokens(phrase)) if w == attr_surface), None)
+            k = next((i for i, (w, _, _) in enumerate(nlp.tokens(phrase)) if w == attr_surface.split()[0]), None)
             if k is not None:
                 c.quals = sorted(set(c.quals) | {l for l in toks[max(0, k - 2):k] if l in QUALIFIERS})
         out.append(c)
@@ -1014,7 +1044,9 @@ def build_registry(docs: list[Document], extra: list[dict] | None = None) -> dic
         for fr in d.fragments:
             if fr.is_header:
                 continue
-            for rx in (CANCEL_BEFORE_RE, CANCEL_AFTER_RE):
+            for rx, cue in ((CANCEL_BEFORE_RE, CANCEL_BEFORE_CUE), (CANCEL_AFTER_RE, CANCEL_AFTER_CUE)):
+                if not cue.search(fr.text):
+                    continue   # дешёвая проверка ключевого слова: полный шаблон начинается с кода и медленный
                 for m in rx.finditer(fr.text):
                     code = re.sub(r"\s+", " ", m.group("code")).strip(" .,;")
                     k = _code_key(code)
@@ -1042,6 +1074,8 @@ CANCEL_BEFORE_RE = re.compile(r"(?:взамен|вместо|отменя\w*|з�
                               r"стандарт\w*|регламент\w*|инструкци\w*)\s+)?" + DOC_CODE, re.I)
 CANCEL_AFTER_RE = re.compile(DOC_CODE + r"\s*,?\s*(?:котор\w+\s+)?(?:утрачива\w+\s+сил\w*|утратил\w*\s+сил\w*|"
                              r"считать\s+утративш\w*|отменя\w*ся|отмен(?:ена|ён|ен|ено)\b|признан\w*\s+утративш\w*)", re.I)
+CANCEL_BEFORE_CUE = re.compile(r"взамен|вместо|отменя|заменя", re.I)
+CANCEL_AFTER_CUE = re.compile(r"утрачива|утратил|утративш|отмен", re.I)
 
 
 # ------------------------------------------------------------------ утверждения от LLM
