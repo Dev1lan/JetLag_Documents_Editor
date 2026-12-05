@@ -1,0 +1,29 @@
+.hero.hero-with-documents {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, .7fr);
+  align-items: center;
+  gap: clamp(16px, 4vw, 56px);
+  max-width: none;
+}
+
+.hero-documents {
+  display: block;
+  inline-size: min(100%, 430px);
+  block-size: auto;
+  justify-self: center;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] .hero-documents {
+  color-scheme: dark;
+}
+
+@media (max-width: 860px) {
+  .hero.hero-with-documents {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero-documents {
+    inline-size: min(76%, 320px);
+  }
+}

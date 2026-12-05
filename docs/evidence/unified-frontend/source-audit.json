@@ -1,0 +1,92 @@
+{
+  "checked_commit": "23b7f0ab70c57545647e2240034d17f9b6c70636",
+  "sources": {
+    "feature/english-documents": "ff61247281f8d2d2bb903b1cdeb7b16ef639347b",
+    "fix/bilingual-matching": "d544b8446f443adaac011204b192f90d4d007b8f",
+    "feature/indicator-ontology": "cfe7625070776df16c086a398e0e1ef4e4ddbe87"
+  },
+  "source_file_count": 306,
+  "exact_files": 292,
+  "integrated_files": [
+    {
+      "path": "app/coverage.py",
+      "sha256": "811d5ca93abde6a81df902e144f1441a5da7b46d5eab09366465c7f61c18e808",
+      "reason": "Independent lexical observation of unsupported and malformed measurements."
+    },
+    {
+      "path": "app/detect.py",
+      "sha256": "16acd53c4c4d4b65ae4006f045d3769af6dff0af6e7b90cf15aa5039cb461844",
+      "reason": "Combined matching constraints; preserve ontology synonyms and distinguish object roles."
+    },
+    {
+      "path": "app/english.py",
+      "sha256": "415c5aa3314b7984581f26ada6d75de282f96c28592934b3910c7d86b08deae0",
+      "reason": "Whole numeric literals, condition polarity, strict and compound bounds, prose status extraction."
+    },
+    {
+      "path": "app/extract.py",
+      "sha256": "f0882db3db6dfa38f10cb197f2d7b126942fd19a35a0e33abcc139dded577298",
+      "reason": "Explicit Russian electric-current compound with dimension check."
+    },
+    {
+      "path": "app/indicator_flow.py",
+      "sha256": "3f5a66b84f7d6a9a160c46241437b4ab269d20acec8d61686aad9652fec37da0",
+      "reason": "Reject truncated model values and preserve literal conditions and strict boundaries."
+    },
+    {
+      "path": "app/ingest.py",
+      "sha256": "9b7dec4d1367de27870f36e74e7e548126ac90d809119b781c288351eca000dc",
+      "reason": "Preserve XLSX cell positions and explicit parameter/value/unit headers."
+    },
+    {
+      "path": "app/nlp.py",
+      "sha256": "d28cd0d57f4d643da7b4eddd70c384b74515c76d9b14964c483fa0f5fb8c3d60",
+      "reason": "Explicit fraction attribute restricted to percent dimension."
+    },
+    {
+      "path": "app/pipeline.py",
+      "sha256": "c9f4cf6be504af6b54fae31cbcacc7498057a9c0c2363a16def669e7511b11dd",
+      "reason": "Ontology annotation and extraction-coverage diagnostics both run."
+    },
+    {
+      "path": "app/units.py",
+      "sha256": "8a17c20b5cd4602a6d633f13f1ae61b3090a3bf134efe98c78ef5536ed0e39ea",
+      "reason": "Additional English units and pressure-rate dimensions; reject partial compound units."
+    },
+    {
+      "path": "scripts/defense_browser.cjs",
+      "sha256": "0039f29f414caf25ed3016d59fff0e148bf0e00a54b37f2e5e41251254f3f089",
+      "reason": "Adapt theme checks to the new button while retaining system-theme and review/copy/recheck acceptance."
+    },
+    {
+      "path": "scripts/ontology_browser.cjs",
+      "sha256": "7f300439062d8666505955d3814eb9a0bc986dd40e5534e9c6696239a5e64cc9",
+      "reason": "Adapt theme checks to the new button while retaining ontology source/edit/search/reset acceptance."
+    },
+    {
+      "path": "static/app.js",
+      "sha256": "ef7e4cf2dfe3969935c783d2ae9def29f01791c3c7909e19d672ec7b0e3afd74",
+      "reason": "Ontology navigation and incomplete-coverage warning both retained."
+    },
+    {
+      "path": "static/index.html",
+      "sha256": "ac62ba1b342e6a64be8e172befdb7f50eeff5d1abd12d046dfa78ea54fd66ad7",
+      "reason": "Integrate handoff controls and illustration while retaining ontology markup and scripts."
+    },
+    {
+      "path": "static/theme.js",
+      "sha256": "e73ab0714253238e309676247e94f5d04588023000a998558d1a06971ee69bd6",
+      "reason": "Use the handoff theme button with persisted preference and accessible state."
+    }
+  ],
+  "source_tests_preserved": true,
+  "missing_files": [],
+  "unexpected_changes": [],
+  "all_sources_are_ancestors": true,
+  "source_ancestry": {
+    "feature/english-documents": true,
+    "fix/bilingual-matching": true,
+    "feature/indicator-ontology": true
+  },
+  "passed": true
+}

@@ -1,0 +1,47 @@
+{
+  "checked_commit": "a149fabb499167ef957417eb84ea49c34250c102",
+  "sources": {
+    "feature/english-documents": "ff61247281f8d2d2bb903b1cdeb7b16ef639347b",
+    "fix/bilingual-matching": "d544b8446f443adaac011204b192f90d4d007b8f",
+    "feature/indicator-ontology": "cfe7625070776df16c086a398e0e1ef4e4ddbe87"
+  },
+  "source_file_count": 306,
+  "exact_files": 301,
+  "integrated_files": [
+    {
+      "path": "app/detect.py",
+      "sha256": "b4954b23414cf339cd2bef070e4553c684f350aa835c55dce7e3ef9d6cc68760",
+      "reason": "Combined matching constraints; preserve ontology synonyms and distinguish object roles."
+    },
+    {
+      "path": "app/extract.py",
+      "sha256": "1f7184cf3f1650ccf4cac54cda8c983608b1a958eafa471467984811fda6cbda",
+      "reason": "Explicit Russian electric-current compound with dimension check."
+    },
+    {
+      "path": "app/nlp.py",
+      "sha256": "d28cd0d57f4d643da7b4eddd70c384b74515c76d9b14964c483fa0f5fb8c3d60",
+      "reason": "Explicit fraction attribute restricted to percent dimension."
+    },
+    {
+      "path": "app/pipeline.py",
+      "sha256": "c9f4cf6be504af6b54fae31cbcacc7498057a9c0c2363a16def669e7511b11dd",
+      "reason": "Ontology annotation and extraction-coverage diagnostics both run."
+    },
+    {
+      "path": "static/app.js",
+      "sha256": "6af0c1e61dfc2d3afc38655ae2312e125be264624f7ba68e18eef3071e1721fc",
+      "reason": "Ontology navigation and incomplete-coverage warning both retained."
+    }
+  ],
+  "source_tests_preserved": true,
+  "missing_files": [],
+  "unexpected_changes": [],
+  "all_sources_are_ancestors": true,
+  "source_ancestry": {
+    "feature/english-documents": true,
+    "fix/bilingual-matching": true,
+    "feature/indicator-ontology": true
+  },
+  "passed": true
+}

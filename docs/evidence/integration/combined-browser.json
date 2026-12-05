@@ -1,0 +1,18 @@
+{
+  "passed": true,
+  "corpora": [
+    {
+      "corpus": "English-demo",
+      "documents": 3,
+      "ontology": true
+    },
+    {
+      "corpus": "EASA-ATR72",
+      "documents": 5,
+      "ontology": true
+    }
+  ],
+  "coverage_warning": true,
+  "ontology_with_incomplete_coverage": true,
+  "page_errors": []
+}

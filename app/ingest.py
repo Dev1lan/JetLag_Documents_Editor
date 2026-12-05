@@ -167,10 +167,35 @@ def read_raw(path: Path) -> tuple[str, list[int]]:
         lines = []
         for ws in wb.worksheets:
             lines.append(f"Лист {ws.title}")
+            headers = None
             for row in ws.iter_rows(values_only=True):
-                vals = [str(v) for v in row if v is not None and str(v).strip()]
-                if vals:
-                    lines.append(" — ".join(vals) if len(vals) == 2 else " | ".join(vals))
+                vals = [str(v).strip() if v is not None else "" for v in row]
+                if not any(vals):
+                    continue
+                names = [v.casefold() for v in vals]
+                parameter = {'parameter','indicator','property','показатель','параметр'}
+                value = {'value','значение'}
+                unit = {'unit','units','единица','ед. изм.'}
+                if set(names) & parameter and set(names) & value:
+                    headers = names
+                    lines.append(" | ".join(vals))
+                    continue
+                if headers:
+                    def cell(keys):
+                        return next((vals[i] for i,h in enumerate(headers) if h in keys and i < len(vals)), "")
+                    name,number,label=cell(parameter),cell(value),cell(unit)
+                    obj=cell({'object','equipment','объект'})
+                    # Explicit shared headers only; never guess units from a previous data row.
+                    if name and number:
+                        subject = name + (" of " + obj if obj else "")
+                        rest=[v for i,v in enumerate(vals) if v and i < len(headers) and headers[i] not in parameter | value | unit | {'object','equipment','объект'}]
+                        lines.append(" | ".join([subject, number + (" " + label if label else "")] + rest))
+                        continue
+                if len(vals) == 2 and vals[0] and vals[1] and not re.search(r"[,()]", vals[0]):
+                    lines.append(" — ".join(vals))
+                else:
+                    lines.append(" | ".join(vals))
+        wb.close()
         return "\n".join(lines), []
     raise ValueError(f"Неподдерживаемый формат: {path.name}")
 
@@ -259,6 +284,8 @@ def load_document(path: Path, doc_id: str) -> Document:
         doc.header["file_metadata"] = metadata
     doc.fragments = segment(doc, hdr_lines, pages)
     infer_identity(doc, lines[hdr_lines:])
+    from .english import infer_easa_metadata
+    infer_easa_metadata(doc)
     if not doc.effective_date:
         for fr in doc.fragments:
             if fr.is_header:

@@ -1,0 +1,37 @@
+{
+  "provider": "deterministic localhost fixture, no real model",
+  "runs": [
+    {
+      "case": "en-en",
+      "requests": 5,
+      "model_claims": 6,
+      "cards": 2,
+      "complete": true,
+      "privacy_checks_passed": true
+    },
+    {
+      "case": "ru-en",
+      "requests": 5,
+      "model_claims": 6,
+      "cards": 2,
+      "complete": true,
+      "privacy_checks_passed": true
+    },
+    {
+      "case": "en-invalid-response",
+      "requests": 5,
+      "model_claims": 6,
+      "cards": 2,
+      "complete": false,
+      "privacy_checks_passed": true
+    },
+    {
+      "case": "en-http-504",
+      "requests": 1,
+      "model_claims": 0,
+      "cards": 2,
+      "complete": false,
+      "privacy_checks_passed": true
+    }
+  ]
+}
