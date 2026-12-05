@@ -1,0 +1,52 @@
+[
+  {
+    "id": "2021-0020",
+    "file": "EASA_AD_2021_0020_superseded.pdf",
+    "source_url": "https://ad.easa.europa.eu/ad/2021-0020",
+    "pdf_url": "https://ad.easa.europa.eu/blob/EASA_AD_2021_0020_superseded.pdf/AD_2021-0020_1",
+    "sha256": "8386db1229131d567a33f6a6da3f5eb022c3bd44b38c14c7f55588dca2cb1baf",
+    "retrieved_at": "2026-12-05T19:46:15.628239+00:00",
+    "text_file": "2021-0020.txt",
+    "text_sha256": "61c1548f7903306ac470616642497bbe54df8bf58de4947401200e27d18f9c10"
+  },
+  {
+    "id": "2021-0213",
+    "file": "EASA_AD_2021_0213_superseded.pdf",
+    "source_url": "https://ad.easa.europa.eu/ad/2021-0213",
+    "pdf_url": "https://ad.easa.europa.eu/blob/EASA_AD_2021_0213_superseded.pdf/AD_2021-0213_1",
+    "sha256": "72bc51879fa3816c36ea029eca698e0b33e4ddd869a87018cbe7a68ead2c2935",
+    "retrieved_at": "2026-12-05T19:46:15.776508+00:00",
+    "text_file": "2021-0213.txt",
+    "text_sha256": "985e50e917aea3f6f142893efe2fb4ea5373b0f2463908c38129a80b526de576"
+  },
+  {
+    "id": "2022-0064",
+    "file": "EASA_AD_2022_0064_superseded.pdf",
+    "source_url": "https://ad.easa.europa.eu/ad/2022-0064",
+    "pdf_url": "https://ad.easa.europa.eu/blob/EASA_AD_2022_0064_superseded.pdf/AD_2022-0064_1",
+    "sha256": "ed8ce2ac28af4628f1bcbe7cc97c11543c297ea3568cc6de4091c1b5710bb9fb",
+    "retrieved_at": "2026-12-05T19:46:15.494636+00:00",
+    "text_file": "2022-0064.txt",
+    "text_sha256": "d05222354f59511e28cc84c17ab7c4163595f6f57297fb3d3d274433445cfa24"
+  },
+  {
+    "id": "2022-0201",
+    "file": "EASA_AD_2022_0201_superseded.pdf",
+    "source_url": "https://ad.easa.europa.eu/ad/2022-0201",
+    "pdf_url": "https://ad.easa.europa.eu/blob/EASA_AD_2022_0201_superseded.pdf/AD_2022-0201_1",
+    "sha256": "e54ce6047403709fa9b8bb581ac24cfc0dd1752f91a1061233406dc0dc355363",
+    "retrieved_at": "2026-12-05T19:46:15.607586+00:00",
+    "text_file": "2022-0201.txt",
+    "text_sha256": "05168376690faf436eebdccb0eb29684647823a2c0b17043d12c6617512634ae"
+  },
+  {
+    "id": "2024-0053",
+    "file": "EASA_AD_2024_0053.pdf",
+    "source_url": "https://ad.easa.europa.eu/ad/2024-0053",
+    "pdf_url": "https://ad.easa.europa.eu/blob/EASA_AD_2024_0053.pdf/AD_2024-0053_1",
+    "sha256": "fda202cbdb33ca2f7955d597eccadcdb5c86d836424dcb8051287105f0551a7a",
+    "retrieved_at": "2026-12-05T19:46:15.103608+00:00",
+    "text_file": "2024-0053.txt",
+    "text_sha256": "3df8cb22eb99575b89d6ca03aad32c9a0b54b5d90684597fad4f6b37cd79e741"
+  }
+]

@@ -1,0 +1,2 @@
+# The source manifest records the SHA-256 of these exact UTF-8 bytes.
+data/english/easa/*.txt text eol=lf

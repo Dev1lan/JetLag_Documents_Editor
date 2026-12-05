@@ -1,0 +1,72 @@
+{
+  "checked_commit": "7d364a1fcaef8ec3e4cb764da8ff2c16b445c88a",
+  "sources": {
+    "feature/english-documents": "ff61247281f8d2d2bb903b1cdeb7b16ef639347b",
+    "fix/bilingual-matching": "d544b8446f443adaac011204b192f90d4d007b8f",
+    "feature/indicator-ontology": "cfe7625070776df16c086a398e0e1ef4e4ddbe87"
+  },
+  "source_file_count": 306,
+  "exact_files": 296,
+  "integrated_files": [
+    {
+      "path": "app/coverage.py",
+      "sha256": "811d5ca93abde6a81df902e144f1441a5da7b46d5eab09366465c7f61c18e808",
+      "reason": "Independent lexical observation of unsupported and malformed measurements."
+    },
+    {
+      "path": "app/detect.py",
+      "sha256": "16acd53c4c4d4b65ae4006f045d3769af6dff0af6e7b90cf15aa5039cb461844",
+      "reason": "Combined matching constraints; preserve ontology synonyms and distinguish object roles."
+    },
+    {
+      "path": "app/english.py",
+      "sha256": "415c5aa3314b7984581f26ada6d75de282f96c28592934b3910c7d86b08deae0",
+      "reason": "Whole numeric literals, condition polarity, strict and compound bounds, prose status extraction."
+    },
+    {
+      "path": "app/extract.py",
+      "sha256": "f0882db3db6dfa38f10cb197f2d7b126942fd19a35a0e33abcc139dded577298",
+      "reason": "Explicit Russian electric-current compound with dimension check."
+    },
+    {
+      "path": "app/indicator_flow.py",
+      "sha256": "3f5a66b84f7d6a9a160c46241437b4ab269d20acec8d61686aad9652fec37da0",
+      "reason": "Reject truncated model values and preserve literal conditions and strict boundaries."
+    },
+    {
+      "path": "app/ingest.py",
+      "sha256": "9b7dec4d1367de27870f36e74e7e548126ac90d809119b781c288351eca000dc",
+      "reason": "Preserve XLSX cell positions and explicit parameter/value/unit headers."
+    },
+    {
+      "path": "app/nlp.py",
+      "sha256": "d28cd0d57f4d643da7b4eddd70c384b74515c76d9b14964c483fa0f5fb8c3d60",
+      "reason": "Explicit fraction attribute restricted to percent dimension."
+    },
+    {
+      "path": "app/pipeline.py",
+      "sha256": "c9f4cf6be504af6b54fae31cbcacc7498057a9c0c2363a16def669e7511b11dd",
+      "reason": "Ontology annotation and extraction-coverage diagnostics both run."
+    },
+    {
+      "path": "app/units.py",
+      "sha256": "8a17c20b5cd4602a6d633f13f1ae61b3090a3bf134efe98c78ef5536ed0e39ea",
+      "reason": "Additional English units and pressure-rate dimensions; reject partial compound units."
+    },
+    {
+      "path": "static/app.js",
+      "sha256": "6af0c1e61dfc2d3afc38655ae2312e125be264624f7ba68e18eef3071e1721fc",
+      "reason": "Ontology navigation and incomplete-coverage warning both retained."
+    }
+  ],
+  "source_tests_preserved": true,
+  "missing_files": [],
+  "unexpected_changes": [],
+  "all_sources_are_ancestors": true,
+  "source_ancestry": {
+    "feature/english-documents": true,
+    "fix/bilingual-matching": true,
+    "feature/indicator-ontology": true
+  },
+  "passed": true
+}

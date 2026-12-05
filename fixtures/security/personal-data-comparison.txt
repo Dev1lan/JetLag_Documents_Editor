@@ -1,0 +1,9 @@
+created_for_testing: true
+doc_id: PII-COMPARISON
+title: Учебная карточка изделия X
+---
+Учебный документ с вымышленными реквизитами.
+
+1.1 Масса изделия X: 15 кг.
+1.2 Контрольная почта pii.control@example.org, масса изделия X: 15 кг.
+1.3 Дополнительная почта sample.office@example.org.

@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import difflib
 from datetime import datetime, timezone
+from hashlib import file_digest
 from pathlib import Path
 import os
 from . import privacy
+from .pdf_copy import ManualPDFEdit, manual_instructions, write_pdf_copy
 
 AUTHOR = "Сборщик правок"
 PUBLIC_COPY_VERSION = 2
@@ -63,7 +65,16 @@ def write_outputs(doc: dict, edits: list[dict], out_dir: Path) -> dict:
     private_dir = out_dir.parent / "private" / "copies"
     private_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     revision = [(edit["start"], edit["end"], edit["new"]) for edit in applied if not edit.get("skipped")]
-    version_id = privacy.local_digest([PUBLIC_COPY_VERSION, doc["doc_id"], doc["filename"], original, revision])
+    pdf_source_hash = None
+    is_pdf = Path(doc["filename"]).suffix.lower() == ".pdf"
+    if is_pdf and doc.get("path"):
+        try:
+            with Path(doc["path"]).open("rb") as stream:
+                pdf_source_hash = file_digest(stream, "sha256").hexdigest()
+        except OSError:
+            pass
+    version_id = privacy.local_digest([PUBLIC_COPY_VERSION, doc["doc_id"], doc["filename"], original, revision,
+                                       pdf_source_hash])
     local_txt = private_dir / (version_id[:24] + ".txt")
     with os.fdopen(os.open(local_txt, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w', encoding='utf-8') as stream:
         stream.write(new_text)
@@ -77,7 +88,21 @@ def write_outputs(doc: dict, edits: list[dict], out_dir: Path) -> dict:
     dpath.write_text(diff, "utf-8")
     docx_path = out_dir / f"{basename}.docx"
     _tracked_docx(safe_original, safe_edits, docx_path, privacy.public(doc))
-    return {"local_txt": str(local_txt), "txt": str(txt), "diff": str(dpath), "docx": str(docx_path), "applied": applied, "diff_text": diff}
+    result = {"local_txt": str(local_txt), "txt": str(txt), "diff": str(dpath), "docx": str(docx_path),
+              "applied": applied, "diff_text": diff}
+    if is_pdf:
+        from pypdf.errors import PdfReadError
+        import pypdfium2
+
+        pdf = out_dir / f"{basename}.pdf"
+        try:
+            write_pdf_copy(doc, applied, new_text, pdf)
+            result["pdf"] = str(pdf)
+        except ManualPDFEdit as exc:
+            result["manual_review"] = manual_instructions(doc, applied, str(exc))
+        except (PdfReadError, pypdfium2.PdfiumError, OSError, ValueError, TypeError, KeyError, AttributeError, IndexError):
+            result["manual_review"] = manual_instructions(doc, applied, "Не удалось подтвердить точность PDF-копии.")
+    return result
 
 
 def _tracked_docx(original: str, applied: list[dict], path: Path, doc: dict) -> None:
