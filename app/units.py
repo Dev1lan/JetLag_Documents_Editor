@@ -137,6 +137,9 @@ _UNIT_TABLE: list[tuple[str, Unit]] = [
 
 # English spellings and SI symbols. Long forms precede single-letter symbols.
 _EN_UNITS = [
+    (r"mL\s*/\s*min\b", _U("mlpm", "flow", .001, label="mL/min")),
+    (r"r\s*/\s*min\b", _U("rpm", "frequency", 1, label="r/min")),
+    (r"degrees?\b", _U("deg", "angle", 1, label="degrees")),
     (r"flight\s+hours?\b|FH\b", _U("fh", "flight_hours", 1, label="flight hours")),
     (r"flight\s+cycles?\b|cycles?\b|FC\b", _U("cyc", "cycles", 1, label="cycles")),
     (r"calendar\s+months?\b|months?\b", _U("mon", "calendar", 1, label="months")),

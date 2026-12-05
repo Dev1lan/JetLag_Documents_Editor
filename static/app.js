@@ -134,6 +134,12 @@ $("#runBtn").addEventListener("click", async () => {
         $("#runMsg").innerHTML += `<details><summary>Диагностика ИИ</summary><p>Запросы поиска: ${r.run.workflow.discovery_calls} · сбора: ${r.run.workflow.collection_calls} · отклонено записей: ${r.run.workflow.dropped}.</p><p>${esc(tokens)}</p>${reasons.length ? `<p>${esc(reasons.join(", "))}</p>` : ""}</details>`;
       }
     }
+    const coverage = r.run.workflow?.coverage;
+    if (coverage?.needs_review) {
+      $("#runMsg").innerHTML += `<details open><summary>Есть места для ручной сверки</summary>
+        <p>Величины без подтверждённого показателя: ${coverage.unparsed_values.length}. Несопоставленные объекты: ${coverage.unmatched_objects.length}.</p>
+        <p>Откройте «Сверка и итог»: там указаны документы, цитаты и причины. Эти места не засчитаны как полностью проверенные.</p></details>`;
+    }
     const privacyCounts = Object.entries(r.run.privacy?.counts || {});
     if (privacyCounts.length) {
       const labels = {EMAIL: "Почта", PHONE: "Телефон", PERSON: "ФИО", PASSPORT: "Паспорт", SNILS: "СНИЛС", INN: "ИНН"};

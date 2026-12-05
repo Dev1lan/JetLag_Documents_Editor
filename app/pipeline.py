@@ -12,6 +12,7 @@ from pathlib import Path
 
 from . import llm, privacy
 from . import indicator_flow
+from .coverage import observed_coverage, review_tasks
 from .reference import enrich_scope, apply_reference, attach_bank
 from .detect import analyze
 from .extract import build_registry, extract_document
@@ -175,6 +176,8 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
     for selected in bank:
         apply_reference(res, claims, {d.doc_id: d for d in docs}, selected)
     claims = claims + res["pair_claims"]
+    workflow_stats["coverage"] = observed_coverage(docs, claims)
+    manual_review.extend(review_tasks(workflow_stats["coverage"]))
     covered_docs = {c.doc_id for c in claims if c.in_force}
     manual_review.extend(
         {"doc_id": d.doc_id, "filename": d.filename,

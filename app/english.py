@@ -27,12 +27,39 @@ WORDS = {
     'except':'кроме', 'unless':'кроме', 'cold':'холодный', 'hot':'горячий', 'operation':'эксплуатация',
     'status':'состояние', 'material':'материал', 'mode':'режим', 'service':'эксплуатация',
 }
+# Reviewed technical terms. Unknown words remain in identity keys instead of being discarded.
+WORDS.update({
+    'gas':'газ', 'receiver':'ресивер', 'receivers':'ресивер', 'tank':'бак', 'tanks':'бак',
+    'reservoir':'резервуар', 'reservoirs':'резервуар', 'tube':'трубка', 'tubes':'трубка',
+    'rod':'шток', 'rods':'шток', 'motor':'двигатель', 'motors':'двигатель',
+    'spring':'пружина', 'springs':'пружина', 'bolt':'болт', 'bolts':'болт',
+    'carriage':'каретка', 'carriages':'каретка', 'heater':'нагреватель', 'heaters':'нагреватель',
+    'module':'модуль', 'modules':'модуль', 'unit':'блок', 'units':'блок',
+    'assembly':'узел', 'assemblies':'узел', 'actuator':'привод', 'actuators':'привод',
+    'handle':'рукоятка', 'handles':'рукоятка', 'mixture':'смесь', 'mixtures':'смесь',
+    'impurity':'примесь', 'impurities':'примесь', 'radial':'радиальный', 'axial':'осевой',
+    'compression':'сжатие', 'force':'усилие', 'tightening':'затяжка', 'travel':'перемещение',
+    'rotational':'вращение', 'rotation':'поворот', 'supply':'питание', 'concentration':'концентрация',
+    'fraction':'доля', 'angle':'угол', 'number':'количество', 'count':'количество',
+    'warm-up':'прогрев', 'warmup':'прогрев', 'start-up':'запуск', 'startup':'запуск',
+    'compressor':'компрессор', 'turbine':'турбина', 'sensor':'датчик', 'sensors':'датчик',
+    'cable':'кабель', 'housing':'корпус', 'seal':'уплотнение', 'piston':'поршень',
+    'cylinder':'цилиндр', 'gearbox':'редуктор', 'circuit':'цепь', 'relay':'реле',
+    'fan':'вентилятор', 'connector':'разъем', 'drive':'привод',
+    'shutdown':'остановка', 'shut-down':'остановка', 'flow':'расход',
+})
+ATTRIBUTE_PHRASES = {
+    'rotational speed':'частота', 'rotation frequency':'частота', 'flow rate':'расход',
+    'tightening torque':'момент затяжки', 'compression force':'усилие',
+    'number of cycles':'количество', 'cycle count':'количество', 'warm-up duration':'продолжительность',
+}
+
 STOP = set('the a an of for to is are be been being shall must should may can will it its this that these those '
            'has have with and or every each once per at than no not more less exceeding required permitted '
            'prohibited allowed mandatory optional interval'.split())
 # Bound words are removed from entity keys, never from the source text/condition.
 ENTITY_STOP = STOP | {'least','most','up','from','between','within','on','in','by','maximum','minimum',
-                      'inspection','check','inspect','replacement','replace','control','periodic','periodically','within','following','exceed','exceeds','exceeding','equal','equals','equaling','approximately','shall','must'}
+                      'inspection','check','inspect','replacement','replace','control','periodic','periodically','rate','within','following','exceed','exceeds','exceeding','equal','equals','equaling','approximately','shall','must'}
 ATTRS = {k: nlp.ATTRIBUTES.get(v, v) for k,v in WORDS.items() if v in nlp.ATTRIBUTES}
 ATTRS.update({'interval':'периодичность','periodicity':'периодичность','life':'ресурс','flow':'расход',
               'status':'состояние','material':'материал','mode':'режим'})
@@ -68,12 +95,15 @@ def canonical_tokens(text, *, entity=False):
     return sorted(set(x for x in result if x not in nlp.STOP and not re.fullmatch(r'\d+(?:[.,]\d+)?',x)))
 
 
-def attribute(text):
+def attribute(text, dim=None):
+    for phrase, canon in ATTRIBUTE_PHRASES.items():
+        if re.search(r'\b'+re.escape(phrase)+r'\b',text,re.I) and nlp.attr_fits(canon,dim):
+            return canon
     for token,_,_ in nlp.tokens(text):
         low=token.lower()
-        if low in ATTRS:return ATTRS[low]
+        if low in ATTRS and nlp.attr_fits(ATTRS[low],dim):return ATTRS[low]
         canon=nlp.lemma(token)
-        if canon in nlp.ATTRIBUTES:return nlp.ATTRIBUTES[canon]
+        if canon in nlp.ATTRIBUTES and nlp.attr_fits(nlp.ATTRIBUTES[canon],dim):return nlp.ATTRIBUTES[canon]
     return text.casefold().strip()
 
 
@@ -138,7 +168,7 @@ def extract_english(doc,fr):
             stop=CONDITION.search(right)
             left=clean(right.split(',',1)[1] if ',' in right and stop else (right[:stop.start()] if stop else right))
         if not left and fr.section:left=fr.section
-        at=attribute(left)
+        at=attribute(left,v['unit'].dim)
         if re.search(r'\bwithin\s*$',s[:v['start']],re.I):
             at='срок'
             right=s[v['end']:]
@@ -150,11 +180,13 @@ def extract_english(doc,fr):
         ent=canonical_tokens(left,entity=True)
         unit_words=set(canonical_tokens(v.get('unit_raw','')))
         ent=[word for word in ent if word not in unit_words]
-        ent=[x for x in ent if x!=at and x not in {'интервал','периодичность','рабочий','номинальный','максимальный','минимальный'}]
+        ent=[x for x in ent if x!=nlp.lemma(at) and x!=at and x not in {'интервал','периодичность','рабочий','номинальный','максимальный','минимальный'}]
         # Periodic task is part of identity: replacement and inspection are not interchangeable.
         if at=='периодичность':
             action=next((WORDS[x] for x in ['replacement','replace','inspection','inspect','check'] if re.search(r'\b'+x+r'\b',s,re.I)),None)
             if action:ent.append(action)
+        if at=='момент затяжки':ent=[x for x in ent if x not in {'момент','затяжка'}]
+        if at=='частота':ent=[x for x in ent if x!='скорость']
         if not ent:continue
         lo,hi,num=_interval(v)
         raw=s[v['bstart']:v['end']]
@@ -261,3 +293,39 @@ def enum_replacement(winner,loser):
               ({'включено':'enabled','выключено':'disabled'},{'enabled','disabled'}),
               ({'включено':'on','выключено':'off'},{'on','off'})]
     return next((mapping[value] for mapping,labels in families if current in labels and value in mapping),None)
+
+
+def comparison_attribute(claim):
+    """Percent/ppm concentration is comparable with a fraction only in the same substance context."""
+    attr=claim.key_attr
+    if claim.dim=='percent' and attr in {'концентрация','содержание','доля'}:
+        return 'доля'
+    return attr
+
+
+def comparison_entity(claim):
+    """Remove parameter scaffolding, never object identity, position or operating qualifiers."""
+    keys=set()
+    for word in claim.key_entity:
+        keys.update(nlp.expand_lemmas(word))
+    attr=comparison_attribute(claim)
+    redundant={
+        'объём':{'объем'}, 'ток':{'сила','ток'}, 'доля':{'доля','концентрация','содержание'},
+        'момент затяжки':{'момент','затяжка'}, 'расход':{'расход','rate'},
+    }.get(attr,set())
+    if claim.modification:
+        redundant=redundant | {'модификация',claim.modification.casefold()}
+    return keys-redundant
+
+
+def condition_phases(claim):
+    """Explicit event phase must survive set-subset matching of ordinary condition words."""
+    text=claim.condition.casefold()
+    events=set(canonical_tokens(text)) & {'запуск','остановка','прогрев'}
+    if not events:return {}
+    if re.search(r'\b(?:before|prior to|перед|до)\b',text):phase='before'
+    elif re.search(r'\b(?:after|после)\b',text):phase='after'
+    elif re.search(r'\b(?:during|under|on|при|во время)\b',text):phase='during'
+    else:return {}
+    excluded=bool(re.search(r'\b(?:except|unless|кроме|not during)\b',text))
+    return {event:(phase,excluded) for event in events}

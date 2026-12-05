@@ -83,9 +83,12 @@ def _same_indicator(a: Claim, b: Claim) -> bool:
         small, big = (ta, tb) if len(ta) <= len(tb) else (tb, ta)
         # «время защитного действия (переносного) дымозащитного капюшона» — одно лишнее уточняющее слово
         return ta == tb or (len(small) >= 3 and small <= big and len(big - small) <= 1)
-    if _attr_canon(a) != _attr_canon(b):
+    from .english import is_english, comparison_attribute, comparison_entity
+    bilingual = is_english(a.quote) or is_english(b.quote)
+    attr_a,attr_b = (comparison_attribute(a),comparison_attribute(b)) if bilingual else (_attr_canon(a),_attr_canon(b))
+    if attr_a != attr_b:
         return False
-    ea, eb = set(a.key_entity), set(b.key_entity)
+    ea, eb = (comparison_entity(a),comparison_entity(b)) if bilingual else (set(a.key_entity),set(b.key_entity))
     if a.key_ids and b.key_ids and a.key_ids != b.key_ids:
         return False   # разные обозначения изделий (подшипник 6-3056204 и 6-3056204У — разные объекты)
     if not ea or not eb:
@@ -97,7 +100,12 @@ def _same_indicator(a: Claim, b: Claim) -> bool:
     if a.doc_id == b.doc_id and a.kind == "numeric":
         # внутри документа — только при явном параметре, разных фрагментах и совпадении объекта
         # (допускается одно лишнее слово: «циклов торможения при испытаниях» / «циклов торможения»)
-        if not (a.attr_known and b.attr_known) or a.frag_id == b.frag_id or a.multi or b.multi:
+        # A named bilingual counterpart can corroborate a dimension-derived attribute only
+        # when the object code AND canonical object agree. Internal findings still require an expert.
+        named = a.attr_known and b.attr_known
+        if bilingual and a.key_ids and a.key_ids == b.key_ids and ea == eb:
+            named = named or a.attr_known or b.attr_known
+        if not named or a.frag_id == b.frag_id or a.multi or b.multi:
             return False
         if ea == eb:
             return len(ea) >= 1
@@ -220,6 +228,11 @@ def condition_relation(a: Claim, b: Claim) -> str:
     """same | specific (одно общее, другое частное) | different"""
     if a.modification and b.modification and a.modification != b.modification:
         return "different"
+    from .english import is_english, condition_phases
+    if is_english(a.quote) or is_english(b.quote):
+        pa,pb = condition_phases(a),condition_phases(b)
+        if any(pa[event] != pb[event] for event in pa.keys() & pb.keys()):
+            return "different"
     ka, kb = set(a.condition_key), set(b.condition_key)
     if not ka and not kb:
         return "same"
@@ -1018,6 +1031,14 @@ def _mk_conflict(a: Claim, b: Claim | None, ctype: str, group: str, docs: dict, 
                  explanation: str, rd: float | None = None, modality_pair=None, proposal_value: str | None = None,
                  note: str = "", value_from: Claim | None = None, sev_override: str | None = None,
                  info_proposal: str | None = None, expert_question: str | None = None) -> dict:
+    # A translated concentration/fraction can share units while its denominator remains unspecified.
+    # Surface the discrepancy, but do not auto-unify a mass/volume basis by document priority.
+    if b and a.kind == b.kind == "numeric" and a.dim == b.dim == "percent" and a.key_attr != b.key_attr:
+        from .english import is_english, comparison_attribute
+        if (is_english(a.quote) or is_english(b.quote)) and comparison_attribute(a) == comparison_attribute(b):
+            rule,winner = "expert_required",None
+            expert_question = "По какой основе рассчитаны доля и концентрация: масса, объём или другой показатель? Подтвердите сопоставимость."
+            explanation = "Для сопоставления доли и концентрации требуется подтвердить основу расчёта. " + explanation
     sev = sev_override or severity(ctype, group, rd, modality_pair)
     uncertain_scope = b and rule == "expert_required" and (
         not a.scope_known or not b.scope_known or bool(a.modification) != bool(b.modification)
