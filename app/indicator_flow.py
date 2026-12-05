@@ -145,7 +145,8 @@ def occurrence(doc, spec, catalog_key, row, chunk_start, text):
 
 def run(docs, backend, collection_batch_size=None):
     if collection_batch_size is None:
-        configured = os.environ.get("LLM_COLLECTION_BATCH_SIZE", "1")
+        default_batch_size = "4" if backend == "openai_compat" and llm.is_mai_qwen() else "1"
+        configured = os.environ.get("LLM_COLLECTION_BATCH_SIZE", default_batch_size)
         collection_batch_size = int(configured) if configured in {"1", "2", "3", "4"} else 1
     with llm.request_metrics() as transport:
         claims, catalog, workflow = _run(docs, backend, max(1, collection_batch_size))

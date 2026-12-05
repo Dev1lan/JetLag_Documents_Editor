@@ -71,6 +71,9 @@ def test_rate_limit_with_short_retry_reports_usage(tmp_path, monkeypatch, base_u
 
     monkeypatch.setenv("LLM_BASE_URL", base_url)
     monkeypatch.setenv("LLM_MODEL", model)
+    monkeypatch.delenv("LLM_COLLECTION_BATCH_SIZE", raising=False)
+    _, _, workflow = indicator_flow.run([], "openai_compat")
+    assert workflow["collection_batch_size"] == (4 if expected_options else 1)
     monkeypatch.setattr(llm, "CACHE_DIR", tmp_path / "cache")
     monkeypatch.setattr(llm.urllib.request, "urlopen", request)
     monkeypatch.setattr(llm, "sleep", waits.append)

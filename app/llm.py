@@ -158,8 +158,13 @@ def resolve_backend(requested: str | None = None) -> str:
     return req
 
 
-def _openai_options(base_url: str, model: str) -> dict:
-    if model == "qwen3.8-27b" and urlsplit(base_url).hostname == "ai.itmai.ru":
+def is_mai_qwen() -> bool:
+    return (os.environ.get("LLM_MODEL") == "qwen3.8-27b"
+            and urlsplit(os.environ.get("LLM_BASE_URL", "")).hostname == "ai.itmai.ru")
+
+
+def _openai_options() -> dict:
+    if is_mai_qwen():
         return {"chat_template_kwargs": {"enable_thinking": False}}
     return {}
 
@@ -171,7 +176,7 @@ def _cache_path(backend: str, kind: str, payload: str, version: str | None = Non
         "claude_cli": (CLI_MODEL,),
     }.get(backend)
     if backend == "openai_compat":
-        options = _openai_options(provider[0] or "", provider[1] or "")
+        options = _openai_options()
         if options:
             provider = (*provider, options)
     h = hashlib.sha256(json.dumps([version or PROMPT_VERSION, kind, provider, payload]).encode()).hexdigest()[:24]
@@ -230,7 +235,7 @@ def _complete(backend: str, system: str, user: str, timeout: int = 600) -> str:
         url = base + ("/chat/completions" if base.endswith("/v1") else "/v1/chat/completions")
         body = json.dumps({"model": model, "temperature": 0,
                            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                           **_openai_options(base, model)}).encode()
+                           **_openai_options()}).encode()
         headers = {"Content-Type": "application/json"}
         if os.environ.get("LLM_API_KEY"):
             headers["Authorization"] = f"Bearer {os.environ['LLM_API_KEY']}"
