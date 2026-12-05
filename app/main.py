@@ -26,6 +26,7 @@ from .pipeline import SUPPORTED, list_corpus, run_pipeline
 from .rules import SEV_ORDER
 from .store import Store
 from .verification import verify, signature
+from .recheck_report import build_report
 
 ROOT = Path(__file__).resolve().parent.parent
 WORK = Path(os.environ.get("SBORSHCHIK_WORKSPACE", ROOT / "workspace"))
@@ -644,7 +645,8 @@ def recheck(payload: dict = Body(default={})):
         if backend is not None and backend not in ("rules", "openai_compat"):
             raise ValueError("Выберите режим повторной сверки")
         result, candidate = verify(store, OUTPUT, backend, include_candidate=True)
-        result = privacy.public(result) | {"verification_id": os.urandom(16).hex()}
+        result = privacy.public(result) | {"verification_id": os.urandom(16).hex(),
+                                           "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
         with store.lock:
             if result["signature"] != signature(store, OUTPUT):
                 raise ValueError("Документы или решения изменились. Повторите сверку.")
@@ -653,6 +655,19 @@ def recheck(payload: dict = Body(default={})):
     except (ValueError, llm.LLMError, privacy.PrivacyError) as e:
         raise HTTPException(409, str(e)) from e
     return {"verification": result, "dashboard": dashboard()}
+
+
+def _recheck_report():
+    return build_report(store.all("conflicts"), store.all("claims"), store.all("documents"),
+                        store.last_verification(), current_signature=signature(store, OUTPUT),
+                        reference_doc=((store.last_run() or {}).get("reference") or {}).get("filename"))
+
+
+@app.get("/api/recheck/report")
+def recheck_report():
+    """Экран «Что изменилось после правок»: устранено / осталось / появилось / не проверено."""
+    with store.lock:
+        return privacy.public(_recheck_report())
 
 
 @app.post("/api/continue")
@@ -829,7 +844,8 @@ def _state() -> dict:
             "conflicts": sorted(store.all("conflicts"), key=lambda c: (-SEV_ORDER[c["severity"]], c["conflict_id"])),
             "notes": store.all("notes"), "decisions": store.decisions(), "edits": store.edits(),
             "run": store.last_run(), "dashboard": dashboard(), "metrics": metrics(),
-            "document_reviews": {d["doc_id"]: d["status"] for d in file_review()["documents"]}}
+            "document_reviews": {d["doc_id"]: d["status"] for d in file_review()["documents"]},
+            "recheck_report": _recheck_report()}
 
 
 @app.get("/api/export/json")

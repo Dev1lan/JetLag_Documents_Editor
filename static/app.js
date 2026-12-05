@@ -44,7 +44,7 @@ function showTab(name, viewerTarget = []) {
   if (location.hash.replace("#", "") !== name) history.replaceState(null, "", "#" + name);
   $$("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   $$(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + name));
-  ({ catalog: loadCatalog, collisions: loadCollisions, dashboard: loadDashboard, journal: loadJournal,
+  return ({ catalog: loadCatalog, collisions: loadCollisions, dashboard: loadDashboard, journal: loadJournal,
      sessions: loadSessions, quality: loadQuality, viewer: () => loadViewer(...viewerTarget), docs: loadDocs })[name]?.();
 }
 
@@ -566,7 +566,9 @@ function bindTip(el, fn) {
 
 // ---------------------------------------------------------------- 4. дашборд
 async function loadDashboard() {
-  const d = await api("/api/dashboard");
+  let d;
+  try { d = await api("/api/dashboard"); }
+  catch (e) { loadChanges(); $("#progressPanel").innerHTML = `<div class="empty">Анализ ещё не запускался — начните с шага 1 «Документы».</div>`; return; }
   state.recheck = d.verification;
   const mode = $("#recheckMode");
   if (state.recheckSession !== d.run.session_id) {
@@ -589,9 +591,9 @@ async function loadDashboard() {
     ${(d.verification?.workflow?.manual_review || d.workflow?.manual_review || []).map(item =>
       `<div class="card"><b>Ручная проверка · ${esc(item.filename)} ${esc(item.location)}</b><p>${esc(item.reason)}</p>
         ${item.quote ? `<blockquote>${esc(item.quote)}</blockquote><p>Предложение · ${esc(item.replacement)}</p>` : ""}</div>`).join("")}
-    ${d.verification ? `<details><summary>Находки повторной сверки: ${d.verification.remaining}</summary>${d.verification.conflicts.map(c => {
+    ${d.verification ? `<details id="recheckFindings"><summary>Находки повторной сверки: ${d.verification.remaining}</summary>${d.verification.conflicts.map(c => {
       const cm = Object.fromEntries(d.verification.claims.map(x => [x.claim_id,x]));
-      return `<div class="card"><b>${esc(c.type_label)}</b><p>${esc(c.explanation)}</p>${[c.claim_a,c.claim_b].map(id => cm[id] ? `<p>${esc(cm[id].doc_id)} ${esc(cm[id].location)}: «${esc(cm[id].quote)}»</p><details><summary>Контекст</summary>${esc(cm[id].context)}</details>` : "").join("")}</div>`;
+      return `<div class="card" id="rc-${esc(c.conflict_id)}"><b>${esc(c.type_label)}</b><p>${esc(c.explanation)}</p>${[c.claim_a,c.claim_b].map(id => cm[id] ? `<p>${esc(cm[id].doc_id)} ${esc(cm[id].location)}: «${esc(cm[id].quote)}»</p><details><summary>Контекст</summary>${esc(cm[id].context)}</details>` : "").join("")}</div>`;
     }).join("")}</details>` : ""}
     <div class="muted small">Закрытой считается коллизия, по которой принято, изменено или отклонено предложение. «У эксперта» остаётся открытой. Информационные записи о смене редакции (${d.info}) не учитываются.</div>`;
   // по группам: закрыто / открыто (две серии, фиксированный порядок цветов)
@@ -613,6 +615,7 @@ async function loadDashboard() {
     d.groups.map((x) => `<tr><td>${esc(x.group)}</td><td class="num">${x.indicators}</td><td class="num">${x.with_conflicts}</td><td class="num">${x.conflicts}</td><td class="num">${x.critical}</td><td class="num">${x.closed}</td><td class="num">${x.open}</td></tr>`).join("");
   $("#docStatTbl").innerHTML = `<tr><th>Документ</th><th class="num">Уровень</th><th>Статус</th><th class="num">Утверждений</th><th class="num">Коллизий</th><th class="num">Критичных</th><th class="num">Открыто</th></tr>` +
     d.per_doc.map((x) => `<tr><td><b>${esc(x.doc_id)}</b> ${esc(x.title)}</td><td class="num">${x.priority_level}</td><td>${x.in_force ? "действует" : "не действует"}</td><td class="num">${x.claims}</td><td class="num">${x.conflicts}</td><td class="num">${x.critical}</td><td class="num">${x.open}</td></tr>`).join("");
+  await loadChanges();
 }
 
 // ---------------------------------------------------------------- журнал
@@ -684,9 +687,9 @@ async function renderRRJQuality(m) {
 // ---------------------------------------------------------------- старт
 initFilters();
 loadStatus().then(loadDocs).then(() => {
-  const h = location.hash.replace("#", "");
+  const h = location.hash.replace("#", "") || (MOCK_MODE?.startsWith("recheck") ? "dashboard" : "");
   if (h) showTab(h);
-}).catch((e) => toast("Сервер недоступен: " + e.message));
+}).catch((e) => { toast("Сервер недоступен: " + e.message); if (MOCK_MODE?.startsWith("recheck")) showTab("dashboard"); });
 window.addEventListener("hashchange", () => showTab(location.hash.replace("#", "") || "docs"));
 
 $("#recheckBtn").addEventListener("click", async () => {
@@ -713,3 +716,138 @@ $("#continueBtn").addEventListener("click", async () => {
   } catch (e) { $("#recheckMsg").textContent = e.message; }
   finally { button.disabled = false; }
 });
+
+// ---------------------------------------------------------------- «Что изменилось после правок»
+// Контракт: GET /api/recheck/report. Если эндпоинта нет (404) или сверки не было — экран скрыт.
+// Запасной вариант для показа: ?mock=recheck (полная сверка) или ?mock=recheck-partial (частичная).
+const MOCK_MODE = new URLSearchParams(location.search).get("mock");
+function mockRecheckReport(partial) {
+  // Демо-набор data/demo-recheck: эталон 01-reference.txt п. 3.2 — 12 месяцев.
+  const ref = { doc: "01-reference.txt", clause: "п. 3.2",
+    quote: "Эталон оператора, пункт 3.2\nДля насоса Н-1 модификации А в штатном режиме интервал периодического контроля составляет 12 месяцев." };
+  const fixed = [
+    { id: "CNF-0001", kind: "deadline", kind_label: "Срок", title: "Интервал контроля насоса Н-1", status: "accepted", reference: ref,
+      before: { value: "24 месяца", doc: "02-regulation.txt", clause: "п. 4.2", quote: "Регламент, пункт 4.2\nДля насоса Н-1 модификации А в штатном режиме интервал периодического контроля составляет 24 месяца." },
+      after: { value: "12 месяцев", doc: "02-regulation.txt", clause: "п. 4.2", quote: "Регламент, пункт 4.2\nДля насоса Н-1 модификации А в штатном режиме интервал периодического контроля составляет 12 месяцев." },
+      question: null, reason: null, open_url: "#conflict/CNF-0001" },
+    { id: "CNF-0002", kind: "deadline", kind_label: "Срок", title: "Интервал контроля насоса Н-1 в инструкции", status: "accepted", reference: ref,
+      before: { value: "каждые 18 месяцев", doc: "03-instruction.txt", clause: "п. 7.1", quote: "Инструкция, пункт 7.1\nНасос Н-1 модификации А в штатном режиме контролируют каждые 18 месяцев." },
+      after: { value: "каждые 12 месяцев", doc: "03-instruction.txt", clause: "п. 7.1", quote: "Инструкция, пункт 7.1\nНасос Н-1 модификации А в штатном режиме контролируют каждые 12 месяцев." },
+      question: null, reason: null, open_url: "#conflict/CNF-0002" },
+  ];
+  const cardQuote = "Карта контроля, пункт 2.4\nДля насоса Н-1 в штатном режиме интервал периодического контроля составляет 24 месяца.";
+  const remaining = [{ id: "CNF-0003", kind: "deadline", kind_label: "Срок", title: "Интервал контроля насоса Н-1 в карте контроля", status: "expert", reference: ref,
+    before: { value: "24 месяца", doc: "05-unspecified-modification.txt", clause: "п. 2.4", quote: cardQuote },
+    after: { value: "24 месяца", doc: "05-unspecified-modification.txt", clause: "п. 2.4", quote: cardQuote },
+    question: "К какой модификации относится требование 05-unspecified-modification.txt, п. 2.4: к модификации А (тогда 12 месяцев) или Б?", reason: null, open_url: "#conflict/CNF-0003" }];
+  const fresh = [{ id: "CNF-0004", kind: "deadline", kind_label: "Срок", title: "Интервал контроля насоса Н-1 модификации Б", status: "open", reference: null, before: null,
+    after: { value: "36 месяцев", doc: "02-regulation.txt", clause: "п. 4.2", quote: "Для насоса Н-1 модификации Б интервал периодического контроля составляет 36 месяцев." },
+    sides: [
+      { value: "36 месяцев", doc: "02-regulation.txt", clause: "п. 4.2", quote: "Для насоса Н-1 модификации Б интервал периодического контроля составляет 36 месяцев." },
+      { value: "24 месяца", doc: "04-program-mod-b.txt", clause: "п. 1.3", quote: "Программа для модификации Б, пункт 1.3\nИнтервал периодического контроля насоса Н-1 модификации Б — 24 месяца." }],
+    question: null, reason: null, open_url: "#recheck-conflict/CNF-0004" }];
+  const unchecked = partial ? [{ ...fixed[1], after: null, question: null,
+    reason: "Копия не перепроверена: провайдер ИИ недоступен, сверка оборвалась. Правка не засчитана как устранённая." }] : [];
+  const fixedShown = partial ? fixed.slice(0, 1) : fixed;
+  return { available: true, mode: partial ? "partial" : "full",
+    mode_label: partial ? "Сверка прошла частично: 1 случай не проверен" : "Сверка прошла по всем случаям",
+    checked_at: new Date().toISOString(), mock: true,
+    summary: { fixed: fixedShown.length, remaining: remaining.length, new: fresh.length, unchecked: unchecked.length },
+    fixed: fixedShown, remaining, new: fresh, unchecked };
+}
+async function fetchRecheckReport() {
+  if (MOCK_MODE === "recheck" || MOCK_MODE === "recheck-partial") return mockRecheckReport(MOCK_MODE === "recheck-partial");
+  try {
+    const r = await fetch("/api/recheck/report");
+    if (!r.ok) return null;                      // 404 — эндпоинта ещё нет, экран не показываем
+    return await r.json();                       // available:false + reason — показываем причину и кнопку
+  } catch (_) { return null; }
+}
+const plural = (n, one, few, many) => {
+  const m10 = n % 10, m100 = n % 100;
+  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? few : many;
+};
+function chQuote(cls, head, q) {
+  if (!q) return "";
+  return `<div class="ch-q ${cls}"><div class="h">${esc(head)}</div>
+    <blockquote>${q.quote ? "«" + esc(q.quote) + "»" : esc(q.value || "—")}</blockquote>
+    <div class="src">${esc([q.doc, q.clause].filter(Boolean).join(" · "))}${q.value && q.quote ? ` · значение: <b>${esc(q.value)}</b>` : ""}</div></div>`;
+}
+const chStatus = (it) => it.status ? ` ${stBadge(it.status)}` : "";
+function chSides(it) {
+  return (it.sides || []).filter(Boolean).map((x, i) => chQuote(i ? "before" : "after", `Сторона ${i ? "Б" : "А"}`, x)).join("");
+}
+function chFixedItem(it) {
+  const b = it.before?.value, a = it.after?.value;
+  return `<details class="ch-item"><summary>
+      <span class="ttl"><span class="kind">${esc(it.kind_label || "")}${chStatus(it)}</span>${esc(it.title)}</span>
+      ${b || a ? `<span class="ch-delta" aria-label="было ${esc(b || "—")}, стало ${esc(a || "—")}"><s>${esc(b || "—")}</s><span class="arr" aria-hidden="true">→</span><span class="to">${esc(a || "—")}</span></span>` : ""}
+      <span class="chev"><span class="o">Подробнее ▾</span><span class="c">Свернуть ▴</span></span></summary>
+    <div class="ch-body">${chQuote("before", "Было", it.before)}${chQuote("after", "Стало", it.after)}${chQuote("ref", "Эталон", it.reference)}</div></details>`;
+}
+function chOpenItem(it, btnLabel, primary) {
+  const quotes = it.sides?.length ? chSides(it) + chQuote("ref", "Эталон", it.reference)
+    : chQuote("before", "Было", it.before) + chQuote("after", "Сейчас в копии", it.after) + chQuote("ref", "Эталон", it.reference);
+  return `<div class="ch-item"><div class="ch-row"><span class="ttl"><span class="kind">${esc(it.kind_label || "")}${chStatus(it)}</span>${esc(it.title)}</span>
+      ${it.before?.value || it.after?.value ? `<span class="ch-delta">${esc((it.after || it.before).value)}</span>` : ""}</div>
+    ${it.question || it.reason ? `<div class="ch-question"><p>${[it.question ? `<b>Нужно решить:</b> ${esc(it.question)}` : "", it.reason ? `<span class="ch-reason">${esc(it.reason)}</span>` : ""].filter(Boolean).join("<br>")}</p></div>` : ""}
+    <div class="ch-question">${it.before || it.after || it.reference ? `<details ${it.sides?.length ? "open" : ""}><summary>Цитаты</summary><div class="ch-body" style="padding:12px 0 0">${quotes}</div></details>` : "<span></span>"}
+      <button class="${primary ? "primary" : ""}" data-open="${esc(it.open_url || "")}" data-cid="${esc(it.id)}">${esc(btnLabel)}</button></div></div>`;
+}
+async function loadChanges() {
+  const box = $("#changes");
+  const rep = await fetchRecheckReport();
+  if (!rep) { box.hidden = true; box.innerHTML = ""; return; }
+  if (!rep.available) {
+    const canRun = !$("#recheckBtn").disabled;
+    box.innerHTML = `<div class="changes-head"><div><h2 id="changesTitle">Что изменилось после правок</h2>
+      <div class="meta">${esc(rep.reason || "Повторной сверки ещё не было")}</div></div></div>
+      ${canRun ? `<button class="primary" id="changesRecheck">Сверить копии заново</button>` : `<p class="muted">Сначала запустите анализ и внесите правки в копии.</p>`}`;
+    box.hidden = false;
+    if ($("#changesRecheck")) $("#changesRecheck").onclick = () => $("#recheckBtn").click();
+    return;
+  }
+  const s = rep.summary || {};
+  const n = (k) => s[k] ?? (rep[k] || []).length;
+  const partial = rep.mode === "partial";
+  const when = rep.checked_at ? new Date(rep.checked_at).toLocaleString("ru-RU", { dateStyle: "medium", timeStyle: "short" }) : "";
+  const block = (key, title, items, render, empty) => `<section class="ch-block ${key}" id="ch-${key}" aria-labelledby="ch-${key}-h">
+      <h3 id="ch-${key}-h"><span class="dot" aria-hidden="true"></span>${title}: ${items.length}</h3>
+      ${items.length ? items.map(render).join("") : `<div class="none">${empty}</div>`}</section>`;
+  const sumCard = (key, label) => `<a class="${key}" href="#ch-${key}"><b>${n(key)}</b>${label}</a>`;
+  box.innerHTML = `<div class="changes-head"><div><h2 id="changesTitle">Что изменилось после правок</h2>
+      <div class="meta">${esc(rep.mode_label || (partial ? "Сверка прошла частично" : "Сверка прошла полностью"))}${when ? " · " + esc(when) : ""}</div></div>
+      ${rep.mock ? `<span class="mock-flag">Демонстрационные данные</span>` : ""}</div>
+    ${partial ? `<div class="partial-banner" role="alert"><span class="ic" aria-hidden="true">!</span><div><b>Сверка прошла частично</b>
+      Не проверено: ${n("unchecked")} ${plural(n("unchecked"), "случай", "случая", "случаев")}. ${n("unchecked") === 1 ? "Он остаётся открытым" : "Они остаются открытыми"} — результат по ${n("unchecked") === 1 ? "нему" : "ним"} не засчитан.</div></div>` : ""}
+    <div class="ch-summary">${sumCard("fixed", "устранено")}${sumCard("remaining", "осталось")}${sumCard("new", "появилось")}${partial ? sumCard("unchecked", "не проверено") : ""}</div>
+    ${block("fixed", "Устранено", rep.fixed || [], chFixedItem, "Ни одна коллизия не устранена.")}
+    ${block("remaining", "Осталось", rep.remaining || [], (it) => chOpenItem(it, "Продолжить работу", true), "Открытых находок нет.")}
+    ${block("new", "Появилось", rep.new || [], (it) => chOpenItem(it, "Открыть на ревью", false), "Повторная сверка новых коллизий не нашла.")}
+    ${partial ? block("unchecked", "Не проверено", rep.unchecked || [], (it) => chOpenItem(it, "Открыть", false), "—") : ""}`;
+  box.hidden = false;
+  $$("#changes [data-open]").forEach((b) => b.addEventListener("click", () => openConflictFromReport(b.dataset.cid, b.dataset.open)));
+}
+async function openConflictFromReport(cid, url) {
+  if ((url || "").startsWith("#recheck-conflict/")) {
+    const rid = url.slice("#recheck-conflict/".length);
+    await showTab("dashboard");               // дождаться перерисовки панели, иначе раскрытый список затрётся
+    const det = $("#recheckFindings"); if (det) det.open = true;
+    const el = document.getElementById("rc-" + rid);
+    if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.classList.add("flash-card"); setTimeout(() => el.classList.remove("flash-card"), 2500); }
+    else toast(`Находка ${rid} есть только в отчёте повторной сверки — откройте «Находки повторной сверки»`);
+    return;
+  }
+  const id = (url || "").startsWith("#conflict/") ? url.slice("#conflict/".length) : cid;
+  let conf = null;
+  try { conf = (await api("/api/conflicts")).find((c) => c.conflict_id === id); } catch (_) { /* нет данных */ }
+  state.reviewDoc = null; $("#fDoc").value = "";
+  if (conf) state.currentInd = conf.indicator_id;
+  showTab("collisions");
+  if (!conf) { toast(`Карточка ${id} не найдена в текущем проходе — откройте её в списке`); return; }
+  for (let i = 0; i < 20; i++) {
+    const el = document.getElementById("c-" + id);
+    if (el) { el.scrollIntoView({ block: "start", behavior: "smooth" }); el.classList.add("flash-card"); setTimeout(() => el.classList.remove("flash-card"), 2500); return; }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+}

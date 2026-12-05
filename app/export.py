@@ -66,7 +66,49 @@ def export_json(state: dict) -> dict:
             "run": state.get("run"), "documents": docs, "indicators": state["indicators"], "claims": claims,
             "conflicts": conflicts, "compatible": state.get("notes", []), "decisions": state.get("decisions", []),
             "edits": state.get("edits", []), "metrics": state.get("metrics"), "dashboard": state.get("dashboard"),
-            "document_reviews": state.get("document_reviews", {}), "rechecks": state.get("rechecks", [])}
+            "document_reviews": state.get("document_reviews", {}), "rechecks": state.get("rechecks", []),
+            "recheck_report": state.get("recheck_report")}
+
+
+RECHECK_GROUPS = (("fixed", "Устранено"), ("remaining", "Осталось"), ("new", "Появилось"), ("unchecked", "Не проверено"))
+
+
+def _side_text(side):
+    if not side:
+        return ""
+    where = " · ".join(x for x in (side.get("doc"), side.get("clause")) if x)
+    return f"{where}: «{side.get('quote') or side.get('value') or ''}»"
+
+
+def recheck_report_lines(report):
+    """Раздел «Что изменилось после правок»: [(заголовок группы, [строки])] для HTML и DOCX."""
+    if not report or not report.get("available"):
+        return []
+    groups = []
+    for key, label in RECHECK_GROUPS:
+        items = report.get(key) or []
+        if not items and key == "unchecked":
+            continue
+        lines = []
+        for it in items:
+            before, after = it.get("before"), it.get("after")
+            head = it.get("title") or it.get("id")
+            if before and after and key == "fixed":
+                head += f": {before.get('value')} → {after.get('value')}"
+            parts = [f"{it.get('id')} · {head}"]
+            if before:
+                parts.append("До: " + _side_text(before))
+            if after:
+                parts.append(("Сейчас: " if key != "fixed" else "После: ") + _side_text(after))
+            if it.get("reference"):
+                parts.append("Эталон: " + _side_text(it["reference"]))
+            if it.get("question"):
+                parts.append("Нужно решить: " + it["question"])
+            if it.get("reason"):
+                parts.append(it["reason"])
+            lines.append(parts)
+        groups.append((f"{label}: {len(items)}", lines))
+    return groups
 
 
 def _with_passports(state):
@@ -228,6 +270,15 @@ mark{{background:#fde68a}}.sev-critical{{color:#b91c1c;font-weight:600}}.sev-hig
         out.append(f"<h2>Повторная сверка</h2><p>{_e(dash.get('resolution_label'))} · {_e(_recheck_mode(verification))}</p>")
         for finding in verification.get("conflicts", []):
             out.append(f"<p>{_e(finding.get('explanation'))}</p>")
+    report = state.get("recheck_report")
+    if report and report.get("available"):
+        out.append(f"<h2>Что изменилось после правок</h2><p><b>{_e(report.get('mode_label'))}</b>"
+                   f" · {_e(report.get('checked_at') or '')}</p>")
+        for title, lines in recheck_report_lines(report):
+            out.append(f"<h3>{_e(title)}</h3><ul>")
+            for parts in lines:
+                out.append("<li><b>" + _e(parts[0]) + "</b>" + "".join(f"<br>{_e(p)}" for p in parts[1:]) + "</li>")
+            out.append("</ul>")
     if state.get("edits"):
         out.append("<h2>Сохранённые копии</h2><ul>")
         for edit in state["edits"]:
@@ -336,6 +387,16 @@ def export_docx(state: dict, path) -> None:
     if dash.get("verification"):
         d.add_heading("Повторная сверка", 1)
         d.add_paragraph(f"{dash.get('resolution_label')} · {_recheck_mode(dash['verification'])}")
+    report = state.get("recheck_report")
+    if report and report.get("available"):
+        d.add_heading("Что изменилось после правок", 1)
+        d.add_paragraph(f"{report.get('mode_label')} · {report.get('checked_at') or ''}")
+        for title, lines in recheck_report_lines(report):
+            d.add_heading(title, 2)
+            for parts in lines:
+                d.add_paragraph(parts[0], style="List Bullet")
+                for p in parts[1:]:
+                    d.add_paragraph(p)
     decs = state.get("decisions", [])
     if decs:
         d.add_heading("Журнал решений", 1)

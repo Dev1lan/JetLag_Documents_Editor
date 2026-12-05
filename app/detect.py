@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+from functools import lru_cache
+
 import itertools
 import math
 import re
@@ -758,6 +760,7 @@ def _cond_covered(a: Claim, b: Claim) -> bool:
     return len(cs & rs) / len(cs) >= 0.6
 
 
+@lru_cache(maxsize=50000)
 def _is_state(lemma: str) -> bool:
     p = nlp.morph().parse(lemma)[0]
     return p.tag.POS in ("ADJF", "PRTF") and lemma not in _ABBR_LEMMAS

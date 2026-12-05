@@ -8,33 +8,44 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+<a class="skip" href="#main">Перейти к содержимому</a>
 <header class="top">
   <div class="brand">
-    <div class="logo" aria-hidden="true">СП</div>
+    <span class="logo" aria-hidden="true"></span>
     <div>
-      <h1 class="brand-name">Сборщик правок</h1>
+      <div class="brand-name">Сборщик правок</div>
       <div class="brand-sub">Сверка технической документации</div>
     </div>
   </div>
-  <div class="header-tools"><label class="theme-label" for="themeSelect">Тема
-    <select id="themeSelect"><option value="system">Системная</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label>
-    <div class="run-info" id="runInfo">Анализ ещё не запускался</div></div>
+  <div class="header-tools">
+    <div class="run-info" id="runInfo">Анализ ещё не запускался</div>
+    <label class="theme-label" for="themeSelect"><span class="sr">Тема</span>
+    <select id="themeSelect" aria-label="Тема оформления"><option value="system">Тема: системная</option><option value="light">Тема: светлая</option><option value="dark">Тема: тёмная</option></select></label>
+  </div>
 </header>
 
-<nav class="tabs" id="tabs" aria-label="Разделы приложения">
-  <button data-tab="docs" class="active">Документы</button>
-  <button data-tab="catalog">Показатели</button>
-  <button data-tab="collisions">Коллизии и решения</button>
-  <button data-tab="viewer">Текст документа</button>
-  <button data-tab="dashboard">Дашборд</button>
-  <button data-tab="journal">Журнал и экспорт</button>
-  <button data-tab="sessions">Сессии</button>
-  <button data-tab="quality">Качество</button>
+<nav class="tabs" id="tabs" aria-label="Шаги работы и разделы">
+  <div class="steps" role="list">
+    <button data-tab="docs" class="active" role="listitem"><span class="n">1</span><span class="t">Документы<small>загрузка и анализ</small></span></button>
+    <button data-tab="collisions" role="listitem"><span class="n">2</span><span class="t">Согласование<small>решения по файлам</small></span></button>
+    <button data-tab="journal" role="listitem"><span class="n">3</span><span class="t">Правки<small>копии и экспорт</small></span></button>
+    <button data-tab="dashboard" role="listitem"><span class="n">4</span><span class="t">Сверка и итог<small>что изменилось</small></span></button>
+  </div>
+  <div class="more" aria-label="Справочные разделы">
+    <button data-tab="catalog">Показатели</button>
+    <button data-tab="viewer">Текст документа</button>
+    <button data-tab="sessions">Сессии</button>
+    <button data-tab="quality">Качество</button>
+  </div>
 </nav>
 
-<main>
+<main id="main" tabindex="-1">
   <!-- 1. Документы -->
   <section id="tab-docs" class="tab active">
+    <div class="hero">
+      <h1>Найдём расхождения<br>в документации</h1>
+      <p class="lead">Выберите комплект или загрузите свои файлы, запустите анализ, затем согласуйте правки по каждому файлу и сверьте исправленные копии.</p>
+    </div>
     <div class="grid2">
       <div class="panel">
         <h2>Набор документов</h2>
@@ -91,6 +102,10 @@
 
   <!-- 3. Коллизии -->
   <section id="tab-collisions" class="tab">
+    <div class="section-head">
+      <h1>Согласование</h1>
+      <p class="lead">Пройдите файлы по очереди: примите, измените или отклоните предложение по каждой коллизии, затем внесите принятые правки в копии.</p>
+    </div>
     <div class="panel" id="fileReview"></div>
     <div class="filters">
       <select id="fType"><option value="">Все типы</option></select>
@@ -120,15 +135,21 @@
 
   <!-- 4. Дашборд -->
   <section id="tab-dashboard" class="tab">
-    <div class="kpis" id="kpis"></div>
-    <div class="btnrow">
+    <div class="section-head">
+      <h1>Сверка и итог</h1>
+      <p class="lead">Повторно сверьте исправленные копии — система покажет, что устранено, что осталось и что появилось.</p>
+    </div>
+    <div class="btnrow recheck-row">
       <label for="recheckMode">Режим повторной сверки</label>
       <select id="recheckMode"><option value="rules">Без ИИ — правила</option><option value="openai_compat">С ИИ — Qwen</option></select>
       <button id="recheckBtn" class="primary">Повторно сверить исправленные копии</button>
-      <button id="continueBtn" class="primary" hidden>Продолжить работу с исправленными копиями</button>
+      <button id="continueBtn" hidden>Продолжить работу с исправленными копиями</button>
     </div>
     <p id="recheckMsg" class="muted" role="status"></p>
+    <section id="changes" class="changes" hidden aria-labelledby="changesTitle"></section>
+    <h2 class="block-title">Ход ревью</h2>
     <div class="panel" id="progressPanel"></div>
+    <div class="kpis" id="kpis"></div>
     <div class="grid2">
       <div class="panel"><h3>Коллизии по группам показателей</h3><div id="chartGroups" class="chart"></div></div>
       <div class="panel"><h3>Коллизии по типам</h3><div id="chartTypes" class="chart"></div></div>
@@ -142,8 +163,12 @@
 
   <!-- Журнал -->
   <section id="tab-journal" class="tab">
+    <div class="section-head">
+      <h1>Правки и экспорт</h1>
+      <p class="lead">Исправленные копии документов, журнал решений и отчёты. Затем переходите к шагу 4 — повторной сверке.</p>
+    </div>
     <div class="panel">
-      <h2>Экспорт</h2>
+      <h2>Отчёты</h2>
       <div class="btnrow">
         <a class="btn" href="/api/export/html" target="_blank">Отчёт HTML</a>
         <a class="btn" href="/api/export/html?download=1">Скачать HTML</a>

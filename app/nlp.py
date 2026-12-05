@@ -141,6 +141,7 @@ def content_lemmas(text: str, drop: set[str] | None = None) -> list[str]:
     return out
 
 
+@lru_cache(maxsize=50000)
 def is_participle(word: str) -> bool:
     if re.search(r"[аяеё]нн(?:ый|ая|ое|ые|ого|ых|ому|ым|ой|ую|ыми)$", word.lower()):
         return True   # страдательные причастия pymorphy часто размечает как прилагательные («установленных»)

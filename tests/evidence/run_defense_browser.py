@@ -96,6 +96,9 @@ with TemporaryDirectory(prefix="defense-browser-") as work, ThreadingHTTPServer(
             page.locator("#recheckBtn").click()
             expect(page.locator("#recheckMsg")).to_contain_text("осталось 1")
             expect(page.locator("#recheckMsg")).to_contain_text("Без ИИ")
+            expect(page.locator("#changes")).to_contain_text("Устранено")
+            report = page.request.get(url + "/api/recheck/report").json()
+            assert report["summary"] == {"fixed": 2, "remaining": 1, "new": 0, "unchecked": 0}
             page.locator("#continueBtn").click()
             expect(page.locator("#tab-collisions")).to_be_visible()
             expect(page.locator("#indDetail")).to_contain_text("Не указана модификация")
@@ -129,6 +132,9 @@ with TemporaryDirectory(prefix="defense-browser-") as work, ThreadingHTTPServer(
             expect(page.locator("#sessionsTbl")).to_contain_text("С ИИ — qwen3.8-27b")
             previous = page.request.get(url + "/api/sessions/1").json()
             assert len(previous["decisions"]) == 2 and previous["dashboard"]["verification"]["remaining"] == 1
+            for name in ("docs", "collisions", "journal", "dashboard", "catalog", "viewer", "sessions", "quality"):
+                page.locator(f"[data-tab={name}]").click()
+                expect(page.locator(f"#tab-{name}")).to_be_visible()
             assert QwenFixture.requests == calls and not errors, errors
             print(f"Chromium: first Qwen-compatible pass, {calls} local requests; 2 copies, restored download, "
                   "rules recheck, second edit without upload, 0 remaining, file review and reference saved, archived history verified.")

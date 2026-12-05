@@ -630,6 +630,8 @@ ROW_UNIT_RE = re.compile(r"^(?P<name>[^|\t]+?)\s*(?:,\s*|\(\s*)(?P<unit>[^,()|\t
 
 def _header_unit_values(sent: str) -> list[dict]:
     """Строка таблицы, где единица стоит в названии параметра: «Наработка ВСУ, ч | 1 420»."""
+    if "|" not in sent and "\t" not in sent:
+        return []   # без разделителя ячеек шаблон не совпадёт, а на длинном предложении он перебирает O(n²)
     m = ROW_UNIT_RE.match(sent)
     if not m:
         return []
@@ -1014,7 +1016,9 @@ def build_registry(docs: list[Document], extra: list[dict] | None = None) -> dic
         for fr in d.fragments:
             if fr.is_header:
                 continue
-            for rx in (CANCEL_BEFORE_RE, CANCEL_AFTER_RE):
+            for rx, cue in ((CANCEL_BEFORE_RE, CANCEL_BEFORE_CUE), (CANCEL_AFTER_RE, CANCEL_AFTER_CUE)):
+                if not cue.search(fr.text):
+                    continue   # дешёвая проверка ключевого слова: полный шаблон начинается с кода и медленный
                 for m in rx.finditer(fr.text):
                     code = re.sub(r"\s+", " ", m.group("code")).strip(" .,;")
                     k = _code_key(code)
@@ -1042,6 +1046,8 @@ CANCEL_BEFORE_RE = re.compile(r"(?:взамен|вместо|отменя\w*|з�
                               r"стандарт\w*|регламент\w*|инструкци\w*)\s+)?" + DOC_CODE, re.I)
 CANCEL_AFTER_RE = re.compile(DOC_CODE + r"\s*,?\s*(?:котор\w+\s+)?(?:утрачива\w+\s+сил\w*|утратил\w*\s+сил\w*|"
                              r"считать\s+утративш\w*|отменя\w*ся|отмен(?:ена|ён|ен|ено)\b|признан\w*\s+утративш\w*)", re.I)
+CANCEL_BEFORE_CUE = re.compile(r"взамен|вместо|отменя|заменя", re.I)
+CANCEL_AFTER_CUE = re.compile(r"утрачива|утратил|утративш|отмен", re.I)
 
 
 # ------------------------------------------------------------------ утверждения от LLM
