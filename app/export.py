@@ -171,7 +171,12 @@ mark{{background:#fde68a}}.sev-critical{{color:#b91c1c;font-weight:600}}.sev-hig
         for item in pending:
             out.append(f"<li>{_e(item.get('filename'))}: {_e(item.get('reason'))}</li>")
         out.append("</ul>")
-    if met.get("applicable"):
+    if met.get("applicable") and met.get("dataset_id", "").startswith("rrj95"):
+        out.append(f"<h2>Качество: {_e(met['dataset_title'])}</h2><p>{_e(met['description'])}</p>"
+                   f"<p>Режим: {_e(met.get('backend'))}. Дата: {_e(met.get('analysis_date'))}. "
+                   f"Ложных находок на контрольных парах: {met['fp']}; пропусков: {met['fn']}. "
+                   f"Выборка частичная; вне разметки: {len(met['unlabelled_findings'])} находок.</p>")
+    elif met.get("applicable"):
         out.append(f"<h2>Метрики качества (размеченный синтетический корпус)</h2><p>Precision {met['precision']:.2f}, "
                    f"Recall {met['recall']:.2f}, F1 {met['f1']:.2f}; верное правило выбора: {met['rule_accuracy']:.0%}; "
                    f"совместимые случаи не помечены как коллизии: {met['compatible_ok']} из {met['compatible_total']}.</p>")
@@ -264,7 +269,11 @@ def export_docx(state: dict, path) -> None:
                     f"Документов: {len(state['documents'])}, показателей: {len(state['indicators'])}, "
                     f"коллизий: {dash.get('conflicts_total', 0)} (критичных {dash.get('critical', 0)}), "
                     f"карточек обработано: {dash.get('closed', 0)}. Ревью завершено: {'да' if dash.get('review_complete') else 'нет'}. {dash.get('resolution_label', 'Устранение не проверено')}.")
-    if met.get("applicable"):
+    if met.get("applicable") and met.get("dataset_id", "").startswith("rrj95"):
+        d.add_paragraph(f"Качество: {met['dataset_title']}. {met['description']} "
+                        f"Режим: {met.get('backend')}; дата: {met.get('analysis_date')}; "
+                        f"ложных находок на контрольных парах: {met['fp']}; пропусков: {met['fn']}.")
+    elif met.get("applicable"):
         d.add_paragraph(f"Метрики на размеченном корпусе: precision {met['precision']:.2f}, recall {met['recall']:.2f}, "
                         f"F1 {met['f1']:.2f}; верное правило: {met['rule_accuracy']:.0%}; совместимые случаи: "
                         f"{met['compatible_ok']} из {met['compatible_total']}.")

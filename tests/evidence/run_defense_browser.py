@@ -2,6 +2,7 @@ import json
 import os
 import socket
 import subprocess
+import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -42,7 +43,7 @@ with TemporaryDirectory(prefix="defense-browser-") as work, ThreadingHTTPServer(
         available.bind(("127.0.0.1", 0))
         port = str(available.getsockname()[1])
     url = f"http://127.0.0.1:{port}"
-    process = subprocess.Popen(["uv", "run", "--locked", "uvicorn", "app.main:app", "--port", port,
+    process = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", port,
                                 "--log-level", "warning"], cwd=ROOT, env=env)
     try:
         until = time.monotonic() + 10
@@ -61,8 +62,10 @@ with TemporaryDirectory(prefix="defense-browser-") as work, ThreadingHTTPServer(
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(url)
             page.locator("#fileInput").set_input_files(sorted((ROOT / "fixtures/demo").glob("*.txt")))
-            expect(page.locator("#uploadMsg")).to_contain_text("5")
+            page.locator("#uploadBtn").click()
+            expect(page.locator("#uploadMsg")).to_contain_text("Файлов: 5")
             page.locator("#backendSel").select_option("openai_compat")
+            page.locator("#analysisDate").fill("2026-12-05")
             page.locator("#referenceFile").fill("01-reference.txt")
             page.locator("#referenceClause").fill("3.2")
             page.locator("#referenceConfirmed").check()
@@ -85,7 +88,7 @@ with TemporaryDirectory(prefix="defense-browser-") as work, ThreadingHTTPServer(
             expect(link).to_be_visible()
             with page.expect_download() as downloaded:
                 link.click()
-            assert "12 месяцев" in Path(downloaded.value.path()).read_text()
+            assert "12 месяцев" in Path(downloaded.value.path()).read_text(encoding="utf-8")
             page.locator("[data-tab=dashboard]").click()
             expect(page.locator("#recheckMode")).to_have_value("openai_compat")
             page.locator("#recheckMode").select_option("rules")
@@ -122,7 +125,7 @@ with TemporaryDirectory(prefix="defense-browser-") as work, ThreadingHTTPServer(
             expect(page.locator("#savedReferences")).to_contain_text("12 месяцев")
             page.locator("[data-tab=sessions]").click()
             expect(page.locator("#sessionsTbl")).to_contain_text("Продолжение #1")
-            expect(page.locator("#sessionsTbl")).to_contain_text("С ИИ — Qwen")
+            expect(page.locator("#sessionsTbl")).to_contain_text("С ИИ — qwen3.8-27b")
             previous = page.request.get(url + "/api/sessions/1").json()
             assert len(previous["decisions"]) == 2 and previous["dashboard"]["verification"]["remaining"] == 1
             assert QwenFixture.requests == calls and not errors, errors

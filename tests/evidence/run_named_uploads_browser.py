@@ -2,8 +2,11 @@
 import os
 import socket
 import subprocess
+import sys
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.request import urlopen
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -19,15 +22,25 @@ def main():
         port = str(available.getsockname()[1])
         available.close()
         env = os.environ | {"SBORSHCHIK_WORKSPACE": work, "LLM_BACKEND": "rules"}
-        server = subprocess.Popen(["uv", "run", "--locked", "uvicorn", "app.main:app", "--port", port,
+        server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", port,
                                    "--log-level", "warning"], cwd=ROOT, env=env)
         try:
+            url = f"http://127.0.0.1:{port}"
+            deadline = time.monotonic() + 10
+            while True:
+                try:
+                    with urlopen(url + "/api/status", timeout=1):
+                        break
+                except OSError:
+                    if server.poll() is not None or time.monotonic() >= deadline:
+                        raise
+                    time.sleep(0.1)
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH") or None)
                 page = browser.new_page()
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
-                page.goto(f"http://127.0.0.1:{port}")
+                page.goto(url)
                 selector = page.locator("#corpusSel")
                 expect(selector.locator("option").first).to_be_attached()
                 ids = []

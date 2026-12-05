@@ -234,7 +234,7 @@ def test_enum_decision_apply_and_recheck_end_to_end(tmp_path,monkeypatch):
     applied=client.post('/api/apply',json={})
     assert applied.status_code==200,applied.text
     output=main.OUTPUT/applied.json()['results'][0]['files']['txt']
-    assert 'Режим насоса X: автоматический.' in output.read_text()
+    assert 'Режим насоса X: автоматический.' in output.read_text(encoding="utf-8")
     checked=client.post('/api/recheck',json={})
     assert checked.status_code==200,checked.text
     assert checked.json()['verification']['all_resolved']

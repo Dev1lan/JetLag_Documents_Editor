@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Сборщик правок</title>
+<script src="/static/theme.js"></script>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -15,7 +16,9 @@
       <div class="brand-sub">смысловые коллизии показателей в технической документации</div>
     </div>
   </div>
-  <div class="run-info" id="runInfo">Анализ ещё не запускался</div>
+  <div class="header-tools"><label class="theme-label" for="themeSelect">Тема
+    <select id="themeSelect"><option value="system">Системная</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label>
+    <div class="run-info" id="runInfo">Анализ ещё не запускался</div></div>
 </header>
 
 <nav class="tabs" id="tabs">
@@ -30,6 +33,7 @@
 </nav>
 
 <main>
+<div class="review-path" aria-label="Порядок проверки"><a href="#docs">1. Выбрать документы</a><a href="#collisions">2. Проверить находки</a><a href="#journal">3. Согласовать и скачать</a></div>
   <!-- 1. Документы -->
   <section id="tab-docs" class="tab active">
     <div class="grid2">
@@ -67,6 +71,7 @@
     </div>
     <div class="panel">
       <h2 id="documentsHeading">Документы последнего анализа</h2>
+      <p class="muted" id="analyzedCorpus">Комплект ещё не проверен</p>
       <table class="tbl" id="docsTbl"></table>
     </div>
   </section>

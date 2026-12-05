@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import json
 import re
 import subprocess
 from collections import Counter, defaultdict
@@ -20,6 +21,7 @@ from .edits import PUBLIC_COPY_VERSION, apply_edits, edit_span, write_outputs
 from .evidence import describe
 from .export import export_docx, export_html, export_json
 from .metrics import evaluate
+from .rrj_metrics import evaluate_rrj
 from .pipeline import SUPPORTED, list_corpus, run_pipeline
 from .rules import SEV_ORDER
 from .store import Store
@@ -691,6 +693,8 @@ def _session_state(session_id):
         "closed": closed, "review_complete": closed == len(real) and snapshot["run"]["workflow"]["complete"],
         "resolution_label": label, "verification": verification,
     }
+    if snapshot['run'].get('corpus') == 'RRJ-95':
+        snapshot['metrics'] = evaluate_rrj(snapshot['documents'],snapshot['claims'],snapshot['conflicts'],snapshot['run'])
     return snapshot
 
 
@@ -785,9 +789,23 @@ def dashboard():
     })
 
 
+@app.get("/api/benchmarks/rrj95")
+def rrj_benchmark():
+    path = ROOT / "docs" / "evidence" / "rrj95-comparison.json"
+    if not path.exists():
+        return {"runs": [], "note": "Сравнительный прогон ещё не выполнен"}
+    return privacy.public(json.loads(path.read_text("utf-8")))
+
+
 @app.get("/api/metrics")
 def metrics():
+    run = store.last_run() or {}
+    if run.get("corpus") == "RRJ-95":
+        return privacy.public(evaluate_rrj(store.all("documents"), list(_claims().values()), store.all("conflicts"), run))
     m = evaluate(GT_PATH, store.all("documents"), list(_claims().values()), store.all("conflicts"))
+    if m and m.get("applicable"):
+        m.update(dataset_title="Синтетический комплект", dataset_id="synthetic", backend=run.get("backend"),
+                 analysis_date=run.get("analysis_date"), duration_s=run.get("duration_s"))
     return m or {"applicable": False, "reason": "Нет разметки"}
 
 

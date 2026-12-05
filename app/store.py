@@ -175,7 +175,8 @@ class Store:
             rows = self.conn.execute(
                 "SELECT runs.id, runs.ts, runs.data, review FROM runs JOIN analysis_sessions ON runs.id=run_id ORDER BY runs.id DESC"
             ).fetchall()
-        fields = ("corpus", "corpus_name", "analysis_date", "backend", "n_docs", "n_conflicts", "code_version", "parent_session_id")
+        fields = ("corpus", "corpus_name", "analysis_date", "backend", "model", "n_docs", "n_conflicts",
+                  "code_version", "parent_session_id")
         return [{"session_id": ident, "ts": ts, **{key: run.get(key) for key in fields},
                  "recheck": _recheck_summary(review["verification"]) if review.get("verification") else None,
                  "rechecks": review.get("rechecks") or ([_recheck_summary(review["verification"])] if review.get("verification") else [])}
