@@ -66,6 +66,7 @@ async function loadStatus() {
   }).join("");
   if (prev && s.corpora[prev]) cs.value = prev;
   else if (s.last_run?.corpus && s.corpora[s.last_run.corpus]) cs.value = s.last_run.corpus;
+  updatePrivacyDemoHint();
   const bs = $("#backendSel");
   const previousBackend = bs.value;
   const aiAvailable = s.backends.openai_compat;
@@ -120,22 +121,23 @@ $("#runBtn").addEventListener("click", async () => {
     const r = await api("/api/analyze", { method: "POST", body: JSON.stringify({ corpus: $("#corpusSel").value, backend, analysis_date: $("#analysisDate").value, reference: $("#referenceFile").value.trim() ? {filename: $("#referenceFile").value.trim(), clause: $("#referenceClause").value.trim(), confirmed: $("#referenceConfirmed").checked} : null }) });
     const errs = r.run.workflow?.errors || [];
     const complete = r.run.workflow?.complete;
-    $("#runMsg").innerHTML = `${complete ? "Анализ завершён" : "Анализ неполный"}: ${r.run.n_docs} документов, ${r.run.n_claims} утверждений, ${r.run.n_indicators} показателей, ${r.run.n_conflicts} коллизий за ${r.run.duration_s} с.` +
+    $("#runMsg").innerHTML = `<strong>${complete ? "Анализ завершён" : "Анализ неполный"}</strong><div>${r.run.n_docs} документов · ${r.run.n_indicators} показателей · ${r.run.n_conflicts} находок</div>` +
       (r.run.workflow?.unreadable_files
         ? `<br><span class="bad-ic">Пропущено нечитаемых файлов: ${r.run.workflow.unreadable_files}. Результаты остальных файлов сохранены по правилам.</span>`
         : errs.length ? `<br><span class="bad-ic">Ошибки этапов ИИ: ${errs.length}. Результаты правил сохранены.</span>` : "");
     if (r.run.workflow?.mode === "llm_two_pass") {
-      $("#runMsg").innerHTML += `<br>Каталог: ${r.run.workflow.catalog_count}; запросов поиска: ${r.run.workflow.discovery_calls}; сбора: ${r.run.workflow.collection_calls}; отклонено непроверенных записей: ${r.run.workflow.dropped}.`;
       const {transport, provider_stopped: stopped} = r.run.workflow;
-      if (transport?.requests.length || stopped) {
+      if (transport?.requests?.length || stopped) {
         const failures = transport?.requests.filter(item => item.status !== 200) || [];
         const reasons = failures.map(item => `${item.status ? "HTTP " + item.status : "Сбой соединения"} · ${item.duration_s} с`);
         const tokens = transport?.responses_with_usage ? `Вход: ${transport.input_tokens}; выход: ${transport.output_tokens} токенов по данным провайдера.` : "Провайдер не отчитался о токенах.";
-        $("#runMsg").innerHTML += `<details><summary>Диагностика ИИ</summary>${stopped ? "Запросы остановлены. " : ""}${esc(reasons.join(", "))}<br>${tokens}</details>`;
+        $("#runMsg").innerHTML += `<details><summary>Диагностика ИИ</summary><p>Запросы поиска: ${r.run.workflow.discovery_calls} · сбора: ${r.run.workflow.collection_calls} · отклонено записей: ${r.run.workflow.dropped}.</p><p>${esc(tokens)}</p>${reasons.length ? `<p>${esc(reasons.join(", "))}</p>` : ""}</details>`;
       }
     }
-    if (r.run.privacy) {
-      $("#runMsg").innerHTML += `<details><summary>Защита данных: проверка выполнена, HMAC-метки</summary>${Object.entries(r.run.privacy.counts || {}).map(([k,v]) => `${esc(k)}: ${v}`).join("; ")}<p>${esc(r.run.privacy.note)}</p><p>Распознанные реквизиты заменены метками в запросах, кэше, журнале и публичных копиях. Оригиналы доступны локально.</p></details>`;
+    const privacyCounts = Object.entries(r.run.privacy?.counts || {});
+    if (privacyCounts.length) {
+      const labels = {EMAIL: "Почта", PHONE: "Телефон", PERSON: "ФИО", PASSPORT: "Паспорт", SNILS: "СНИЛС", INN: "ИНН"};
+      $("#runMsg").innerHTML += `<details class="privacy-result" ${r.run.corpus === "privacy-demo" ? "open" : ""}><summary>Персональные данные обезличены</summary><ul>${privacyCounts.map(([kind, count]) => `<li>${esc(labels[kind.toUpperCase()] || kind)} · ${esc(count)}</li>`).join("")}</ul><a href="/api/export/json">Скачать обезличенный JSON</a></details>`;
     }
     await loadStatus(); await loadDocs();
     state.currentInd = null; state.reviewDoc = null;
@@ -143,6 +145,10 @@ $("#runBtn").addEventListener("click", async () => {
   } catch (e) { $("#runMsg").textContent = "Ошибка: " + e.message; }
   btn.disabled = false;
 });
+function updatePrivacyDemoHint() {
+  $("#privacyDemoHint").hidden = $("#corpusSel").value !== "privacy-demo";
+}
+$("#corpusSel").addEventListener("change", updatePrivacyDemoHint);
 const dz = $("#dropzone");
 let pendingFiles = [];
 ["dragenter", "dragover"].forEach((e) => dz.addEventListener(e, (ev) => { ev.preventDefault(); dz.classList.add("over"); }));
@@ -168,7 +174,7 @@ $("#uploadForm").addEventListener("submit", async (event) => {
     const j = await api("/api/upload", { method: "POST", headers: {}, body: fd });
     pendingFiles = [];
     fileInput.value = nameInput.value = "";
-    await loadStatus(); $("#corpusSel").value = j.corpus;
+    await loadStatus(); $("#corpusSel").value = j.corpus; updatePrivacyDemoHint();
     $("#uploadMsg").textContent = `Комплект «${j.corpus_name}» загружен. Файлов: ${j.files.length}.`;
   } catch (e) { $("#uploadMsg").textContent = "Ошибка: " + e.message; }
   finally {

@@ -12,8 +12,8 @@
   <div class="brand">
     <div class="logo" aria-hidden="true">СП</div>
     <div>
-      <div class="brand-name">Сборщик правок</div>
-      <div class="brand-sub">смысловые коллизии показателей в технической документации</div>
+      <h1 class="brand-name">Сборщик правок</h1>
+      <div class="brand-sub">Сверка технической документации</div>
     </div>
   </div>
   <div class="header-tools"><label class="theme-label" for="themeSelect">Тема
@@ -21,19 +21,18 @@
     <div class="run-info" id="runInfo">Анализ ещё не запускался</div></div>
 </header>
 
-<nav class="tabs" id="tabs">
-  <button data-tab="docs" class="active">1 · Документы</button>
-  <button data-tab="catalog">2 · Каталог показателей</button>
-  <button data-tab="collisions">3 · Коллизии и решения</button>
+<nav class="tabs" id="tabs" aria-label="Разделы приложения">
+  <button data-tab="docs" class="active">Документы</button>
+  <button data-tab="catalog">Показатели</button>
+  <button data-tab="collisions">Коллизии и решения</button>
   <button data-tab="viewer">Текст документа</button>
-  <button data-tab="dashboard">4 · Дашборд</button>
+  <button data-tab="dashboard">Дашборд</button>
   <button data-tab="journal">Журнал и экспорт</button>
   <button data-tab="sessions">Сессии</button>
   <button data-tab="quality">Качество</button>
 </nav>
 
 <main>
-<div class="review-path" aria-label="Порядок проверки"><a href="#docs">1. Выбрать документы</a><a href="#collisions">2. Проверить находки</a><a href="#journal">3. Согласовать и скачать</a></div>
   <!-- 1. Документы -->
   <section id="tab-docs" class="tab active">
     <div class="grid2">
@@ -41,10 +40,11 @@
         <h2>Набор документов</h2>
         <label class="lbl" for="corpusSel">Комплект для анализа</label>
         <select id="corpusSel"></select>
+        <p id="privacyDemoHint" class="helper" hidden>Два учебных файла с вымышленными реквизитами. После анализа откройте обезличенный JSON и найдите в нём метки <code>[PII_…]</code>.</p>
         <form id="uploadForm" class="upload-form">
           <div class="dropzone" id="dropzone">
             <input type="file" id="fileInput" aria-label="Выбрать файлы комплекта" multiple accept=".txt,.docx,.pdf,.xlsx,.md">
-            <div><b>Перетащите файлы</b> или нажмите, чтобы выбрать<br><span class="muted">TXT, DOCX, PDF с текстовым слоем, XLSX</span></div>
+            <div><b>Выбрать файлы</b><br><span class="muted">Перетащите TXT, DOCX, PDF с текстовым слоем или XLSX</span></div>
           </div>
           <label class="lbl" for="corpusName">Название комплекта</label>
           <input type="text" id="corpusName" maxlength="120" placeholder="Например, RRJ‑95 · повторная сверка">
@@ -57,16 +57,17 @@
         <label class="lbl" for="backendSel">Режим анализа</label>
         <select id="backendSel" aria-describedby="backendHint"></select>
         <div id="backendHint" class="muted small" hidden></div>
-        <label class="lbl">Дата анализа (какая редакция действует)</label>
+        <label class="lbl" for="analysisDate">Дата проверки редакций</label>
         <input type="date" id="analysisDate">
-        <label class="lbl">Эталон (точное имя файла; пусто — обычная сверка)</label>
+        <details class="reference-settings" id="referenceSettings">
+        <summary>Эталон для сверки</summary>
+        <label class="lbl" for="referenceFile">Имя файла</label>
         <input id="referenceFile" type="text" placeholder="01-reference.txt">
-        <label class="lbl">Пункт эталона (необязательно)</label><input id="referenceClause" type="text" placeholder="3.2">
-        <label><input id="referenceConfirmed" type="checkbox"> Подтверждаю применимость выбранного эталона</label>
+        <label class="lbl" for="referenceClause">Пункт (необязательно)</label><input id="referenceClause" type="text" placeholder="3.2">
+        <label class="chk"><input id="referenceConfirmed" type="checkbox"> Подтверждаю применимость эталона</label>
+        </details>
         <button class="primary big" id="runBtn">Запустить анализ</button>
-        <div id="runMsg" class="muted"></div>
-        <p class="muted small">Вердикт «коллизия / совместимо» и выбор приоритетного значения принимают правила в коде.
-          LLM сначала составляет каталог по всем документам, затем собирает упоминания каждого показателя. В режиме rules LLM не вызывается; каждая цитата проверяется на дословное совпадение с текстом.</p>
+        <div id="runMsg" class="muted" role="status"></div>
       </div>
     </div>
     <div class="panel">
@@ -80,7 +81,7 @@
   <section id="tab-catalog" class="tab">
     <div class="panel">
       <div class="row-between">
-        <h2>Этап 1 · Каталог показателей</h2>
+        <h2>Каталог показателей</h2>
         <input type="search" id="catSearch" placeholder="Поиск по названию, синонимам, документу">
       </div>
       <div class="chips" id="groupChips"></div>

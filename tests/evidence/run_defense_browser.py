@@ -66,6 +66,7 @@ with TemporaryDirectory(prefix="defense-browser-") as work, ThreadingHTTPServer(
             expect(page.locator("#uploadMsg")).to_contain_text("Файлов: 5")
             page.locator("#backendSel").select_option("openai_compat")
             page.locator("#analysisDate").fill("2026-12-05")
+            page.locator("#referenceSettings summary").click()
             page.locator("#referenceFile").fill("01-reference.txt")
             page.locator("#referenceClause").fill("3.2")
             page.locator("#referenceConfirmed").check()

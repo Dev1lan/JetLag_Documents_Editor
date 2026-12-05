@@ -33,7 +33,7 @@ const luminance = rgb => {
     const uploaded=page.waitForResponse(r=>r.url().endsWith('/api/upload')&&r.request().method()==='POST');
     await page.setInputFiles('#fileInput',files);await page.click('#uploadBtn');assert.equal((await uploaded).status(),200);
     await page.waitForFunction(()=>document.querySelector('#uploadMsg').textContent.includes('Файлов: 5'));
-    await page.fill('#referenceFile','01-reference.txt');await page.fill('#referenceClause','3.2');
+    await page.click('#referenceSettings summary');await page.fill('#referenceFile','01-reference.txt');await page.fill('#referenceClause','3.2');
     await page.check('#referenceConfirmed');await page.fill('#analysisDate','2026-12-05');
     const analyzed=page.waitForResponse(r=>r.url().endsWith('/api/analyze')&&r.request().method()==='POST');
     await page.click('#runBtn');assert.equal((await analyzed).status(),200);
@@ -54,7 +54,11 @@ const luminance = rgb => {
     const checked=page.waitForResponse(r=>r.url().endsWith('/api/recheck'));
     await page.click('#recheckBtn');assert.equal((await checked).status(),200);
     await page.waitForFunction(()=>!document.querySelector('#recheckBtn').disabled);
-    await page.click('[data-tab="docs"]');await page.selectOption('#corpusSel','RRJ-95');await page.fill('#referenceFile','');
+    await page.click('[data-tab="docs"]');await page.selectOption('#corpusSel','RRJ-95');
+    if (await page.inputValue('#referenceFile')) {
+      if (!(await page.locator('#referenceFile').isVisible())) await page.click('#referenceSettings summary');
+      await page.fill('#referenceFile','');
+    }
     const rrj=page.waitForResponse(r=>r.url().endsWith('/api/analyze'));await page.click('#runBtn');assert.equal((await rrj).status(),200);
     await page.waitForFunction(()=>!document.querySelector('#runBtn').disabled);
     await page.click('[data-tab="quality"]');await page.waitForFunction(()=>document.querySelector('#qualityPanel').textContent.includes('контрольных парах'));

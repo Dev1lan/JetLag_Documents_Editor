@@ -84,6 +84,10 @@ def _corpus_folders() -> dict:
         files = [name for name in out["open"]["files"] if re.match(r"^OPEN-00[1-6]_rrj95_", name)]
         if len(files) == 6:
             out["RRJ-95"] = {"path": out["open"]["path"], "files": files}
+    privacy_demo = ROOT / "fixtures" / "security"
+    if privacy_demo.is_dir():
+        out["privacy-demo"] = {"path": str(privacy_demo), "files": [p.name for p in list_corpus(privacy_demo)],
+                               "name": "Демо обезличивания"}
     blind = ROOT / "data" / "blind"   # слепые контрольные наборы (рядом answer_key.json — эталон для scripts/eval.py)
     if blind.exists():
         for sub in sorted(blind.iterdir()):

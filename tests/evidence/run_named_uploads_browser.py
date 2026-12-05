@@ -1,5 +1,6 @@
 """Reproduce the named-upload acceptance flow against a freshly started app."""
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -67,8 +68,24 @@ def main():
                 page.locator('[data-tab="sessions"]').click()
                 for name in NAMES:
                     expect(page.locator("#sessionsTbl tr").filter(has_text=name)).to_have_count(1)
+                page.locator('[data-tab="docs"]').click()
+                selector.select_option("privacy-demo")
+                expect(page.locator("#privacyDemoHint")).to_be_visible()
+                page.locator("#runBtn").click()
+                expect(page.locator("#runMsg")).to_contain_text("Персональные данные обезличены")
+                expect(page.locator("#runMsg").get_by_role("link", name="Скачать обезличенный JSON")).to_be_visible()
+                report = page.request.get(url + "/api/export/json")
+                assert report.ok
+                docs = report.json()["documents"]
+                assert len(docs) == 2
+                emails = [set(re.findall(r"\[PII_EMAIL_[a-f0-9]{24}\]", doc["text"])) for doc in docs]
+                assert len(emails[0] & emails[1]) == 1
+                assert len(emails[0] | emails[1]) == 2
+                raw_values = ("pii.control@example.org", "sample.office@example.org",
+                              "Иванов Иван Иванович", "345-67-89", "4510 123456", "123-456-789 00")
+                assert all(value not in report.text() for value in raw_values)
                 assert not errors, errors
-                print("Chromium: distinguishable sets after reload; both analyses, document headers and history verified.")
+                print("Chromium: named uploads, history and stable privacy labels in the public JSON verified.")
                 browser.close()
         finally:
             server.terminate()
