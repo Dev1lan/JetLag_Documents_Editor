@@ -1,0 +1,54 @@
+{
+  "checked_commit": "1cb102990b2cc8d9c2aa1930faa4ed5f7d0dbe9c",
+  "sources": {
+    "feature/english-documents": "ff61247281f8d2d2bb903b1cdeb7b16ef639347b",
+    "fix/bilingual-matching": "d544b8446f443adaac011204b192f90d4d007b8f",
+    "feature/indicator-ontology": "cfe7625070776df16c086a398e0e1ef4e4ddbe87",
+    "latest-user-archive": "7874d03041408da6bb5f57348850cfb20ff6cde9"
+  },
+  "source_file_count": 372,
+  "exact_files": 366,
+  "integrated_files": [
+    {
+      "path": "app/coverage.py",
+      "sha256": "0c49f4d172733f1047a773968113f9d56218c735a2c1c391ca7c547beaffb715",
+      "reason": "Independent lexical observation retained; explicitly different source-named systems distinguish reused equipment codes."
+    },
+    {
+      "path": "scripts/check_integration.py",
+      "sha256": "32407c82a6687f2d435cfe6abcde3e48969b8da546552c7b7376074fee821b17",
+      "reason": "Audit the latest archive baseline and retain original feature ancestry."
+    },
+    {
+      "path": "static/app.js",
+      "sha256": "35d229e0e86da0c03c62833df4a95cd1b353d2861a1ea3c90aaf7c7263133350",
+      "reason": "Ontology navigation and coverage warning retained; persisted decision highlights and tree-return controls added."
+    },
+    {
+      "path": "static/index.html",
+      "sha256": "f5049f47b93c4cfbb31e3039762a7784678dcc7d50c5f7b062d8a613aa6ae162",
+      "reason": "Integrate handoff controls and illustration while retaining ontology markup and scripts."
+    },
+    {
+      "path": "static/ontology.js",
+      "sha256": "d1b09ef6508872882c6c2ceed1406fe7c55e262c14a90ffe038148fd6c64f824",
+      "reason": "Single all-indicators control, compact full-title labels and return to saved tree navigation state."
+    },
+    {
+      "path": "static/ui-refinements.css",
+      "sha256": "e183ac74a6e9860a7c1d5cffe644c1be8a4f1fa72762cfd6dd567d195a5e255a",
+      "reason": "Persisted decision styles, compact labels and sticky return control."
+    }
+  ],
+  "source_tests_preserved": true,
+  "missing_files": [],
+  "unexpected_changes": [],
+  "all_sources_are_ancestors": true,
+  "source_ancestry": {
+    "feature/english-documents": true,
+    "fix/bilingual-matching": true,
+    "feature/indicator-ontology": true,
+    "latest-user-archive": true
+  },
+  "passed": true
+}
