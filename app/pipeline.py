@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 import os
 import re
 import time
@@ -11,6 +12,7 @@ from pathlib import Path
 
 from . import llm, privacy
 from . import indicator_flow
+from .coverage import observed_coverage, review_tasks
 from .reference import enrich_scope, apply_reference, attach_bank
 from .detect import analyze
 from .extract import build_registry, extract_document
@@ -147,14 +149,15 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
     claims = claims + link_claims
     lang = {}
     for d in docs:
-        letters = re.findall(r"[A-Za-zА-Яа-яЁё]", d.text)
-        cyr = sum(1 for ch in letters if re.match(r"[А-Яа-яЁё]", ch))
-        lang[d.doc_id] = "ru" if not letters or cyr / len(letters) >= 0.5 else "en"
+        from .english import language
+        lang[d.doc_id] = language('\n'.join(f.text for f in d.fragments if not f.is_header))
         for c in claims:
             if c.doc_id == d.doc_id:
                 c.in_force = d.in_force
     enrich_scope(claims)
     bank = attach_bank(docs, claims, confirmed_references or [], analysis_date) if not reference else []
+    from .ontology import annotate_claims
+    annotate_claims(claims, {d.doc_id: d for d in docs})
     claims.sort(key=lambda c: (c.doc_id, c.quote_start, c.value_start))
     for n, c in enumerate(claims, 1):
         c.claim_id = f"CLM-{n:04d}"
@@ -178,6 +181,8 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
     for selected in bank:
         apply_reference(res, claims, {d.doc_id: d for d in docs}, selected)
     claims = claims + res["pair_claims"]
+    workflow_stats["coverage"] = observed_coverage(docs, claims)
+    manual_review.extend(review_tasks(workflow_stats["coverage"]))
     covered_docs = {c.doc_id for c in claims if c.in_force}
     manual_review.extend(
         {"doc_id": d.doc_id, "filename": d.filename,
@@ -226,10 +231,12 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
         m["retrieved"] = d.header.get("retrieved", "")
         m["n_claims"] = sum(1 for c in claims if c.doc_id == d.doc_id)
         m["language"] = lang.get(d.doc_id, "ru")
+        m["fragment_languages"] = dict(Counter(
+            language(f.text) for f in d.fragments if not f.is_header))
         m["needs_manual_review"] = d.doc_id in review_reasons
         m["warning"] = review_reasons.get(d.doc_id) or (
-            "Документ не на русском языке: детерминированные правила извлекают из него только номера "
-                   "документов; для показателей используйте LLM-бэкенд." if m["language"] != "ru" else "")
+            "Английский или смешанный текст: проверьте полноту извлечения, условия и применимость требований."
+            if m["language"] in ("en", "mixed") else "")
         doc_dicts.append(m)
     for n in res["compatible"]:
         n["kind"] = "compatible"

@@ -26,7 +26,7 @@ async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
   const ct = r.headers.get("content-type") || "";
   const body = ct.includes("json") ? await r.json() : await r.text();
-  if (!r.ok) throw new Error(body.detail || body || r.statusText);
+  if (!r.ok) throw new Error(Array.isArray(body.detail) ? body.detail.map(x => x.msg).join("; ") : body.detail || body || r.statusText);
   return body;
 }
 function toast(msg, ms = 3200) {
@@ -39,6 +39,13 @@ const stBadge = (s) => badge("st-" + s, STATUS_LABEL[s] || s);
 
 // ---------------------------------------------------------------- вкладки
 $$("#tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+$("#brandHome").addEventListener("click", (event) => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  showTab("docs");
+  $("#main").focus({preventScroll: true});
+  window.scrollTo(0, 0);
+});
 function showTab(name, viewerTarget = []) {
   if (!$("#tab-" + name)) return;
   if (location.hash.replace("#", "") !== name) history.replaceState(null, "", "#" + name);
@@ -76,7 +83,7 @@ async function loadStatus() {
   const selectedBackend = previousBackend || s.last_run?.backend || s.default_backend;
   bs.value = selectedBackend === "openai_compat" && aiAvailable ? selectedBackend : "rules";
   const backendHint = $("#backendHint");
-  backendHint.hidden = aiAvailable;
+  $("#backendHelp").hidden = aiAvailable;
   backendHint.textContent = aiAvailable ? "" : "Для режима с ИИ запустите сервер с настройками модели из .env.";
   if (!$("#analysisDate").value) $("#analysisDate").value = s.last_run?.analysis_date || s.today;
   renderRunInfo(s.last_run);
@@ -138,6 +145,12 @@ $("#runBtn").addEventListener("click", async () => {
         $("#runMsg").innerHTML += `<details><summary>Диагностика ИИ</summary>${candidatesInfo}<p>HTTP-запросов: ${transport?.requests?.length || 0} · ответов из кэша: ${transport?.cache_hits || 0}.</p><p>${esc(tokens)}</p>${reasons.length ? `<p>${esc(reasons.join(", "))}</p>` : ""}${errs.map(e => `<p>${esc(e.error)}</p>`).join("")}</details>`;
       }
     }
+    const coverage = r.run.workflow?.coverage;
+    if (coverage?.needs_review) {
+      $("#runMsg").innerHTML += `<details open><summary>Есть места для ручной сверки</summary>
+        <p>Величины без подтверждённого показателя: ${coverage.unparsed_values.length}. Несопоставленные объекты: ${coverage.unmatched_objects.length}.</p>
+        <p>Откройте «Сверка и итог»: там указаны документы, цитаты и причины. Эти места не засчитаны как полностью проверенные.</p></details>`;
+    }
     const privacyCounts = Object.entries(r.run.privacy?.counts || {});
     if (privacyCounts.length) {
       const labels = {EMAIL: "Почта", PHONE: "Телефон", PERSON: "ФИО", PASSPORT: "Паспорт", SNILS: "СНИЛС", INN: "ИНН"};
@@ -194,6 +207,7 @@ async function loadCatalog() {
   $("#groupChips").innerHTML = [`<span class="chip ${state.groupFilter ? "" : "active"}" data-g="">Все группы (${state.indicators.length})</span>`]
     .concat(groups.map((g) => `<span class="chip ${state.groupFilter === g ? "active" : ""}" data-g="${esc(g)}">${esc(g)} (${state.indicators.filter((i) => i.group === g).length})</span>`)).join("");
   $$("#groupChips .chip").forEach((c) => c.addEventListener("click", () => { state.groupFilter = c.dataset.g; loadCatalog(); }));
+  await loadOntology();
   renderCatalog();
 }
 function renderCatalog() {
@@ -207,6 +221,7 @@ function renderCatalog() {
       <td class="small">${i.docs.map(esc).join(", ")}</td><td class="num">${i.n_mentions}</td>
       <td class="num">${i.n_conflicts ? `<b>${i.n_conflicts}</b> ${sevBadge(i.max_severity)}` : (i.n_info ? `<span class="muted">${i.n_info} инфо</span>` : "0")}</td><td class="num">${i.rank}</td></tr>`).join("");
   $$("#catTbl tr.click").forEach((tr) => tr.addEventListener("click", () => openIndicator(tr.dataset.ind)));
+  renderOntology();
 }
 $("#catSearch").addEventListener("input", renderCatalog);
 
@@ -231,14 +246,19 @@ async function loadCollisions() {
   state.reviewCards = confs.filter(match).map(c => c.conflict_id);
   const list = inds.filter((i) => byInd[i.indicator_id]).sort((a, b) => a.rank - b.rank);
   const maxScore = Math.max(1, ...list.map((i) => i.score));
-  $("#rankList").innerHTML = `<div class="muted small" style="padding:4px 8px 8px">Ранжировано по значимости: критичность × число коллизий × разрыв уровней иерархии × важность группы. Показано ${list.length} из ${inds.length} показателей.</div>` +
+  $("#rankList").innerHTML = `<div class="muted small ui-help-row ui-rank-summary">
+      <button class="ui-help" type="button" aria-label="Справка о ранжировании" aria-describedby="rankHelpText">?</button>
+      <span id="rankHelpText" hidden>Ранжировано по значимости: критичность × число коллизий × разрыв уровней иерархии × важность группы.</span>
+      <span>Показано ${list.length} из ${inds.length} показателей.</span>
+    </div>` +
     (list.map((i) => {
       const cs = byInd[i.indicator_id];
       const open = cs.filter((c) => ["open", "expert"].includes(c.status)).length;
       const maxSev = cs.map((c) => c.severity).sort((a, b) => sevRank(b) - sevRank(a))[0];
       return `<div class="rank-item ${state.currentInd === i.indicator_id ? "active" : ""}" data-ind="${esc(i.indicator_id)}">
         <div class="t">#${i.rank} · ${esc(i.name)}</div>
-        <div class="m">${esc(i.group)} · ${cs.every((c) => c.is_info) ? `${cs.length} инфо` : `${cs.filter((c) => !c.is_info).length} колл.`} ${sevBadge(maxSev)} ${open ? badge("st-open", `открыто ${open}`) : cs.every((c) => c.is_info) ? badge("st-info", "к сведению") : badge("st-accepted", "карточки обработаны")}</div>
+        <div class="m"><span>${esc(i.group)} · ${cs.every((c) => c.is_info) ? `${cs.length} инфо` : `${cs.filter((c) => !c.is_info).length} колл.`}</span> ${sevBadge(maxSev)}</div>
+        <div class="ui-rank-status">${open ? badge("st-open", `открыто ${open}`) : cs.every((c) => c.is_info) ? badge("st-info", "к сведению") : badge("st-accepted", "карточки обработаны")}</div>
         <div class="scorebar" title="Значимость ${i.score}"><div style="width:${Math.max(3, 100 * i.score / maxScore)}%"></div></div></div>`;
     }).join("") || `<div class="empty muted" style="padding:20px">Нет коллизий по фильтру.</div>`);
   $$("#rankList .rank-item").forEach((el) => el.addEventListener("click", () => openIndicator(el.dataset.ind, false)));
@@ -588,7 +608,9 @@ async function loadDashboard() {
     kpi(d.conflicts_total, "коллизий") + kpi(d.critical, "критичных") + kpi(d.applied, "правок применено") + kpi(d.approved, "согласовано") + kpi(d.workflow?.dropped || 0, "непроверенных записей отброшено") +
     kpi(d.rejected, "отклонено") + kpi(d.expert, "у эксперта") + kpi(d.open, "открыто") + kpi(d.compatible, "совместимо при разных условиях");
   const pct = Math.round(100 * d.progress);
-  $("#progressPanel").innerHTML = `<div class="row-between"><div class="verdict">
+  $("#progressPanel").innerHTML = `<button class="ui-help ui-review-help" type="button" aria-label="Справка о ходе ревью" aria-describedby="reviewHelpText">?</button>
+    <span id="reviewHelpText" hidden>Закрытой считается коллизия, по которой принято, изменено или отклонено предложение. «У эксперта» остаётся открытой. Информационные записи о смене редакции (${d.info}) не учитываются.</span>
+    <div class="row-between ui-review-summary"><div class="verdict">
       <span class="ic" style="background:${d.review_complete ? "var(--good)" : "var(--critical)"}">${d.review_complete ? "✓" : "!"}</span>
       Ревью завершено: ${d.review_complete ? "да" : "нет"}. ${esc(d.resolution_label)}</div><div class="muted">${d.closed} из ${d.conflicts_total} закрыто · ${pct}% · копий с правками: ${d.edits}</div></div>
     <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div style="width:${pct}%"></div></div>
@@ -598,8 +620,7 @@ async function loadDashboard() {
     ${d.verification ? `<details id="recheckFindings"><summary>Находки повторной сверки: ${d.verification.remaining}</summary>${d.verification.conflicts.map(c => {
       const cm = Object.fromEntries(d.verification.claims.map(x => [x.claim_id,x]));
       return `<div class="card" id="rc-${esc(c.conflict_id)}"><b>${esc(c.type_label)}</b><p>${esc(c.explanation)}</p>${[c.claim_a,c.claim_b].map(id => cm[id] ? `<p>${esc(cm[id].doc_id)} ${esc(cm[id].location)}: «${esc(cm[id].quote)}»</p><details><summary>Контекст</summary>${esc(cm[id].context)}</details>` : "").join("")}</div>`;
-    }).join("")}</details>` : ""}
-    <div class="muted small">Закрытой считается коллизия, по которой принято, изменено или отклонено предложение. «У эксперта» остаётся открытой. Информационные записи о смене редакции (${d.info}) не учитываются.</div>`;
+    }).join("")}</details>` : ""}`;
   // по группам: закрыто / открыто (две серии, фиксированный порядок цветов)
   const g = d.groups.filter((x) => x.conflicts > 0);
   const maxG = Math.max(1, ...g.map((x) => x.conflicts));

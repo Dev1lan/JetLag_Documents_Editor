@@ -1,0 +1,6 @@
+title: Учебный объект без классификации
+doc_type: technical
+created_for_testing: true
+
+3.1 Mass of housing H-1 is 1 kg.
+3.2 Inspection interval of hydraulic pump P-1 modification B is 24 months.

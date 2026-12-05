@@ -1,0 +1,21 @@
+{
+  "backend": "openai_compat",
+  "model": "qwen3.8-27b",
+  "duration_s": 31.02,
+  "catalog_count": 1,
+  "mentions": 2,
+  "complete": true,
+  "http_statuses": [
+    200,
+    200,
+    200,
+    200,
+    200
+  ],
+  "input_tokens": 1573,
+  "output_tokens": 392,
+  "errors_count": 0,
+  "llm_claims": 2,
+  "conflicts": 1,
+  "test": "synthetic RU–EN mass pair; empty cache"
+}

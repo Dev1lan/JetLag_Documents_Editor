@@ -15,6 +15,8 @@ from tempfile import TemporaryDirectory
 from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from . import ontology
 
 from . import llm, privacy
 from .edits import PUBLIC_COPY_VERSION, apply_edits, edit_span, write_outputs
@@ -33,7 +35,9 @@ WORK = Path(os.environ.get("SBORSHCHIK_WORKSPACE", ROOT / "workspace"))
 OUTPUT = WORK / "output"
 UPLOADS = WORK / "uploads"
 GT_PATH = ROOT / "data" / "ground_truth.json"
-CORPORA = {"synthetic": ROOT / "data" / "synthetic", "open": ROOT / "data" / "open"}
+CORPORA = {"synthetic": ROOT / "data" / "synthetic", "open": ROOT / "data" / "open",
+           "English-demo": ROOT / "data" / "english" / "demo", "EASA-ATR72": ROOT / "data" / "english" / "easa",
+           "Ontology-demo": ROOT / "data" / "ontology-demo"}
 UPLOAD_METADATA = ".corpus.json"
 UPLOAD_TIMEZONE = timezone(timedelta(hours=3), "MSK")
 CORPUS_NAME_LIMIT = 120
@@ -267,6 +271,99 @@ def document(doc_id: str):
             {k: c[k] for k in ("claim_id", "quote", "location", "modification", "condition")} for c in available]}
 
 
+class OntologyAssignment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    session_id: int
+    direction: str = Field(min_length=1, max_length=120)
+    subsystem: str = Field(default="", max_length=120)
+    object_label: str = Field(min_length=1, max_length=300)
+    label: str = Field(min_length=1, max_length=300)
+    aliases: list[str] = Field(default_factory=list, max_length=32)
+
+    @field_validator("direction", "subsystem", "object_label", "label")
+    @classmethod
+    def tidy(cls, value):
+        return " ".join(value.split())
+
+    @field_validator("aliases")
+    @classmethod
+    def tidy_aliases(cls, value):
+        out=[]
+        for item in value:
+            item=" ".join(item.split())
+            if not item or len(item)>200:
+                raise ValueError("Синоним должен содержать от 1 до 200 символов")
+            if item not in out:out.append(item)
+        return out
+
+    @model_validator(mode="after")
+    def validate_path(self):
+        if not self.direction or not self.object_label or not self.label:
+            raise ValueError("Укажите направление, объект и характеристику")
+        path=[x.casefold() for x in (self.direction,self.subsystem,self.object_label) if x]
+        if len(path)!=len(set(path)):
+            raise ValueError("Уровни иерархии должны различаться")
+        return self
+
+
+def _ontology_graph(snapshot=None):
+    if snapshot is None:
+        run=store.last_run() or {}
+        docs=store.all("documents")
+        _register_source_metadata(docs)
+        return ontology.build(indicators(),store.all("claims"),docs,store.all("conflicts"),
+            store.ontology_assignments(ontology.scope_key(run)),run.get("session_id"))
+    return ontology.build(snapshot["indicators"],snapshot["claims"],snapshot["documents"],snapshot["conflicts"],
+                          snapshot.get("ontology_overrides",{}),snapshot["run"]["session_id"])
+
+
+def _light_ontology(graph):
+    return {**graph,"nodes":{key:{k:v for k,v in n.items() if k!="sources"} | {"source_count":len(n.get("sources",[]))}
+                            for key,n in graph["nodes"].items()}}
+
+
+@app.get("/api/ontology")
+def ontology_tree(session_id: int | None = None):
+    with store.lock:
+        snapshot=store.session(session_id) if session_id is not None else None
+        if session_id is not None and snapshot is None:
+            raise HTTPException(404,"Сессия не найдена")
+        return privacy.public(_light_ontology(_ontology_graph(snapshot)))
+
+
+@app.get("/api/ontology/concepts/{concept_id}")
+def ontology_concept(concept_id: str):
+    with store.lock:
+        graph=_ontology_graph();node=graph["nodes"].get(concept_id)
+        if not node or node["kind"]!="indicator":raise HTTPException(404,"Показатель онтологии не найден")
+        return privacy.public({**node,"session_id":graph["session_id"],
+                               "variant_labels":[graph["nodes"][v]["label"] for v in node["variants"]]})
+
+
+@app.put("/api/ontology/concepts/{concept_id}")
+def assign_ontology(concept_id: str, payload: OntologyAssignment):
+    with store.lock:
+        _check_session(payload.model_dump())
+        graph=_ontology_graph()
+        node=graph["nodes"].get(concept_id)
+        if not node or node["kind"]!="indicator":raise HTTPException(404,"Показатель онтологии не найден")
+        data=privacy.public(payload.model_dump(exclude={"session_id"}))
+        data["updated_at"]=datetime.now(timezone.utc).isoformat(timespec="seconds")
+        store.set_ontology_assignment(ontology.scope_key(store.last_run()),concept_id,data)
+        return {"saved":True,"concept_id":concept_id,"session_id":payload.session_id}
+
+
+@app.delete("/api/ontology/concepts/{concept_id}")
+def reset_ontology(concept_id: str, session_id: int):
+    with store.lock:
+        _check_session({"session_id":session_id})
+        graph=_ontology_graph()
+        node=graph["nodes"].get(concept_id)
+        if not node or node["kind"]!="indicator":raise HTTPException(404,"Показатель онтологии не найден")
+        store.set_ontology_assignment(ontology.scope_key(store.last_run()),concept_id,None)
+        return {"saved":True,"concept_id":concept_id}
+
+
 @app.get("/api/indicators")
 def indicators(group: str | None = None, only_conflicts: bool = False):
     inds = store.all("indicators", "ORDER BY rank")
@@ -358,6 +455,10 @@ def conflicts(type: str | None = None, severity: str | None = None, status: str 
 # ------------------------------------------------------------------ решения и правки
 
 def _value_text(w: dict, l: dict) -> str:
+    from .english import numeric_replacement, enum_replacement
+    rendered = numeric_replacement(w, l) or enum_replacement(w, l)
+    if rendered is not None:
+        return rendered
     if w["kind"] != "numeric":
         return w["value_raw"]
     q = w["quote"]
@@ -408,6 +509,10 @@ def _decide(cid, payload):
         target = cm.get(other)
         if target is None or target.get("source") in ("registry", "reference-bank"):
             raise HTTPException(400, "Это утверждение нельзя править (запись реестра)")
+        from .english import language, enum_replacement
+        if winner["kind"] in ("modality", "term", "enum") and language(winner["quote"]) != language(target["quote"]):
+            if winner["kind"] != "enum" or enum_replacement(winner,target) is None:
+                raise HTTPException(400, "Для разных языков укажите правку на языке документа через «Изменить»")
         new_value = winner["quote"] if target["kind"] == "modality" else _value_text(winner, target)
     elif action == "edit":
         new_value = (payload.get("value") or "").strip()
@@ -718,6 +823,7 @@ def _session_state(session_id):
     if not snapshot["run"].get("corpus_name"):
         snapshot["run"] = _named_run(snapshot["run"], _corpus_folders())
     _register_source_metadata(snapshot["documents"])
+    snapshot["ontology"] = _ontology_graph(snapshot)
     real = [card for card in snapshot["conflicts"] if not card.get("is_info")]
     closed = sum(card["status"] in ("accepted", "edited", "rejected") for card in real)
     verification = snapshot.get("verification")
@@ -860,7 +966,7 @@ def _state() -> dict:
             "notes": store.all("notes"), "decisions": store.decisions(), "edits": store.edits(),
             "run": store.last_run(), "dashboard": dashboard(), "metrics": metrics(),
             "document_reviews": {d["doc_id"]: d["status"] for d in file_review()["documents"]},
-            "recheck_report": _recheck_report()}
+            "recheck_report": _recheck_report(), "ontology": _ontology_graph()}
 
 
 @app.get("/api/export/json")

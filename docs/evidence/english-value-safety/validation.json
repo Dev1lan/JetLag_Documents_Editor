@@ -1,0 +1,96 @@
+{
+  "code_commit": "7d364a1fcaef8ec3e4cb764da8ff2c16b445c88a",
+  "base_commit": "5faf594ca5f4a307bd748b59b408c319d908427b",
+  "branch": "fix/english-value-safety",
+  "pytest": {
+    "passed": 434,
+    "new_cases": 67,
+    "log": "pytest.txt"
+  },
+  "control_benchmark": {
+    "ru-ru": {
+      "tp": 198,
+      "fp": 0,
+      "fn": 2,
+      "precision": 1.0,
+      "recall": 0.99,
+      "expected_conflicts": 200,
+      "expected_controls": 200
+    },
+    "en-en": {
+      "tp": 198,
+      "fp": 0,
+      "fn": 2,
+      "precision": 1.0,
+      "recall": 0.99,
+      "expected_conflicts": 200,
+      "expected_controls": 200
+    },
+    "ru-en": {
+      "tp": 198,
+      "fp": 0,
+      "fn": 2,
+      "precision": 1.0,
+      "recall": 0.99,
+      "expected_conflicts": 200,
+      "expected_controls": 200
+    }
+  },
+  "local_model_transport": [
+    {
+      "case": "en-en",
+      "model_claims": 6,
+      "cards": 2,
+      "requests": 5,
+      "complete": true,
+      "privacy_checks_passed": true
+    },
+    {
+      "case": "ru-en",
+      "model_claims": 6,
+      "cards": 2,
+      "requests": 5,
+      "complete": true,
+      "privacy_checks_passed": true
+    },
+    {
+      "case": "en-invalid-response",
+      "model_claims": 6,
+      "cards": 2,
+      "requests": 5,
+      "complete": false,
+      "privacy_checks_passed": true
+    },
+    {
+      "case": "en-http-504",
+      "model_claims": 0,
+      "cards": 2,
+      "requests": 1,
+      "complete": false,
+      "privacy_checks_passed": true
+    }
+  ],
+  "live_qwen_measured": false,
+  "tested_cases": [
+    "scientific notation, exponent tail rejection and numeric source spans",
+    "leading decimals, fractions, milliampere and kilowatt conversion",
+    "pressure rate is a separate dimension from pressure",
+    "negated load and cooling exclusions, event phases",
+    "strict endpoints, double bounds, shared units, containment and display",
+    "prose statuses, materials, rotation speed and four XLSX column schemas",
+    "multiple properties per sentence and observed unparsed values",
+    "model cannot omit source bounds or literal conditions",
+    "actual corrected copy followed by recheck"
+  ],
+  "limitations": [
+    "Original 31-case extra-English script is not in the attached Markdown; new regressions reproduce its described examples rather than claiming a new 31-case score.",
+    "General 1% tolerance for non-strict point values is unchanged; it explains two misses in each 200-case synthetic cohort.",
+    "XLSX handling covers tested explicit column schemas, not every arbitrary spreadsheet layout.",
+    "Lexical coverage warnings track observed candidates, not proof of full semantic coverage."
+  ],
+  "reproduce": [
+    "python -m pytest -q",
+    "python scripts/check_integration.py",
+    "python scripts/check_english_model_transport.py --out workspace/value-safety-model.json"
+  ]
+}

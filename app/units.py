@@ -23,6 +23,7 @@ BASE = {
     "length": "мм",
     "mass": "кг",
     "pressure": "МПа",
+    "pressure_rate": "МПа/с",
     "temperature": "°C",
     "calendar": "мес.",
     "duration": "ч",
@@ -44,7 +45,7 @@ BASE = {
 }
 
 DIM_LABEL = {
-    "length": "длина", "mass": "масса", "pressure": "давление", "temperature": "температура",
+    "pressure_rate": "скорость изменения давления", "length": "длина", "mass": "масса", "pressure": "давление", "temperature": "температура",
     "calendar": "календарный срок", "duration": "продолжительность (наработка)",
     "flight_hours": "налёт", "cycles": "циклы", "torque": "момент", "force": "сила",
     "volume": "объём", "flow": "расход", "mass_flow": "массовый расход", "speed": "скорость", "frequency": "частота вращения",
@@ -134,10 +135,63 @@ _UNIT_TABLE: list[tuple[str, Unit]] = [
     (r"шт\.?|раз(?:а)?\b", _U("pcs", "count", 1.0, label="шт.")),
 ]
 
+
+# English spellings and SI symbols. Long forms precede single-letter symbols.
+_EN_UNITS = [
+    (r"(?:MPa|МПа)\s*/\s*(?:s|с|seconds?)\b", _U("MPa_s", "pressure_rate", 1, label="MPa/s")),
+    (r"(?:kPa|кПа)\s*/\s*(?:s|с|seconds?)\b", _U("kPa_s", "pressure_rate", .001, label="kPa/s")),
+    (r"Pa\s*/\s*s\b", _U("Pa_s", "pressure_rate", .000001, label="Pa/s")),
+    (r"mA\b|milliamperes?\b|миллиампер(?:а|ов)?\b|мА\b", _U("mA", "current", .001, label="mA")),
+    (r"kilowatts?\b", _U("kW", "power", 1, label="kW")),
+    (r"watts?\b", _U("W", "power", .001, label="W")),
+    (r"amperes?\b|amps?\b", _U("A", "current", 1, label="A")),
+    (r"mL\s*/\s*min\b", _U("mlpm", "flow", .001, label="mL/min")),
+    (r"r\s*/\s*min\b", _U("rpm", "frequency", 1, label="r/min")),
+    (r"degrees?\b", _U("deg", "angle", 1, label="degrees")),
+    (r"flight\s+hours?\b|FH\b", _U("fh", "flight_hours", 1, label="flight hours")),
+    (r"flight\s+cycles?\b|cycles?\b|FC\b", _U("cyc", "cycles", 1, label="cycles")),
+    (r"calendar\s+months?\b|months?\b", _U("mon", "calendar", 1, label="months")),
+    (r"calendar\s+years?\b|years?\b", _U("yr", "calendar", 12, label="years")),
+    (r"calendar\s+days?\b|days?\b", _U("day", "calendar", 1/30.4375, label="days")),
+    (r"weeks?\b", _U("wk", "calendar", 7/30.4375, label="weeks")),
+    (r"km\s*/\s*h\b", _U("kmh", "speed", 1, label="km/h")),
+    (r"m\s*/\s*s\b", _U("ms", "speed", 3.6, label="m/s")),
+    (r"(?:lit(?:re|er)s?|L|l)\s*/\s*min\b", _U("lpm", "flow", 1, label="L/min")),
+    (r"kg\s*/\s*h\b", _U("kgh", "mass_flow", 1, label="kg/h")),
+    (r"MPa\b", _U("MPa", "pressure", 1, label="MPa")),
+    (r"kPa\b", _U("kPa", "pressure", .001, label="kPa")),
+    (r"GPa\b", _U("GPa", "pressure", 1000, label="GPa")),
+    (r"Pa\b", _U("Pa", "pressure", .000001, label="Pa")),
+    (r"N\s*[·*.]?\s*m\b", _U("Nm", "torque", 1, label="N·m")),
+    (r"kN\b", _U("kN", "force", 1000, label="kN")),
+    (r"N\b", _U("N", "force", 1, label="N")),
+    (r"hours?\b|hrs?\b|h\b", _U("h", "duration", 1, label="hours")),
+    (r"minutes?\b|min\b", _U("min", "duration", 1/60, label="min")),
+    (r"seconds?\b|secs?\b|s\b", _U("s", "duration", 1/3600, label="s")),
+    (r"millimet(?:re|er)s?\b|mm\b", _U("mm", "length", 1, label="mm")),
+    (r"centimet(?:re|er)s?\b|cm\b", _U("cm", "length", 10, label="cm")),
+    (r"micromet(?:re|er)s?\b|microns?\b|[µμu]m\b", _U("um", "length", .001, label="µm")),
+    (r"kilomet(?:re|er)s?\b|km\b", _U("km", "length", 1e6, label="km")),
+    (r"met(?:re|er)s?\b|m\b", _U("m", "length", 1000, label="m")),
+    (r"inch(?:es)?\b", _U("in", "length", 25.4, label="in")),
+    (r"kilograms?\b|kg\b", _U("kg", "mass", 1, label="kg")),
+    (r"grams?\b|g\b", _U("g", "mass", .001, label="g")),
+    (r"millilit(?:re|er)s?\b|ml\b", _U("ml", "volume", .001, label="ml")),
+    (r"lit(?:re|er)s?\b|L\b", _U("l", "volume", 1, label="L")),
+    (r"knots?\b|kt\b", _U("kt", "speed", 1.852, label="kt")),
+    (r"rpm\b", _U("rpm", "frequency", 1, label="rpm")),
+    (r"percent\b", _U("pct", "percent", 1, label="%")),
+    (r"kW\b", _U("kW", "power", 1, label="kW")),
+    (r"W\b", _U("W", "power", .001, label="W")),
+    (r"V\b", _U("V", "voltage", 1, label="V")),
+    (r"A\b", _U("A", "current", 1, label="A")),
+]
+_UNIT_TABLE = _EN_UNITS + _UNIT_TABLE
+
 UNIT_RE = re.compile("|".join(f"(?P<u{i}>{p})" for i, (p, _) in enumerate(_UNIT_TABLE)), re.IGNORECASE)
 _BY_GROUP = {f"u{i}": u for i, (_, u) in enumerate(_UNIT_TABLE)}
 # регистрозависимые единицы (м vs М, В, А, Н, К …) — проверяем повторно с учётом регистра
-_CASE_SENSITIVE = {"MPa", "kPa", "GPa", "Pa", "N", "kN", "V", "A", "K", "W", "kW", "Nm", "m", "t", "g", "C", "F"}
+_CASE_SENSITIVE = {"MPa", "kPa", "GPa", "Pa", "N", "kN", "V", "A", "K", "W", "kW", "Nm", "mA", "MPa_s", "kPa_s", "Pa_s", "m", "t", "g", "C", "F"}
 
 
 def match_unit(text: str) -> tuple[Unit, int] | None:
@@ -152,6 +206,9 @@ def match_unit(text: str) -> tuple[Unit, int] | None:
                 i = int(name[1:])
                 if not re.match(_UNIT_TABLE[i][0], text):
                     continue
+            # A recognised numerator is not a complete unit when a denominator follows.
+            if re.match(r"\s*(?:/(?!\s*\d)|[·*^²³])", text[len(val):]):
+                return None
             return unit, len(val)
     return None
 
@@ -181,6 +238,8 @@ NUM_WORDS = {
     "двенадцать": 12, "двенадцати": 12, "пятнадцать": 15, "пятнадцати": 15, "двадцать": 20, "двадцати": 20,
     "тридцать": 30, "тридцати": 30, "сорок": 40, "сорока": 40, "пятьдесят": 50, "пятидесяти": 50,
     "сто": 100, "ста": 100,
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+    "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12, "twenty": 20,
 }
 
 
@@ -188,6 +247,9 @@ def parse_number(s: str) -> float:
     s = s.replace(" ", "").replace(" ", "").replace(" ", "").replace(",", ".").replace("−", "-")
     if s.lower() in NUM_WORDS:
         return float(NUM_WORDS[s.lower()])
+    if "/" in s:
+        numerator, denominator = s.split("/", 1)
+        return float(numerator) / float(denominator)
     return float(s)
 
 

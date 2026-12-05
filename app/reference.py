@@ -10,7 +10,8 @@ from .ingest import Document
 
 
 def bank_scope(c):
-    return (c["key_attr"], tuple(sorted(c["key_entity"])), c["dim"],
+    from .ontology import semantic_entity
+    return (c["key_attr"], tuple(semantic_entity(c["key_entity"],c.get("key_ids", ""))), c["dim"],
             c.get("modification", ""), tuple(sorted(c.get("condition_key", []))))
 
 
@@ -68,11 +69,11 @@ def attach_bank(docs, claims, entries, analysis_date):
 def enrich_scope(claims):
     for c in claims:
         text = c.quote
-        mod = re.search(r'(?i:модификаци\w*)\s+([A-ZА-ЯЁ0-9][A-ZА-ЯЁ0-9-]*)\b', text)
-        c.modification = mod.group(1).upper() if mod else ''
+        mod = re.search(r'(?i:модификаци\w*|modification|variant|model)\s+([A-ZА-ЯЁ0-9][A-ZА-ЯЁ0-9-]*)\b', text)
+        c.modification = mod.group(1).upper().replace('A', 'А') if mod else ''
         # Named technical object, rather than the grammatical tail before the number.
-        obj = re.search(r'([А-Яа-яЁё]+)\s+([A-Za-zА-Яа-яЁё]+[-‑–]\d+[A-Za-zА-Яа-яЁё0-9-]*)', c.quote)
-        interval = re.search(r'(?:интервал|периодичност)\w*.*контрол|контрол\w*\s+кажды', c.quote, re.I)
+        obj = re.search(r'([А-Яа-яЁёA-Za-z]+)\s+([A-Za-zА-Яа-яЁё]+[-‑–]\d+[A-Za-zА-Яа-яЁё0-9-]*)', c.quote)
+        interval = re.search(r'(?:интервал|периодичност)\w*.*контрол|контрол\w*\s+кажды|(?:inspection|check).*interval|(?:inspection|check).*every', c.quote, re.I)
         if c.kind == 'numeric' and c.dim in ('time', 'calendar') and obj and interval:
             c.entity = obj.group(0)
             c.key_entity = [obj.group(2).lower()]
@@ -82,6 +83,8 @@ def enrich_scope(claims):
             c.name = f'Интервал контроля {c.entity}'
             c.attr_known = True
             regime = re.search(r'в\s+([А-Яа-яЁё-]+)\s+режим\w*', c.quote, re.I)
+            if not regime and re.search(r'\bunder normal operating conditions\b', c.quote, re.I):
+                c.condition_key = ['режим:штатном']
             if regime:
                 c.condition_key = sorted(set(c.condition_key) | {'режим:' + regime.group(1).lower()})
         # A clause may be stated in a heading, not on the sentence itself.
