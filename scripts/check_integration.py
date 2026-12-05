@@ -17,6 +17,11 @@ INTEGRATED_FILES={
     'static/app.js':'Ontology navigation and incomplete-coverage warning both retained.',
     'app/extract.py':'Explicit Russian electric-current compound with dimension check.',
     'app/nlp.py':'Explicit fraction attribute restricted to percent dimension.',
+    'app/english.py':'Whole numeric literals, condition polarity, strict and compound bounds, prose status extraction.',
+    'app/units.py':'Additional English units and pressure-rate dimensions; reject partial compound units.',
+    'app/coverage.py':'Independent lexical observation of unsupported and malformed measurements.',
+    'app/indicator_flow.py':'Reject truncated model values and preserve literal conditions and strict boundaries.',
+    'app/ingest.py':'Preserve XLSX cell positions and explicit parameter/value/unit headers.',
 }
 
 

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import re
+import math
 from dataclasses import asdict, dataclass, field
 
 from . import nlp, units
@@ -71,6 +72,8 @@ class Claim:
     unit_label: str = ""
     dim: str = ""
     bound: str = "eq"             # eq | max | min | range | tol
+    lo_open: bool = False
+    hi_open: bool = False
     lo: float | None = None       # в базовых единицах
     hi: float | None = None
     value_num: float | None = None
@@ -535,7 +538,10 @@ def _numbers(sent: str) -> list[_Num]:
     found = []
     from .english import is_english
     english_numbers = is_english(sent)
-    number_re = re.compile(r"(?<![\w.,/\-])([+−-]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?))(?![\w.,])") if english_numbers else NUM_RE
+    # Consume the whole literal, including exponent/fraction. Never recover its tail.
+    decimal = r"(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?:[   ]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?|\.\d+)"
+    literal = rf"[+−-]?(?:\d+\s*/\s*[1-9]\d*|{decimal}(?:[eE][+−-]?\d+)?)"
+    number_re = re.compile(rf"(?<![\w.,/\-+])({literal})(?![\w.,/]|[eE][+−-])") if english_numbers else NUM_RE
     for m in number_re.finditer(sent):
         pm = PERIOD_PREFIX_RE.search(sent[max(0, m.start() - 30):m.start()])
         prefix = m.start() - (len(sent[max(0, m.start() - 30):m.start()]) - pm.start()) if pm else None
@@ -566,26 +572,41 @@ def find_values(sent: str) -> list[dict]:
         # номер документа/изделия: «НП-89», «4143-005», «45.020-2024»
         if not m.implied and a > 0 and sent[a - 1] in "-–/" and a > 1 and sent[a - 2].isalnum():
             continue
-        num1 = units.parse_number(m.group(1))
+        try:
+            num1 = units.parse_number(m.group(1))
+        except (ValueError, ZeroDivisionError, OverflowError):
+            continue
+        if not math.isfinite(num1):
+            continue
         j = m.end()
         num2 = None
         rm = RANGE_SEP_RE.match(sent, j)
         if rm:
-            m2 = NUM2_RE.match(sent, rm.end())
+            from .english import is_english
+            offset = 0
+            if is_english(sent):
+                m2 = next(iter(_numbers(sent[rm.end():])), None)
+                if m2 and m2.start() != 0:
+                    m2 = None
+                offset = rm.end()
+            else:
+                m2 = NUM2_RE.match(sent, rm.end())
             if m2:
-                rest = sent[m2.end():]
+                rest = sent[offset + m2.end():]
                 u2 = units.match_unit(rest.lstrip())
                 if u2:
                     num2 = units.parse_number(m2.group(1))
-                    j = m2.end()
+                    j = offset + m2.end()
         tol = None
         pre_tol = re.match(r"\s*[±+]\s*(\d+(?:[.,]\d+)?)(?=\s*[^\d\s])", sent[j:])
         if pre_tol and num2 is None:   # «12,0 ± 0,1 мм»
             tol = units.parse_number(pre_tol.group(1))
             j += pre_tol.end()
         rest = sent[j:]
-        ws = len(rest) - len(rest.lstrip())
-        u = units.match_unit(rest.lstrip())
+        # Literal table separators may stand between a value and its unit cell.
+        gap = re.match(r"\s*(?:[|\t]\s*)?", rest).group()
+        ws = len(gap)
+        u = units.match_unit(rest[ws:])
         if not u:
             continue
         unit, ulen = u
@@ -602,7 +623,7 @@ def find_values(sent: str) -> list[dict]:
             continue   # «Приложение: … на 17 л.» — листы, а не литры
         if "\n" in rest[:ws] and (ulen < 4 or not re.match(r"[а-яё]", rest.lstrip())):
             continue   # короткая единица на другой строке — скорее колонка таблицы или инициалы; «300\nчасов» — перенос
-        after = rest.lstrip()[ulen:]
+        after = rest[ws:][ulen:]
         if ulen == 1 and re.match(r"\.\s?[А-ЯЁA-Z]", after):
             continue   # «А.Н.» — инициалы, а не ампер
         uend = j + ws + ulen
@@ -644,7 +665,21 @@ def find_values(sent: str) -> list[dict]:
         if out and out[-1]["unit"].dim == unit.dim and re.fullmatch(r"\s*\(\s*", sent[out[-1]["end"]:bstart]):
             continue   # «18...20 Н·м (1,8...2,0 кгс·м)» — то же значение в других единицах, а не второе требование
         out.append(dict(start=a, end=uend, bstart=bstart, n1=num1, n2=num2, tol=tol, unit=unit,
-                        unit_raw=sent[j + ws:j + ws + ulen], bound=bound, wait=bool(wait), delta=delta))
+                        unit_raw=sent[j + ws:j + ws + ulen], bound=bound, wait=bool(wait), delta=delta,
+                        lo_open=bound == "min" and bool(re.search(r"(?<!no )(?<!not )\b(?:more than|above)\s*$|(?<![=])>\s*$", left, re.I)),
+                        hi_open=bound == "max" and bool(re.search(r"(?<!no )(?<!not )\b(?:less than|below)\s*$|(?<![=])<\s*$", left, re.I))))
+    # A conjunction may share its unit: "more than 1 and less than 5 MPa".
+    # Reuse the fully parsed final measurement and preserve the literal whole span.
+    from .english import is_english
+    if is_english(sent):
+        shared = re.compile(r"\b(?P<low>more than|above|at least|no less than)\s+(?P<num>[+−-]?(?:\d+(?:[.,]\d+)?|\.\d+)(?:[eE][+−-]?\d+)?)\s+and\s+(?=less than|below|at most|no more than)", re.I)
+        for match in shared.finditer(sent):
+            for v in out:
+                if v['bstart'] == match.end() and v['bound'] == 'max':
+                    low=units.parse_number(match['num'])
+                    if math.isfinite(low) and low <= v['n1']:
+                        v.update(start=match.start('num'),bstart=match.start(),n2=v['n1'],n1=low,bound='range',
+                                 lo_open=match['low'].lower() in {'more than','above'})
     return out
 
 
@@ -688,10 +723,14 @@ BOUND_LABEL = {"eq": "", "max": "не более ", "min": "не менее ", "
 def value_display(c: Claim) -> str:
     base = units.BASE.get(c.dim, "")
     if c.bound == "range":
-        return f"{units.fmt(c.lo)}…{units.fmt(c.hi)} {base}"
+        body = f"{units.fmt(c.lo)}…{units.fmt(c.hi)}"
+        if c.lo_open or c.hi_open:
+            body = ('(' if c.lo_open else '[') + body + (')' if c.hi_open else ']')
+        return f"{body} {base}"
     if c.bound == "tol":
         return f"{units.fmt(c.value_num)} ± {units.fmt((c.hi - c.lo) / 2)} {base}"
-    return f"{BOUND_LABEL[c.bound]}{units.fmt(c.value_num)} {base}".strip()
+    label = "менее " if c.hi_open else "более " if c.lo_open else BOUND_LABEL[c.bound]
+    return f"{label}{units.fmt(c.value_num)} {base}".strip()
 
 
 def extract_document(doc: Document, registry: dict | None = None, start_id: int = 1) -> list[Claim]:

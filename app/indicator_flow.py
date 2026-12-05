@@ -188,10 +188,12 @@ def occurrence(doc, spec, catalog_key, row, chunk_start, text):
               value_type=spec.value_type, in_force=doc.in_force)
     spans, modification = english.scope(quote) if english.is_english(quote) else ([], '')
     c.modification = modification
-    if spans and not condition:
-        c.condition = '; '.join(quote[a:b] for a,b in spans)
+    if spans:
+        literal_condition = '; '.join(quote[a:b] for a,b in spans)
+        if literal_condition.strip(' .;') != condition.strip(' .;'):
+            c.scope_known = False
+        c.condition = literal_condition
         c.condition_key = english.canonical_tokens(c.condition)
-        c.scope_known = False
     if c.kind == 'enum':
         c.enum_value = enum_key(value)
         c.dim = 'enum'
@@ -212,15 +214,18 @@ def occurrence(doc, spec, catalog_key, row, chunk_start, text):
     v = vals[0]
     # A model must not turn a bounded source expression into an exact value by omitting its prefix.
     source_values = [x for x in find_values(quote) if x['start'] == value_offset + v['start']]
-    if source_values and source_values[0]['bound'] != v['bound']:
+    if not source_values or any(source_values[0].get(k,False) != v.get(k,False) for k in ('bound','lo_open','hi_open')):
         return None
     if english.is_english(quote) and english.modality(quote) == 'prohibited' and not re.search(
             r'\bnot\s+(?:exceed(?:ing)?|(?:be\s+)?(?:more|greater|higher|less|lower)\s+than)\b', quote, re.I):
         c.scope_known = False
+    if len(find_values(quote)) > 1 and re.search(r'\band\b', quote, re.I):
+        c.scope_known = False
     c.lo, c.hi, c.value_num = _interval(v)
     c.num_raw = v['n1']
     c.bound = v['bound']
-    if english.is_english(quote) and re.search(r'(?<!not )(?<!no )\b(?:less than|more than|below|above|should|whichever)\b', quote, re.I):
+    c.lo_open, c.hi_open = v.get('lo_open',False), v.get('hi_open',False)
+    if english.is_english(quote) and re.search(r'(?<!not )(?<!no )\b(?:should|whichever)\b', quote, re.I):
         c.scope_known = False
     c.dim, c.unit_key, c.unit_label = v['unit'].dim, v['unit'].key, v['unit'].label
     c.unit_raw = v['unit_raw']

@@ -14,7 +14,20 @@ def observed_coverage(documents, claims):
     for d in documents:
         for f in d.fragments:
             if f.is_header or not is_english(f.text):continue
-            for v in find_values(f.text):
+            values=find_values(f.text)
+            # Independent lexical observation catches units unsupported by the value parser.
+            # This must run even when another measurement in the fragment was extracted.
+            lexical = re.compile(r"(?<![\w./+-])(?:[+−-]?(?:\d+\s*/\s*\d+|(?:\d+(?:[.,]\d+)?|\.\d+)(?:[eE][+−-]?\d*)?))\s+(?:[|]\s*)?(?P<unit>[a-zA-Zµμ°%]+(?:\s*/\s*[a-zA-Z]+)?)(?![\w-])")
+            for candidate in lexical.finditer(f.text):
+                if any(v['start'] <= candidate.start() and candidate.end() <= v['end'] for v in values):
+                    continue
+                label=candidate['unit']
+                if not (re.fullmatch(r"(?:[µμmkMG]?[AVWNH]|[mkMG]?Pa|[a-zA-Z]+/[a-zA-Z]+|kilowatts?|milliamperes?|amperes?)",label) or
+                        re.search(r"\b(?:pressure|mass|current|power|length|diameter|speed|temperature)\b",f.text[:candidate.start()],re.I)
+                        and label.casefold() not in {'and','or','is','of','for','to','the','in','at','after','before','during'}):
+                    continue
+                values.append({'start':candidate.start(),'bstart':candidate.start(),'end':candidate.end()})
+            for v in values:
                 observed+=1
                 start=f.start+v['start'];end=f.start+v['end']
                 if any(c.value_start<=start and end<=c.value_end for c in by_doc[d.doc_id]):

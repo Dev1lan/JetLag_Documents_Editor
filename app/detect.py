@@ -331,6 +331,18 @@ def _close(x: float, y: float) -> bool:
 
 def compare_numeric(a: Claim, b: Claim) -> tuple[str, str]:
     """Сравнить два числовых утверждения. → (verdict, note); verdict ∈ equal | compatible | conflict."""
+    # Strict endpoints do not inherit the 1% equality allowance of point values.
+    if any(getattr(c, k, False) for c in (a,b) for k in ('lo_open','hi_open')):
+        lo,hi=max(a.lo,b.lo),min(a.hi,b.hi)
+        low_open=(a.lo == lo and a.lo_open) or (b.lo == lo and b.lo_open)
+        high_open=(a.hi == hi and a.hi_open) or (b.hi == hi and b.hi_open)
+        if lo > hi or (lo == hi and (low_open or high_open)):
+            return "conflict", "строгая граница исключает значение другого документа"
+        if a.lo == b.lo and a.hi == b.hi and a.lo_open == b.lo_open and a.hi_open == b.hi_open:
+            return "equal", "ограничения совпадают"
+        if a.bound == b.bound:
+            return "conflict", "границы ограничений различаются"
+        return "compatible", "значение укладывается в ограничение другого документа"
     if a.bound == b.bound or {a.bound, b.bound} <= {"eq"}:
         if _close(a.lo, b.lo) and _close(a.hi, b.hi):
             conv = " (совпадает после приведения единиц)" if a.unit_key != b.unit_key else ""
@@ -716,6 +728,9 @@ def _within(x: Claim, y: Claim) -> bool:
     yl, yh = _allowed(y)
     ok_lo = yl == float("-inf") or (xl != float("-inf") and (xl >= yl or _close(xl, yl)))
     ok_hi = yh == float("inf") or (xh != float("inf") and (xh <= yh or _close(xh, yh)))
+    if any(getattr(c,k,False) for c in (x,y) for k in ('lo_open','hi_open')):
+        ok_lo = xl > yl or (xl == yl and (not y.lo_open or x.lo_open))
+        ok_hi = xh < yh or (xh == yh and (not y.hi_open or x.hi_open))
     return ok_lo and ok_hi
 
 
@@ -1104,6 +1119,13 @@ def _mk_conflict(a: Claim, b: Claim | None, ctype: str, group: str, docs: dict, 
                 winner.kind != "enum" or enum_replacement(winner, loser) is None):
             rule, winner, loser = "expert_required", None, None
             explanation += " Для правки между языками требуется согласовать формулировку на языке документа."
+    if winner is not None and loser is not None and winner.kind == loser.kind == "numeric":
+        # A single-number edit cannot safely rewrite a compound interval or change strictness.
+        if ((winner.lo_open,winner.hi_open) != (loser.lo_open,loser.hi_open) or
+                any(c.bound == "range" and (c.lo_open or c.hi_open or
+                    re.search(r"\band\b", c.value_raw, re.I)) for c in (winner,loser))):
+            rule,winner,loser = "expert_required",None,None
+            explanation += " Требуется согласовать составное ограничение или строгость границ; автоматическая замена заблокирована."
     proposal, new_value = "", None
     ocr = ctype in ("numeric", "date_term", "unit", "internal") and ocr_suspect(a, b)
     if ocr:
@@ -1162,8 +1184,12 @@ BOUND_SIGN = {"eq": "=", "max": "≤", "min": "≥"}
 def _interval_text(c: Claim) -> str:
     base = units.BASE.get(c.dim, "")
     if c.bound == "range" or c.bound == "tol":
-        return f"{units.fmt(c.lo)}…{units.fmt(c.hi)} {base}"
-    return f"{BOUND_SIGN.get(c.bound, '=')} {units.fmt(c.value_num)} {base}"
+        body = f"{units.fmt(c.lo)}…{units.fmt(c.hi)}"
+        if c.lo_open or c.hi_open:
+            body = ('(' if c.lo_open else '[') + body + (')' if c.hi_open else ']')
+        return f"{body} {base}"
+    sign = '<' if c.hi_open else '>' if c.lo_open else BOUND_SIGN.get(c.bound, '=')
+    return f"{sign} {units.fmt(c.value_num)} {base}"
 
 
 def _comparison_text(a: Claim, b: Claim | None, ctype: str, note: str = "") -> str:

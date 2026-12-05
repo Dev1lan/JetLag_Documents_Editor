@@ -46,10 +46,11 @@ WORDS.update({
     'cable':'кабель', 'housing':'корпус', 'seal':'уплотнение', 'piston':'поршень',
     'cylinder':'цилиндр', 'gearbox':'редуктор', 'circuit':'цепь', 'relay':'реле',
     'fan':'вентилятор', 'connector':'разъем', 'drive':'привод',
+    'cooling':'охлаждение', 'load':'нагрузка', 'heating':'нагрев',
     'shutdown':'остановка', 'shut-down':'остановка', 'flow':'расход',
 })
 ATTRIBUTE_PHRASES = {
-    'rotational speed':'частота', 'rotation frequency':'частота', 'flow rate':'расход',
+    'rotation speed':'частота', 'rotational speed':'частота', 'rotation frequency':'частота', 'flow rate':'расход',
     'tightening torque':'момент затяжки', 'compression force':'усилие',
     'number of cycles':'количество', 'cycle count':'количество', 'warm-up duration':'продолжительность',
 }
@@ -59,12 +60,12 @@ STOP = set('the a an of for to is are be been being shall must should may can wi
            'prohibited allowed mandatory optional interval'.split())
 # Bound words are removed from entity keys, never from the source text/condition.
 ENTITY_STOP = STOP | {'least','most','up','from','between','within','on','in','by','maximum','minimum',
-                      'inspection','check','inspect','replacement','replace','control','periodic','periodically','rate','within','following','exceed','exceeds','exceeding','equal','equals','equaling','approximately','shall','must'}
+                      'inspection','check','inspect','replacement','replace','control','periodic','periodically','rate','within','following','greater','higher','lower','below','above','exceed','exceeds','exceeding','equal','equals','equaling','approximately','shall','must'}
 ATTRS = {k: nlp.ATTRIBUTES.get(v, v) for k,v in WORDS.items() if v in nlp.ATTRIBUTES}
 ATTRS.update({'interval':'периодичность','periodicity':'периодичность','life':'ресурс','flow':'расход',
               'status':'состояние','material':'материал','mode':'режим'})
 MODIFICATION = re.compile(r'\b(?i:modification|variant|model)\s+([A-ZА-Я0-9][A-Za-zА-Яа-я0-9-]*)\b')
-CONDITION = re.compile(r'\b(?:if|when|unless|except(?:\s+for)?|after|before|during|under|at\s+temperatures?)\b',re.I)
+CONDITION = re.compile(r'\b(?:if|when|unless|except(?:\s+for)?|not\s+during|without|after|before|during|under|at\s+temperatures?)\b',re.I)
 MODALS = [
     ('may_not',r'\b(?:need\s+not|not\s+required|not\s+mandatory|optional)\b'),
     ('prohibited',r'\b(?:no\s+(?:person|operator)\s+may|shall\s+not|must\s+not|may\s+not|prohibited|not\s+permitted|not\s+allowed)\b'),
@@ -96,6 +97,8 @@ def canonical_tokens(text, *, entity=False):
 
 
 def attribute(text, dim=None):
+    if dim == 'pressure_rate' and re.search(r'\bpressure\b', text, re.I):
+        return 'скорость изменения давления'
     for phrase, canon in ATTRIBUTE_PHRASES.items():
         if re.search(r'\b'+re.escape(phrase)+r'\b',text,re.I) and nlp.attr_fits(canon,dim):
             return canon
@@ -152,6 +155,7 @@ def extract_english(doc,fr):
     inherited=fr.paragraph[:max(0,fr.paragraph.find(s))] if s in fr.paragraph else ''
     known=not(bool(CONDITION.search(inherited)) and not condition)
     if re.search(r'\b(?:should|recommended|whichever|earlier|later)\b',s,re.I):known=False
+    if len(find_values(s)) > 1 and re.search(r'\bor\b',s,re.I):known=False
     if condition and re.search(r'\d|\b(?:and|or)\b',condition,re.I):known=False
     clean=lambda t: _subject(t)
     values=find_values(s) or _header_unit_values(s)
@@ -161,6 +165,15 @@ def extract_english(doc,fr):
         left=s[:v['bstart']]
         for a,b in reversed(spans):
             if b<=v['bstart']:left=left[:a]+' '+left[b:]
+        # Resolve an explicit second parameter in an English conjunction locally.
+        pivots=list(re.finditer(r'(?:[,;]|\band\b)\s*(?:the\s+)?(?=(?:pressure|temperature|mass|current|power|length|diameter|voltage|speed)\b)',left,re.I))
+        if pivots:
+            previous=left[:pivots[-1].start()]
+            local=left[pivots[-1].end():]
+            subject=re.search(r'\bof\s+(.+?)\s+(?:is|shall|must)\b',previous,re.I)
+            if subject and not re.search(r'\bof\b',local,re.I):
+                local=re.sub(r'\s+(?:is|shall|must)\b', ' of '+subject[1]+' ',local,count=1,flags=re.I)
+            left=local
         # Carry a table header only where it names a measurable property.
         left=clean(left)
         if re.fullmatch(r'(?i)(?:within|at least|no more than)?\s*',left):
@@ -173,11 +186,16 @@ def extract_english(doc,fr):
             at='срок'
             right=s[v['end']:]
             if ',' in right:left=clean(right.split(',',1)[1])
-        if at not in set(ATTRS.values()) | {'срок'}:
+        if at not in set(ATTRS.values()) | {'срок','скорость изменения давления'}:
             if v['unit'].dim in {'calendar','duration','flight_hours','cycles'} and re.search(r'\b(?:inspect|inspection|check|replace|replacement|every|interval)\b',s,re.I):
                 at='периодичность'
             else:continue  # A number alone (dates, identifiers, references) is not a parameter.
-        ent=canonical_tokens(left,entity=True)
+        # Previous bounds are scaffolding, not the object of a second bound.
+        identity_left = left
+        for earlier in reversed(values):
+            if not pivots and earlier['end'] <= v['bstart']:
+                identity_left = identity_left[:earlier['bstart']] + ' ' + identity_left[earlier['end']:]
+        ent=canonical_tokens(identity_left,entity=True)
         unit_words=set(canonical_tokens(v.get('unit_raw','')))
         ent=[word for word in ent if word not in unit_words]
         ent=[x for x in ent if x!=nlp.lemma(at) and x!=at and x not in {'интервал','периодичность','рабочий','номинальный','максимальный','минимальный'}]
@@ -186,7 +204,7 @@ def extract_english(doc,fr):
             action=next((WORDS[x] for x in ['replacement','replace','inspection','inspect','check'] if re.search(r'\b'+x+r'\b',s,re.I)),None)
             if action:ent.append(action)
         if at=='момент затяжки':ent=[x for x in ent if x not in {'момент','затяжка'}]
-        if at=='частота':ent=[x for x in ent if x!='скорость']
+        if at=='частота':ent=[x for x in ent if x not in {'скорость','поворот','вращение'}]
         if not ent:continue
         lo,hi,num=_interval(v)
         raw=s[v['bstart']:v['end']]
@@ -197,16 +215,16 @@ def extract_english(doc,fr):
                 scope_known=known,modification=mod,value_raw=raw,value_start=fr.start+v['bstart'],value_end=fr.start+v['end'],
                 num_start=fr.start+v['start'],num_end=fr.start+v['end'],unit_raw=v['unit_raw'],
                 unit_key=v['unit'].key,unit_label=v['unit_raw'],dim=v['unit'].dim,bound=v['bound'],lo=lo,hi=hi,
+                lo_open=v.get('lo_open',False),hi_open=v.get('hi_open',False),
                 value_num=num,num_raw=v['n1'],attr_known=True,**common)
         if modality(s)=='prohibited' and not re.search(r'\bnot\s+(?:exceed(?:ing)?|(?:be\s+)?(?:more|greater|higher|less|lower)\s+than)\b',s,re.I):
             c.scope_known=False
         c.quals=sorted({WORDS[x] for x in ('operating','nominal','rated') if re.search(r'\b'+x+r'\b',left,re.I)})
         c.value_display=value_display(c)
-        # Strict inequalities and either/or deadlines need a richer representation than closed intervals.
-        if re.search(r'(?<!not )(?<!no )\b(?:less than|more than|below|above|whichever|earlier|later)\b',raw+' '+s[v['end']:],re.I):c.scope_known=False
+        if re.search(r'\b(?:whichever|earlier|later)\b',s,re.I):c.scope_known=False
         out.append(c)
-    if out:return out
-    yn=re.match(r'^(.+?)\s*[:|]\s*(yes|no|true|false|enabled|disabled|on|off)\s*[.]?$',s,re.I)
+    if out:return _combine_bounds(out,s)
+    yn=re.match(r'^(.+?)\s*(?:[:|—–]|\bis\b|\bshall be\b|\bmust be\b)\s*(yes|no|true|false|enabled|disabled|on|off|available|unavailable|active|inactive|open|closed)\s*[.]?$',s,re.I)
     if yn:
         name=clean(yn.group(1)); val=yn.group(2)
         out.append(Claim('',kind='enum',attribute='состояние',key_attr='состояние',entity=name,name=name,
@@ -215,7 +233,7 @@ def extract_english(doc,fr):
                          value_end=fr.start+yn.end(2),num_start=fr.start+yn.start(2),num_end=fr.start+yn.end(2),
                          modification=mod,condition=condition,condition_key=condkeys,scope_known=known,**common))
         return out
-    listed=re.match(r'^(.{3,100}?)\s*[:|]\s*([A-Za-z][A-Za-z ,;/_-]{1,100})[.]?$',s)
+    listed=re.match(r'^(.{3,100}?)\s*(?:[:|—–]|\bis\b|\bshall be\b)\s*([A-Za-z][A-Za-z ,;/_-]{1,100})[.]?$',s)
     if listed and attribute(listed.group(1)) in {'режим','материал','состояние'}:
         name=clean(listed.group(1));value=listed.group(2).strip()
         return [Claim('',kind='enum',attribute=attribute(name),key_attr=attribute(name),entity=name,name=name,
@@ -241,7 +259,8 @@ def extract_english(doc,fr):
 
 def enum_key(value):
     return {'yes':'да','true':'да','no':'нет','false':'нет','enabled':'включено','disabled':'выключено',
-            'on':'включено','off':'выключено'}.get(value.strip().lower(),value.strip().casefold())
+            'on':'включено','off':'выключено','active':'активно','inactive':'неактивно',
+            'available':'доступно','unavailable':'недоступно','open':'открыто','closed':'закрыто'}.get(value.strip().lower(),value.strip().casefold())
 
 
 def numeric_replacement(winner, loser):
@@ -321,11 +340,34 @@ def comparison_entity(claim):
 def condition_phases(claim):
     """Explicit event phase must survive set-subset matching of ordinary condition words."""
     text=claim.condition.casefold()
-    events=set(canonical_tokens(text)) & {'запуск','остановка','прогрев'}
+    events=set(canonical_tokens(text,entity=True)) - {'кроме','при','после','перед','если'}
     if not events:return {}
     if re.search(r'\b(?:before|prior to|перед|до)\b',text):phase='before'
     elif re.search(r'\b(?:after|после)\b',text):phase='after'
-    elif re.search(r'\b(?:during|under|on|при|во время)\b',text):phase='during'
+    elif re.search(r'\b(?:during|under|on|when|if|unless|without|при|если|во время)\b',text):phase='during'
     else:return {}
-    excluded=bool(re.search(r'\b(?:except|unless|кроме|not during)\b',text))
+    excluded=bool(re.search(r'\b(?:except|unless|кроме|not|no|without|без|не)\b',text))
     return {event:(phase,excluded) for event in events}
+
+
+def _combine_bounds(claims, text):
+    """Intersect complementary limits in one explicit conjunction; keep one literal span."""
+    if len(claims) != 2:
+        return claims
+    a,b=claims
+    if ({a.bound,b.bound} != {'min','max'} or a.key_attr != b.key_attr or
+            a.key_entity != b.key_entity or a.dim != b.dim or
+            not re.fullmatch(r'\s*,?\s*and\s*', text[a.value_end-a.quote_start:b.value_start-b.quote_start], re.I)):
+        return claims
+    low,high=(a,b) if a.bound=='min' else (b,a)
+    if low.lo > high.hi:
+        return claims
+    a.bound='range'; a.lo=low.lo; a.hi=high.hi
+    a.lo_open=low.lo_open; a.hi_open=high.hi_open
+    a.value_end=b.value_end; a.num_end=b.num_end
+    a.value_raw=text[a.value_start-a.quote_start:a.value_end-a.quote_start]
+    # Composite constraints must retain both operators during any replacement.
+    a.num_start=a.value_start
+    from .extract import value_display
+    a.value_display=value_display(a)
+    return [a]

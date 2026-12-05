@@ -23,6 +23,7 @@ BASE = {
     "length": "мм",
     "mass": "кг",
     "pressure": "МПа",
+    "pressure_rate": "МПа/с",
     "temperature": "°C",
     "calendar": "мес.",
     "duration": "ч",
@@ -44,7 +45,7 @@ BASE = {
 }
 
 DIM_LABEL = {
-    "length": "длина", "mass": "масса", "pressure": "давление", "temperature": "температура",
+    "pressure_rate": "скорость изменения давления", "length": "длина", "mass": "масса", "pressure": "давление", "temperature": "температура",
     "calendar": "календарный срок", "duration": "продолжительность (наработка)",
     "flight_hours": "налёт", "cycles": "циклы", "torque": "момент", "force": "сила",
     "volume": "объём", "flow": "расход", "mass_flow": "массовый расход", "speed": "скорость", "frequency": "частота вращения",
@@ -137,6 +138,13 @@ _UNIT_TABLE: list[tuple[str, Unit]] = [
 
 # English spellings and SI symbols. Long forms precede single-letter symbols.
 _EN_UNITS = [
+    (r"(?:MPa|МПа)\s*/\s*(?:s|с|seconds?)\b", _U("MPa_s", "pressure_rate", 1, label="MPa/s")),
+    (r"(?:kPa|кПа)\s*/\s*(?:s|с|seconds?)\b", _U("kPa_s", "pressure_rate", .001, label="kPa/s")),
+    (r"Pa\s*/\s*s\b", _U("Pa_s", "pressure_rate", .000001, label="Pa/s")),
+    (r"mA\b|milliamperes?\b|миллиампер(?:а|ов)?\b|мА\b", _U("mA", "current", .001, label="mA")),
+    (r"kilowatts?\b", _U("kW", "power", 1, label="kW")),
+    (r"watts?\b", _U("W", "power", .001, label="W")),
+    (r"amperes?\b|amps?\b", _U("A", "current", 1, label="A")),
     (r"mL\s*/\s*min\b", _U("mlpm", "flow", .001, label="mL/min")),
     (r"r\s*/\s*min\b", _U("rpm", "frequency", 1, label="r/min")),
     (r"degrees?\b", _U("deg", "angle", 1, label="degrees")),
@@ -183,7 +191,7 @@ _UNIT_TABLE = _EN_UNITS + _UNIT_TABLE
 UNIT_RE = re.compile("|".join(f"(?P<u{i}>{p})" for i, (p, _) in enumerate(_UNIT_TABLE)), re.IGNORECASE)
 _BY_GROUP = {f"u{i}": u for i, (_, u) in enumerate(_UNIT_TABLE)}
 # регистрозависимые единицы (м vs М, В, А, Н, К …) — проверяем повторно с учётом регистра
-_CASE_SENSITIVE = {"MPa", "kPa", "GPa", "Pa", "N", "kN", "V", "A", "K", "W", "kW", "Nm", "m", "t", "g", "C", "F"}
+_CASE_SENSITIVE = {"MPa", "kPa", "GPa", "Pa", "N", "kN", "V", "A", "K", "W", "kW", "Nm", "mA", "MPa_s", "kPa_s", "Pa_s", "m", "t", "g", "C", "F"}
 
 
 def match_unit(text: str) -> tuple[Unit, int] | None:
@@ -198,6 +206,9 @@ def match_unit(text: str) -> tuple[Unit, int] | None:
                 i = int(name[1:])
                 if not re.match(_UNIT_TABLE[i][0], text):
                     continue
+            # A recognised numerator is not a complete unit when a denominator follows.
+            if re.match(r"\s*(?:/(?!\s*\d)|[·*^²³])", text[len(val):]):
+                return None
             return unit, len(val)
     return None
 
@@ -236,6 +247,9 @@ def parse_number(s: str) -> float:
     s = s.replace(" ", "").replace(" ", "").replace(" ", "").replace(",", ".").replace("−", "-")
     if s.lower() in NUM_WORDS:
         return float(NUM_WORDS[s.lower()])
+    if "/" in s:
+        numerator, denominator = s.split("/", 1)
+        return float(numerator) / float(denominator)
     return float(s)
 
 
