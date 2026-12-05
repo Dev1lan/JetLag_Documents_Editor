@@ -36,7 +36,12 @@ def test_provider_failure_stops_catalog_but_keeps_rules(tmp_path, monkeypatch, s
     assert result["claims"]
 
 
-def test_rate_limit_with_short_retry_reports_usage(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("base_url", "model", "expected_options"), [
+    ("https://provider.invalid/v1", "test-model", None),
+    ("https://provider.invalid/v1", "qwen3.8-27b", None),
+    ("https://ai.itmai.ru/v1", "qwen3.8-27b", {"enable_thinking": False}),
+])
+def test_rate_limit_with_short_retry_reports_usage(tmp_path, monkeypatch, base_url, model, expected_options):
     class Response:
         status = 200
         headers = {"x-request-id": "demo-1"}
@@ -64,8 +69,8 @@ def test_rate_limit_with_short_retry_reports_usage(tmp_path, monkeypatch):
             raise HTTPError(req.full_url, status, "Rate limit", {"Retry-After": "1"}, None)
         return Response()
 
-    monkeypatch.setenv("LLM_BASE_URL", "https://provider.invalid/v1")
-    monkeypatch.setenv("LLM_MODEL", "test-model")
+    monkeypatch.setenv("LLM_BASE_URL", base_url)
+    monkeypatch.setenv("LLM_MODEL", model)
     monkeypatch.setattr(llm, "CACHE_DIR", tmp_path / "cache")
     monkeypatch.setattr(llm.urllib.request, "urlopen", request)
     monkeypatch.setattr(llm, "sleep", waits.append)
@@ -73,6 +78,7 @@ def test_rate_limit_with_short_retry_reports_usage(tmp_path, monkeypatch):
         llm.cached_json("openai_compat", "catalog-discover", "system", "Contact: control@example.org.", "key")
     assert waits == [1]
     assert len(bodies) == 2 and bodies[0] == bodies[1]
+    assert json.loads(bodies[0]).get("chat_template_kwargs") == expected_options
     assert b"control@example.org" not in bodies[0] and b"[PII_EMAIL_" in bodies[0]
     assert [entry["status"] for entry in stats["requests"]] == [429, 200]
     assert [entry["retry_after_s"] for entry in stats["requests"]] == [1, None]

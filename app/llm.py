@@ -29,6 +29,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from time import monotonic, sleep
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 
 from . import privacy
 
@@ -157,12 +158,22 @@ def resolve_backend(requested: str | None = None) -> str:
     return req
 
 
+def _openai_options(base_url: str, model: str) -> dict:
+    if model == "qwen3.8-27b" and urlsplit(base_url).hostname == "ai.itmai.ru":
+        return {"chat_template_kwargs": {"enable_thinking": False}}
+    return {}
+
+
 def _cache_path(backend: str, kind: str, payload: str, version: str | None = None) -> Path:
     provider = {
         "openai_compat": (os.environ.get("LLM_BASE_URL"), os.environ.get("LLM_MODEL")),
         "anthropic": (ANTHROPIC_MODEL,),
         "claude_cli": (CLI_MODEL,),
     }.get(backend)
+    if backend == "openai_compat":
+        options = _openai_options(provider[0] or "", provider[1] or "")
+        if options:
+            provider = (*provider, options)
     h = hashlib.sha256(json.dumps([version or PROMPT_VERSION, kind, provider, payload]).encode()).hexdigest()[:24]
     return CACHE_DIR / f"{kind}-{backend}-{h}.json"
 
@@ -215,9 +226,11 @@ def _complete(backend: str, system: str, user: str, timeout: int = 600) -> str:
         return out.get("result", "")
     if backend == "openai_compat":
         base = os.environ["LLM_BASE_URL"].rstrip("/")
+        model = os.environ["LLM_MODEL"]
         url = base + ("/chat/completions" if base.endswith("/v1") else "/v1/chat/completions")
-        body = json.dumps({"model": os.environ["LLM_MODEL"], "temperature": 0,
-                           "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}).encode()
+        body = json.dumps({"model": model, "temperature": 0,
+                           "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                           **_openai_options(base, model)}).encode()
         headers = {"Content-Type": "application/json"}
         if os.environ.get("LLM_API_KEY"):
             headers["Authorization"] = f"Bearer {os.environ['LLM_API_KEY']}"
