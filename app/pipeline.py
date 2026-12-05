@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from contextlib import nullcontext
@@ -195,6 +196,7 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
                 "max_severity":None, "warning":"Упоминания не подтверждены; требуется проверка"})
     workflow_stats = privacy.public(workflow_stats)
     run = {
+        "model": os.environ.get("LLM_MODEL") if backend == "openai_compat" else None,
         "privacy": privacy_report,
         "reference": reference, "backend": backend, "requested_backend": requested_backend,
         "analysis_date": analysis_date, "n_docs": len(docs), "n_claims": len(claims),

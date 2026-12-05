@@ -14,6 +14,8 @@ const SEV_LABEL = { critical: "критическая", high: "высокая", 
 const SEV_ICON = { critical: "▲", high: "▲", medium: "●", low: "○", info: "i" };
 const STATUS_LABEL = { open: "открыта", accepted: "принята", edited: "изменена", rejected: "отклонена", expert: "у эксперта", info: "информационная" };
 
+const modeLabel = (backend, model) => backend === "rules" ? "Без ИИ — правила" : backend === "openai_compat" ? `С ИИ — ${model || "Qwen"}` : "С ИИ";
+
 const state = { status: null, indicators: [], conflicts: [], currentInd: null, groupFilter: "", docs: [] };
 
 async function api(path, opts = {}) {
@@ -67,8 +69,9 @@ async function loadStatus() {
 }
 function renderRunInfo(r) {
   $("#runInfo").innerHTML = r
-    ? `Последний анализ: <b>${esc(r.corpus || "")}</b> · ${esc(r.ts || "")} · бэкенд <b>${esc(r.backend)}</b> · документов ${r.n_docs}, показателей ${r.n_indicators}, коллизий ${r.n_conflicts} · ${r.duration_s} с`
+    ? `<b>${esc(r.corpus || "Загруженные документы")}</b> · ${esc(modeLabel(r.backend, r.model))}<details><summary>Сведения о запуске</summary>${esc(r.ts || "")} · ${r.n_docs} документов · ${r.n_indicators} показателей · ${r.n_conflicts} находок · ${r.duration_s} с</details>`
     : "Анализ ещё не запускался";
+  $("#analyzedCorpus").textContent = r ? `Комплект: ${r.corpus || "Загруженные документы"} · ${modeLabel(r.backend,r.model)} · дата анализа ${r.analysis_date}` : "Комплект ещё не проверен";
 }
 async function loadDocs() {
   let docs = [];
@@ -455,16 +458,17 @@ async function loadSessions() {
   $("#sessionsTbl").innerHTML = sessions.length
     ? `<tr><th>Сессия</th><th>Комплект</th><th>Дата анализа</th><th>Режим</th><th>Отчёт</th></tr>` +
       sessions.map(s => `<tr><td>#${s.session_id} · ${esc(s.ts)}</td><td>${esc(s.corpus)} · ${s.n_docs} документов</td>
-        <td>${esc(s.analysis_date)}</td><td>${esc(s.backend)}</td><td><a href="/api/sessions/${s.session_id}/html" target="_blank" rel="noopener">HTML</a>
+        <td>${esc(s.analysis_date)}</td><td>${esc(modeLabel(s.backend,s.model))}<details><summary>Технические сведения</summary>${esc(s.backend)}</details></td><td><a href="/api/sessions/${s.session_id}/html" target="_blank" rel="noopener">HTML</a>
         · <a href="/api/sessions/${s.session_id}">JSON</a></td></tr>`).join("")
     : `<tr><td>Сохранённые сессии появятся после анализа.</td></tr>`;
 }
 
 async function loadQuality() {
   const m = await api("/api/metrics");
-  if (!m.applicable) { $("#qualityPanel").innerHTML = `<h2>Метрики качества</h2><p class="muted">${esc(m.reason || "Нет разметки")}. Метрики считаются на размеченном синтетическом корпусе (data/ground_truth.json) — выберите корпус «synthetic» и запустите анализ.</p>`; return; }
+  if (m.applicable && m.dataset_id?.startsWith("rrj95")) { await renderRRJQuality(m); return; }
+  if (!m.applicable) { $("#qualityPanel").innerHTML = `<h2>Метрики качества</h2><p class="muted">${esc(m.reason || "Нет разметки")}. Выберите комплект RRJ‑95 с датой 05.12.2026 или синтетический комплект и запустите анализ.</p>`; return; }
   const pct = (x) => x == null ? "—" : (100 * x).toFixed(0) + "%";
-  $("#qualityPanel").innerHTML = `<h2>Метрики качества на размеченном корпусе</h2>
+  $("#qualityPanel").innerHTML = `<h2>Метрики качества: ${esc(m.dataset_title || "синтетический комплект")}</h2><p class="muted">${esc(modeLabel(m.backend,m.model))} · ${esc(m.analysis_date)} · ${m.duration_s ?? "—"} с</p>
     <div class="metric-big"><div><b>${pct(m.precision)}</b>Precision</div><div><b>${pct(m.recall)}</b>Recall</div><div><b>${pct(m.f1)}</b>F1</div>
       <div><b>${pct(m.rule_accuracy)}</b>верное правило выбора</div><div><b>${m.compatible_ok}/${m.compatible_total}</b>совместимых случаев не помечены как коллизия</div></div>
     <p class="muted small">TP ${m.tp} · FP ${m.fp} · FN ${m.fn}. Корпус синтетический (created_for_testing: true), противоречия внесены намеренно; на реальных документах качество будет ниже — см. docs/architecture.md, раздел «Ограничения».</p>
@@ -475,6 +479,24 @@ async function loadQuality() {
     <h3 style="margin-top:16px">Совместимые случаи (не должны стать коллизиями)</h3><table class="tbl"><tr><th>GT</th><th>Случай</th><th>Результат</th></tr>
     ${m.compatible_rows.map((r) => `<tr><td>${esc(r.gt)}</td><td>${esc(r.desc)}</td><td>${r.ok ? '<span class="ok-ic">✓ не помечен</span>' : `<span class="bad-ic">✕ помечен как ${esc(r.flagged_as.join(", "))}</span>`}</td></tr>`).join("")}</table>
     ${m.false_positives.length ? `<h3 style="margin-top:16px">Ложные срабатывания</h3><ul>${m.false_positives.map((f) => `<li>${esc(f.conflict_id)} ${esc(f.type)} ${esc(f.a)} ⟷ ${esc(f.b)}</li>`).join("")}</ul>` : ""}`;
+}
+
+async function renderRRJQuality(m) {
+  const comparison = await api("/api/benchmarks/rrj95");
+  const percent = x => x == null ? "Не определено" : (x*100).toFixed(1)+"%";
+  const outcomes = {expert:"Вопрос эксперту", conflict:"Коллизия", compatible:"Совместимо", info:"Смена редакции / связь", not_reported:"Не выделено в находку"};
+  $("#qualityPanel").innerHTML = `<h2>${esc(m.dataset_title)}</h2>
+    <p>${esc(modeLabel(m.backend,m.model))} · дата анализа ${esc(m.analysis_date)} · ${m.duration_s} с · ${m.complete ? "обработка завершена" : "обработка неполная"}</p>
+    ${m.backend !== "rules" && m.llm_catalog_count === 0 ? `<p class="quality-scope">ИИ не выделила показатели. Находки этого запуска получены правилами; они не подтверждают качество извлечения модели.</p>` : ""}
+    <div class="quality-scope"><b>Контрольная выборка: ${m.rows.length} пар. Требуется предметная экспертная проверка.</b><p>${esc(m.description)}</p><p>${esc(m.metric_scope)}</p></div>
+    <div class="metric-big"><div><b>${m.outcomes_correct}/${m.case_count}</b>Совпадение ожидаемых решений</div><div><b>${percent(m.precision)}</b>Precision на контрольных парах</div><div><b>${percent(m.recall)}</b>Recall на контрольных парах</div><div><b>${m.fp}</b>Ложные находки</div><div><b>${m.fn}</b>Пропуски</div></div>
+    <p>Подтверждённых технических конфликтов в разметке: ${m.confirmed_conflict_count}. Метрики обнаружения технических конфликтов по этой выборке не устанавливаются.</p>
+    <table class="tbl"><tr><th>Случай</th><th>Ожидалось</th><th>Система</th><th>Основание и источники</th></tr>${m.rows.map(r=>`<tr><td>${esc(r.id)}${r.missed ? " — пропущено" : r.false_positive ? " — ложная находка" : ""}</td><td>${esc(outcomes[r.expected_outcome])}<div class="muted">${esc(r.expected_rule)}</div></td><td>${esc(outcomes[r.observed_outcome])}<div class="muted">${r.rule_ok ? "Правило совпало" : "Правило не подтверждено / не совпало"}</div></td><td>${esc(r.reason)}<details><summary>Цитаты и пункты</summary>${r.sources.map(a=>`<p><b>${esc(a.doc_id)} · ${esc(a.clause)}</b></p><blockquote>${esc(a.quote)}</blockquote>`).join("")}</details></td></tr>`).join("")}</table>
+    <p class="muted">Находок вне размеченной выборки: ${m.unlabelled_findings.length}. Они не включены в ложные срабатывания без ручной разметки.</p>
+    <h3>Сравнение правил и Qwen</h3><p class="muted">Сохранённый контрольный прогон: ${esc(comparison.generated_at || "не выполнен")}. Эти результаты не пересчитываются при открытии вкладки.</p>
+    <table class="tbl"><tr><th>Режим</th><th>Обработка</th><th>Время</th><th>Каталог / упоминания LLM</th><th>FP / FN на выборке</th></tr>${comparison.runs.map(r=>`<tr><td>${esc(modeLabel(r.backend,r.metrics?.model))}</td><td>${r.status === "completed" ? "Запросы завершены" : "Неполный прогон"}</td><td>${r.metrics?.duration_s ?? "—"} с</td><td>${r.diagnostics?.catalog_count ?? "—"} / ${r.diagnostics?.mentions ?? "—"}</td><td>${r.metrics?.fp ?? "—"} / ${r.metrics?.fn ?? "—"}</td></tr>`).join("")}</table>
+    ${comparison.runs.filter(r=>r.interpretation).map(r=>`<p class="quality-scope">${esc(r.interpretation)}</p>`).join("")}
+    <details><summary>Повторить сравнительный прогон</summary><p>Команда: scripts/run_rrj_with_env.py. Используйте тот же комплект, дату и проверенную разметку. Не сравнивайте холодный и кэшированный запуск как равные условия.</p></details>`;
 }
 
 // ---------------------------------------------------------------- старт
