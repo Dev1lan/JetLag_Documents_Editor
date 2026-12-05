@@ -82,6 +82,8 @@ class Claim:
     ref_rev: str = ""
     catalog_key: str = ""
     catalog_group: str = ""
+    ontology_system: str = ""
+    ontology_object: str = ""
     enum_value: str = ""
     scope_known: bool = True
     modification: str = ""

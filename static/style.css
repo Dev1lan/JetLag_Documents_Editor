@@ -366,3 +366,54 @@ summary { cursor: pointer; color: var(--accent); }
 .ch-q blockquote { white-space: pre-line; }
 .card.flash-card { outline: 3px solid var(--accent-bright); outline-offset: 2px; }
 .ch-item .kind .badge { margin-left: 6px; vertical-align: 1px; }
+
+/* Semantic navigator: aircraft systems → equipment → traceable properties. */
+.ontology-summary { display:flex; flex-wrap:wrap; gap:10px 24px; padding:10px 0 20px; color:var(--ink2); font-size:13px; }
+.ontology-summary b { color:var(--ink); font-variant-numeric:tabular-nums; }
+.ontology-layout { display:grid; grid-template-columns:minmax(240px, 300px) minmax(0, 1fr); gap:28px; align-items:start; }
+.ontology-tree { position:sticky; top:16px; max-height:74vh; overflow:auto; padding-right:12px; border-right:1px solid var(--line); }
+.ontology-tree ul { list-style:none; margin:0; padding:0 0 0 12px; }
+.ontology-tree .ontology-root { padding:0; }
+.ontology-tree li { margin:4px 0; }
+.ontology-tree summary { font-size:13px; font-weight:600; padding:10px 4px; overflow-wrap:anywhere; }
+.ontology-tree .ontology-choice { display:flex; align-items:center; gap:8px; text-align:left; width:100%; border:0; border-radius:8px; min-height:42px; padding:9px; color:var(--ink); background:transparent; }
+.ontology-name { flex:1; overflow-wrap:anywhere; font-size:13px; }
+.ontology-count { color:var(--ink2); font-size:11px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.ontology-alert { color:var(--critical); background:var(--danger-bg); border-radius:99px; font-size:11px; min-width:20px; text-align:center; padding:2px 5px; }
+.ontology-tree button:hover { background:var(--hover); }
+.ontology-tree button.selected { background:var(--accent-soft); color:var(--accent); box-shadow:inset 3px 0 var(--accent); }
+.ontology-branch-select { border:0; background:transparent; padding:8px; font-size:11px; text-align:left; color:var(--ink2); min-height:40px; width:100%; }
+.ontology-detail { min-width:0; }
+.ontology-detail h3 { font-size:24px; margin:6px 0 14px; line-height:1.25; overflow-wrap:anywhere; }
+.ontology-detail h4 { margin:26px 0 12px; }
+.ontology-eyebrow { font-size:12px; color:var(--ink2); overflow-wrap:anywhere; }
+.ontology-metrics { display:flex; flex-wrap:wrap; gap:8px 22px; border-bottom:1px solid var(--line); padding-bottom:16px; color:var(--ink2); font-size:12px; }
+.ontology-metrics b { font-size:17px; font-weight:650; color:var(--ink); font-variant-numeric:tabular-nums; }
+.ontology-leaf-list { display:grid; gap:0; }
+.ontology-leaf-list button { border:0; border-bottom:1px solid var(--line); border-radius:0; display:flex; justify-content:space-between; gap:18px; width:100%; text-align:left; padding:16px 4px; align-items:center; }
+.ontology-leaf-list button:hover { background:var(--hover); }
+.ontology-leaf-list small { display:block; color:var(--ink2); margin-top:5px; overflow-wrap:anywhere; }
+.ontology-leaf-list button>span:last-child { color:var(--ink2); font-size:12px; }
+.ontology-passport { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.ontology-passport dt { color:var(--ink2); font-size:12px; }
+.ontology-passport dd { margin:4px 0 0; font-size:14px; overflow-wrap:anywhere; }
+.ontology-detail details { margin:12px 0; font-size:13px; }
+.ontology-edit { padding:12px 16px; border:1px solid var(--line); border-radius:10px; background:var(--inset); }
+.ontology-edit input, .ontology-edit textarea { display:block; width:100%; min-width:0; margin-top:6px; color:var(--ink); }
+.ontology-edit .grid2 { gap:0 16px; }
+.ontology-sources article { padding:16px 0; border-bottom:1px solid var(--line); }
+.ontology-sources .row-between { font-size:12px; }
+.ontology-sources blockquote { margin:12px 0; padding:12px 16px; border-left:3px solid var(--accent); background:var(--inset); white-space:pre-wrap; overflow-wrap:anywhere; }
+.ontology-sources details p { white-space:pre-wrap; overflow-wrap:anywhere; }
+.ontology-sources button { font-size:12px; }
+.ontology-relations { color:var(--ink2); }
+.ontology-relations code { overflow-wrap:anywhere; }
+.ontology-flat { margin-top:28px; padding-top:18px; border-top:1px solid var(--line); }
+.ontology-table-scroll { overflow:auto; margin-top:16px; }
+@media(max-width:850px) {
+  .ontology-layout { grid-template-columns:1fr; gap:20px; }
+  .ontology-tree { position:static; max-height:380px; border-right:0; border-bottom:1px solid var(--line); padding:0 0 12px; }
+  .ontology-leaf-list button { flex-wrap:wrap; gap:8px; }
+  .ontology-passport { grid-template-columns:1fr; }
+  .ontology-detail h3 { font-size:21px; }
+}

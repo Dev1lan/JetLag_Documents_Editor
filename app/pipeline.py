@@ -152,6 +152,8 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
                 c.in_force = d.in_force
     enrich_scope(claims)
     bank = attach_bank(docs, claims, confirmed_references or [], analysis_date) if not reference else []
+    from .ontology import annotate_claims
+    annotate_claims(claims, {d.doc_id: d for d in docs})
     claims.sort(key=lambda c: (c.doc_id, c.quote_start, c.value_start))
     for n, c in enumerate(claims, 1):
         c.claim_id = f"CLM-{n:04d}"

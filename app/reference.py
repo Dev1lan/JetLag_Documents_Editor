@@ -10,7 +10,8 @@ from .ingest import Document
 
 
 def bank_scope(c):
-    return (c["key_attr"], tuple(sorted(c["key_entity"])), c["dim"],
+    from .ontology import semantic_entity
+    return (c["key_attr"], tuple(semantic_entity(c["key_entity"],c.get("key_ids", ""))), c["dim"],
             c.get("modification", ""), tuple(sorted(c.get("condition_key", []))))
 
 

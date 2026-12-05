@@ -13,6 +13,8 @@ from pathlib import Path
 from . import privacy
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS ontology_assignments (scope TEXT NOT NULL, concept_id TEXT NOT NULL, data TEXT NOT NULL,
+    PRIMARY KEY (scope, concept_id));
 CREATE TABLE IF NOT EXISTS verifications (id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS documents (doc_id TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS claims (claim_id TEXT PRIMARY KEY, doc_id TEXT, indicator_id TEXT, kind TEXT, data TEXT NOT NULL);
@@ -115,6 +117,24 @@ class Store:
         with self.lock, self.conn:
             self.conn.execute("INSERT OR IGNORE INTO reference_bank VALUES (?, ?)", (ident, _j(entry)))
 
+    def ontology_assignments(self, scope):
+        with self.lock:
+            return {cid: json.loads(data) for cid,data in self.conn.execute(
+                "SELECT concept_id,data FROM ontology_assignments WHERE scope=?", (scope,))}
+
+    def set_ontology_assignment(self, scope, concept_id, data):
+        with self.lock, self.conn:
+            if data is None:
+                self.conn.execute("DELETE FROM ontology_assignments WHERE scope=? AND concept_id=?", (scope,concept_id))
+            else:
+                self.conn.execute("INSERT OR REPLACE INTO ontology_assignments VALUES (?, ?, ?)", (scope,concept_id,_j(data)))
+            run=self.last_run()
+            if run:
+                row=self.conn.execute("SELECT review FROM analysis_sessions WHERE run_id=?",(run['session_id'],)).fetchone()
+                if row:
+                    review=json.loads(row[0]);review['ontology_overrides']=self.ontology_assignments(scope)
+                    self.conn.execute("UPDATE analysis_sessions SET review=? WHERE run_id=?",(_j(review),run['session_id']))
+
     def last_verification(self) -> dict | None:
         with self.lock:
             row = self.conn.execute("SELECT data FROM verifications ORDER BY id DESC LIMIT 1").fetchone()
@@ -166,8 +186,10 @@ class Store:
                      and d.get("session_id") == run_id]
         edits = [e for e in self.edits() if e.get("source_sha256") == doc_hashes.get(e["doc_id"])
                  and e.get("session_id") == run_id]
+        from .ontology import scope_key
         review = {"conflicts": conflicts, "decisions": decisions, "edits": edits, "verification": verification, "rechecks": history,
-                  "document_reviews": self.document_reviews(run_id)}
+                  "document_reviews": self.document_reviews(run_id),
+                  "ontology_overrides": self.ontology_assignments(scope_key(run))}
         self.conn.execute("UPDATE analysis_sessions SET review=? WHERE run_id=?", (_j(review), run_id))
 
     def sessions(self):

@@ -26,7 +26,7 @@ async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
   const ct = r.headers.get("content-type") || "";
   const body = ct.includes("json") ? await r.json() : await r.text();
-  if (!r.ok) throw new Error(body.detail || body || r.statusText);
+  if (!r.ok) throw new Error(Array.isArray(body.detail) ? body.detail.map(x => x.msg).join("; ") : body.detail || body || r.statusText);
   return body;
 }
 function toast(msg, ms = 3200) {
@@ -190,6 +190,7 @@ async function loadCatalog() {
   $("#groupChips").innerHTML = [`<span class="chip ${state.groupFilter ? "" : "active"}" data-g="">Все группы (${state.indicators.length})</span>`]
     .concat(groups.map((g) => `<span class="chip ${state.groupFilter === g ? "active" : ""}" data-g="${esc(g)}">${esc(g)} (${state.indicators.filter((i) => i.group === g).length})</span>`)).join("");
   $$("#groupChips .chip").forEach((c) => c.addEventListener("click", () => { state.groupFilter = c.dataset.g; loadCatalog(); }));
+  await loadOntology();
   renderCatalog();
 }
 function renderCatalog() {
@@ -203,6 +204,7 @@ function renderCatalog() {
       <td class="small">${i.docs.map(esc).join(", ")}</td><td class="num">${i.n_mentions}</td>
       <td class="num">${i.n_conflicts ? `<b>${i.n_conflicts}</b> ${sevBadge(i.max_severity)}` : (i.n_info ? `<span class="muted">${i.n_info} инфо</span>` : "0")}</td><td class="num">${i.rank}</td></tr>`).join("");
   $$("#catTbl tr.click").forEach((tr) => tr.addEventListener("click", () => openIndicator(tr.dataset.ind)));
+  renderOntology();
 }
 $("#catSearch").addEventListener("input", renderCatalog);
 
