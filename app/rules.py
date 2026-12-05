@@ -7,7 +7,7 @@
   3. newer_version   — при равном уровне в одном семействе документов — более поздняя редакция;
   4. specific_scope  — частное требование действует в своей области применения (условия) — это не конфликт;
   5. explicit_link   — при равном уровне: документ, явно названный основанием другого, приоритетнее;
-  6. corroboration   — при равном уровне: значение, подтверждённое бо́льшим числом других документов;
+  6. частота совпадений — подсказка эксперту при равном уровне;
   7. expert_required — правила не дают однозначного ответа.
 """
 from __future__ import annotations
@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 
 RULE_LABEL = {
+    "operator_reference": "подтверждённый оператором эталон",
     "valid_revision": "действующая редакция",
     "hierarchy": "иерархия документов",
     "newer_version": "более поздняя редакция",
@@ -32,13 +33,13 @@ def _code_key(s: str) -> str:
 
 
 def links_to(doc_a, doc_b) -> bool:
-    """Документ A явно опирается на документ B (поле basis или упоминание кода B в тексте A)."""
+    """Приоритет задаётся явным полем basis; простое упоминание номера не устанавливает иерархию."""
     if not doc_b.doc_code:
         return False
     kb = _code_key(doc_b.doc_code)
     if doc_a.basis and kb in _code_key(doc_a.basis):
         return True
-    return kb in _code_key(doc_a.text) and doc_a.doc_id != doc_b.doc_id
+    return False
 
 
 def pair_rule(ca, cb, docs: dict, support: dict | None = None) -> tuple[str, object | None, str]:
@@ -78,17 +79,17 @@ def pair_rule(ca, cb, docs: dict, support: dict | None = None) -> tuple[str, obj
         return "expert_required", None, ("Внутреннее противоречие документа: правила иерархии и редакций к нему "
                                          "не применимы. Нужна сверка с первичными данными (какое из двух мест верно)."
                                          + hint)
+    hint = ""
     if support:
         sa, sb = len(support.get(ca.claim_id, ())), len(support.get(cb.claim_id, ()))
         if sa != sb:
-            w, l = (ca, cb) if sa > sb else (cb, ca)
-            who = ", ".join(sorted(support.get(w.claim_id, ())))
-            return "corroboration", w, (f"Уровень иерархии одинаковый; значение {w.doc_id} подтверждено другими "
-                                        f"документами ({who}), значение {l.doc_id} — нет. Уверенность понижена.")
+            common = ca if sa > sb else cb
+            who = ", ".join(sorted(support[common.claim_id]))
+            hint = f" Подсказка: значение из {common.doc_id} встречается в других документах ({who})."
     same = "внутри одного документа" if ca.doc_id == cb.doc_id else "у документов одного уровня"
     return "expert_required", None, (f"Расхождение {same}; правила иерархии, редакций, ссылок и подтверждения "
                                      f"не дают однозначного выбора. Нужна дополнительная информация: какой документ "
-                                     f"является первоисточником значения или действующее изменение.")
+                                     f"является первоисточником значения или действующее изменение." + hint)
 
 
 SEV_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}

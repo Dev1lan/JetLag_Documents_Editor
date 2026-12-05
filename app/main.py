@@ -4,21 +4,25 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import subprocess
 from collections import Counter, defaultdict
 from datetime import date, datetime
+from hashlib import file_digest
 from pathlib import Path
+from tempfile import mkdtemp
 
 from fastapi import Body, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import llm
-from .edits import edit_span, write_outputs
+from . import llm, privacy
+from .edits import PUBLIC_COPY_VERSION, edit_span, write_outputs
 from .export import export_docx, export_html, export_json
 from .metrics import evaluate
 from .pipeline import SUPPORTED, list_corpus, run_pipeline
 from .rules import SEV_ORDER
 from .store import Store
+from .verification import verify, signature
 
 ROOT = Path(__file__).resolve().parent.parent
 WORK = Path(os.environ.get("SBORSHCHIK_WORKSPACE", ROOT / "workspace"))
@@ -30,6 +34,15 @@ CORPORA = {"synthetic": ROOT / "data" / "synthetic", "open": ROOT / "data" / "op
 app = FastAPI(title="Сборщик правок", version="0.1.0")
 store = Store(WORK / "sborshchik.db")
 app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
+
+
+def _code_version():
+    try:
+        result = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT, capture_output=True,
+                                text=True, timeout=2, check=True)
+        return result.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return app.version
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -44,6 +57,10 @@ def _corpus_folders() -> dict:
     for k, p in CORPORA.items():
         if p.exists():
             out[k] = {"path": str(p), "files": [f.name for f in list_corpus(p)]}
+    if "open" in out:
+        files = [name for name in out["open"]["files"] if re.match(r"^OPEN-00[1-6]_rrj95_", name)]
+        if len(files) == 6:
+            out["RRJ-95"] = {"path": out["open"]["path"], "files": files}
     blind = ROOT / "data" / "blind"   # слепые контрольные наборы (рядом answer_key.json — эталон для scripts/eval.py)
     if blind.exists():
         for sub in sorted(blind.iterdir()):
@@ -59,14 +76,16 @@ def _corpus_folders() -> dict:
 @app.get("/api/status")
 def status():
     return {"backends": llm.available_backends(), "default_backend": llm.resolve_backend(None),
-            "anthropic_model": llm.ANTHROPIC_MODEL, "corpora": _corpus_folders(), "last_run": store.last_run(),
+            "anthropic_model": llm.ANTHROPIC_MODEL, "configured_model": os.environ.get("LLM_MODEL"),
+            "corpora": _corpus_folders(), "last_run": store.last_run(),
             "today": date.today().isoformat()}
 
 
 @app.post("/api/upload")
 async def upload(files: list[UploadFile] = File(...)):
-    folder = UPLOADS / datetime.now().strftime("%Y%m%d-%H%M%S")
-    folder.mkdir(parents=True, exist_ok=True)
+    UPLOADS.mkdir(parents=True, exist_ok=True)
+    prefix = datetime.now().strftime("%Y%m%d-%H%M%S-%f-")
+    folder = Path(mkdtemp(prefix=prefix, dir=UPLOADS))
     saved = []
     for f in files:
         name = Path(f.filename or "file.txt").name
@@ -91,15 +110,30 @@ def analyze(payload: dict = Body(default={})):
     else:
         raise HTTPException(404, f"Корпус {corpus} не найден")
     paths = list_corpus(folder)
+    if corpus == "RRJ-95" and corpus in folders:
+        selection = set(folders[corpus]["files"])
+        paths = [path for path in paths if path.name in selection]
     if not paths:
         raise HTTPException(400, "В папке нет документов поддерживаемых форматов")
+    manifest = []
+    for path in paths:
+        try:
+            with path.open("rb") as stream:
+                checksum = file_digest(stream, "sha256").hexdigest()
+        except OSError:
+            checksum = None
+        manifest.append({"filename": path.name, "file_sha256": checksum})
     try:
         res = run_pipeline(paths, backend=payload.get("backend") or llm.resolve_backend(None),
-                           analysis_date=payload.get("analysis_date") or None, log=lambda *_: None)
-    except llm.LLMError as e:
+                           analysis_date=payload.get("analysis_date") or None, log=lambda *_: None, reference=payload.get("reference"))
+    except (llm.LLMError, ValueError, privacy.PrivacyError) as e:
         raise HTTPException(400, str(e)) from e
     res["run"]["corpus"] = corpus
-    store.replace_analysis(res["documents"], res["claims"], res["indicators"], res["conflicts"], res["notes"], res["run"])
+    res["run"]["code_version"] = _code_version()
+    res["run"]["input_files"] = privacy.public(manifest)
+    res["run"]["session_id"] = store.replace_analysis(
+        res["documents"], res["claims"], res["indicators"], res["conflicts"], res["notes"], res["run"]
+    )
     return {"run": res["run"], "dashboard": dashboard()}
 
 
@@ -113,12 +147,19 @@ def _docs() -> dict:
     return {d["doc_id"]: d for d in store.all("documents")}
 
 
+def _register_source_metadata(docs):
+    try:
+        privacy.register_stored_metadata(docs)
+    except privacy.PrivacyError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 @app.get("/api/documents")
 def documents():
     out = []
     conflicts = store.all("conflicts")
     for d in store.all("documents"):
-        x = {k: v for k, v in d.items() if k != "text"}
+        x = {k: v for k, v in d.items() if k not in ("text", "_file_metadata")}
         x["n_conflicts"] = sum(1 for c in conflicts if d["doc_id"] in (c["doc_a"], c["doc_b"]) and not c.get("is_info"))
         out.append(x)
     return out
@@ -146,7 +187,7 @@ def document(doc_id: str):
                       "kind": c["kind"], "conflicts": cs,
                       "state": "conflict" if open_cs else ("resolved" if cs else "ok"),
                       "severity": max((x["severity"] for x in cs), key=lambda s: SEV_ORDER[s], default=None)})
-    return {**d, "marks": marks}
+    return {k: v for k, v in d.items() if k != "_file_metadata"} | {"marks": marks}
 
 
 @app.get("/api/indicators")
@@ -202,6 +243,11 @@ def _enrich(c: dict, cm: dict, dm: dict) -> dict:
             out[k + "_obj"] = {**x, "doc_title": d["title"], "priority_level": d["priority_level"],
                                "doc_type_label": d["doc_type_label"], "version_date": d["version_date"],
                                "doc_in_force": d["in_force"], "filename": d["filename"]}
+    out['supporting_sources'] = []
+    for cid in c.get('supporting_claims', []):
+        if cid in cm:
+            claim = cm[cid]
+            out['supporting_sources'].append({**claim, 'filename':dm[claim['doc_id']]['filename']})
     return out
 
 
@@ -249,6 +295,7 @@ def decide(cid: str, payload: dict = Body(...)):
     action = payload.get("action")
     if action not in ("accept", "choose", "edit", "reject", "expert", "reopen"):
         raise HTTPException(400, "Неизвестное действие")
+    _register_source_metadata(store.all("documents"))
     cm = _claims()
     target = winner = None
     new_value = None
@@ -273,7 +320,10 @@ def decide(cid: str, payload: dict = Body(...)):
         new_value = (payload.get("value") or "").strip()
         if not new_value:
             raise HTTPException(400, "Укажите новое значение")
-        target = cm.get(payload.get("claim_id") or c.get("target_claim") or c["claim_b"])
+        target_id = payload.get("claim_id") or c.get("target_claim") or c["claim_b"]
+        if target_id not in (c["claim_a"], c["claim_b"]):
+            raise HTTPException(400, "Выберите утверждение из этой карточки")
+        target = cm.get(target_id)
         if target is None or target.get("source") == "registry":
             raise HTTPException(400, "Это утверждение нельзя править")
     span = None
@@ -281,33 +331,23 @@ def decide(cid: str, payload: dict = Body(...)):
         s, e, nv = edit_span(c, target, winner, new_value, action)
         span = {"start": s, "end": e, "new": nv, "doc_id": target["doc_id"], "claim_id": target["claim_id"]}
     dec = store.add_decision(c, action, payload.get("claim_id"), payload.get("comment", ""), payload.get("user", "эксперт"),
-                             target["doc_id"] if target else None, target["value_raw"] if target else None, new_value)
+                             target["doc_id"] if target else None, target["value_raw"] if target else None, new_value, span)
     c = store.get("conflicts", "conflict_id", cid)
-    c["decision"]["span"] = span
-    with store.lock:
-        import json as _json
-        store.conn.execute("UPDATE conflicts SET data=? WHERE conflict_id=?", (_json.dumps(c, ensure_ascii=False), cid))
-        store.conn.commit()
     # та же правка закрывает родственные коллизии (тот же исправляемый фрагмент, то же новое значение)
     siblings = []
-    if span and action in ("accept", "choose", "edit"):
+    if span and action == "accept":
         for o in store.all("conflicts"):
-            od = o.get("decision") or {}
             if o["conflict_id"] == cid or o["status"] != "open":
                 continue
-            if target["claim_id"] in (o["claim_a"], o["claim_b"]) and (
-                    o.get("target_claim") == target["claim_id"] or o.get("expert_required")) and (
-                    o.get("proposed_value") in (None, c.get("proposed_value"), new_value) or target["kind"] == "modality"):
-                store.add_decision(o, action, payload.get("claim_id"), f"та же правка, что в {cid}", "авто",
-                                   target["doc_id"], target["value_raw"], new_value)
-                o = store.get("conflicts", "conflict_id", o["conflict_id"])
-                o["decision"]["span"] = span
-                with store.lock:
-                    import json as _json
-                    store.conn.execute("UPDATE conflicts SET data=? WHERE conflict_id=?",
-                                       (_json.dumps(o, ensure_ascii=False), o["conflict_id"]))
-                    store.conn.commit()
-                siblings.append(o["conflict_id"])
+            if (o.get("target_claim") != target["claim_id"] or o.get("expert_required")
+                    or o.get("needs_confirmation") or not o.get("proposed_value")):
+                continue
+            sibling_winner = cm.get(o.get("winner_claim") or "")
+            if edit_span(o, target, sibling_winner, o["proposed_value"], action) != (s, e, nv):
+                continue
+            store.add_decision(o, action, None, f"та же правка, что в {cid}", "авто",
+                               target["doc_id"], target["value_raw"], new_value, span)
+            siblings.append(o["conflict_id"])
     return {"decision": dec, "conflict": c, "siblings": siblings, "dashboard": dashboard()}
 
 
@@ -334,6 +374,7 @@ def accept_all(payload: dict = Body(default={})):
 def apply(payload: dict = Body(default={})):
     only = payload.get("doc_id")
     dm = _docs()
+    _register_source_metadata(dm.values())
     by_doc = defaultdict(list)
     for c in store.all("conflicts"):
         d = c.get("decision") or {}
@@ -348,15 +389,20 @@ def apply(payload: dict = Body(default={})):
             continue
         r = write_outputs(dm[doc_id], eds, OUTPUT)
         files = {k: Path(r[k]).name for k in ("txt", "diff", "docx")}
-        store.add_edit(doc_id, {"files": files, "applied": r["applied"]})
+        store.add_edit(doc_id, {"local_txt": r["local_txt"], "privacy_version": PUBLIC_COPY_VERSION,
+                                "source_sha256": dm[doc_id].get("sha256"), "files": files, "applied": r["applied"]})
         results.append({"doc_id": doc_id, "files": files, "applied": r["applied"], "diff": r["diff_text"]})
     if not results:
         raise HTTPException(400, "Нет принятых решений с правками")
-    return {"results": results, "note": "Исходные файлы не изменены; правки записаны в копии (папка output/)."}
+    return privacy.public({"results": results, "note": "Исходные файлы не изменены; публичные копии обезличены (папка output/)."})
 
 
 @app.get("/api/output/{name}")
 def output_file(name: str):
+    # Older workspaces may contain downloadable copies written before redaction existed.
+    if not any(edit.get("privacy_version") == PUBLIC_COPY_VERSION and name in edit.get("files", {}).values()
+               for edit in store.edits()):
+        raise HTTPException(404, "Публичная копия не найдена. Сформируйте её заново.")
     p = (OUTPUT / name).resolve()
     if OUTPUT.resolve() not in p.parents or not p.exists():
         raise HTTPException(404, "Файл не найден")
@@ -365,7 +411,8 @@ def output_file(name: str):
 
 @app.get("/api/journal")
 def journal():
-    return {"decisions": store.decisions(), "edits": store.edits()}
+    edits = [{**edit, "downloadable": edit.get("privacy_version") == PUBLIC_COPY_VERSION} for edit in store.edits()]
+    return privacy.public({"decisions": store.decisions(), "edits": edits})
 
 
 @app.post("/api/journal/reset")
@@ -376,6 +423,52 @@ def journal_reset():
 
 # ------------------------------------------------------------------ дашборд / метрики / экспорт
 
+@app.post("/api/recheck")
+def recheck():
+    try:
+        session_id = (store.last_run() or {}).get("session_id")
+        result = privacy.public(verify(store, OUTPUT))
+        store.save_verification(result, expected_session=session_id)
+    except (ValueError, llm.LLMError, privacy.PrivacyError) as e:
+        raise HTTPException(409, str(e)) from e
+    return {"verification": result, "dashboard": dashboard()}
+
+
+@app.get("/api/sessions")
+def sessions():
+    return privacy.public(store.sessions())
+
+
+def _session_state(session_id):
+    snapshot = store.session(session_id)
+    if not snapshot:
+        raise HTTPException(404, "Сессия не найдена")
+    _register_source_metadata(snapshot["documents"])
+    real = [card for card in snapshot["conflicts"] if not card.get("is_info")]
+    closed = sum(card["status"] in ("accepted", "edited", "rejected") for card in real)
+    verification = snapshot.get("verification")
+    label = "Устранение не проверено"
+    if verification:
+        label = (f"Осталось находок: {verification['remaining']}" if verification["complete"]
+                 else "Повторная сверка неполна")
+    snapshot["dashboard"] = {
+        "conflicts_total": len(real), "critical": sum(c["severity"] == "critical" for c in real),
+        "closed": closed, "review_complete": closed == len(real) and snapshot["run"]["workflow"]["complete"],
+        "resolution_label": label, "verification": verification,
+    }
+    return snapshot
+
+
+@app.get("/api/sessions/{session_id}")
+def session_report(session_id: int):
+    return export_json(_session_state(session_id))
+
+
+@app.get("/api/sessions/{session_id}/html", response_class=HTMLResponse)
+def session_html(session_id: int):
+    return export_html(_session_state(session_id))
+
+
 @app.get("/api/dashboard")
 def dashboard():
     inds = store.all("indicators")
@@ -383,8 +476,23 @@ def dashboard():
     docs = store.all("documents")
     real = [c for c in cs if not c.get("is_info")]
     st = Counter(c["status"] for c in real)
-    fixed = st["accepted"] + st["edited"]
-    closed = fixed + st["rejected"]
+    approved = st["accepted"] + st["edited"]
+    # Only edits matching the current decision and current source count as applied.
+    applied = set()
+    for edit in store.edits():
+        if edit.get("source_sha256") != next((d.get("sha256") for d in docs if d["doc_id"] == edit["doc_id"]), None):
+            continue
+        for span in edit.get("applied", []):
+            if span.get("skipped"):
+                continue
+            for c in real:
+                current = (c.get("decision") or {}).get("span")
+                if c["status"] in ("accepted", "edited") and current and all(
+                    current.get(k) == span.get(k) for k in ("doc_id", "start", "end", "new")
+                ):
+                    applied.add(c["conflict_id"])
+    fixed = len(applied)
+    closed = approved + st["rejected"]
     groups = {}
     for i in inds:
         g = groups.setdefault(i["group"], {"group": i["group"], "indicators": 0, "with_conflicts": 0, "conflicts": 0,
@@ -408,17 +516,36 @@ def dashboard():
     by_sev = Counter(c["severity"] for c in real)
     total = len(real)
     run = store.last_run() or {}
-    return {
+    workflow = run.get("workflow", {})
+    needs_manual_review = bool(workflow.get("manual_review")) or any(not d["text"].strip() for d in docs)
+    verification = store.last_verification()
+    verified = bool(verification and verification.get("signature") == signature(store, OUTPUT))
+    resolved = verified and verification.get("all_resolved", False)
+    label = ("Коллизии не обнаружены при повторной сверке (в рамках поддерживаемых проверок)" if resolved
+             else f"Повторная сверка: осталось {verification['remaining']} находок" if verified and verification['complete']
+             else "Повторная сверка неполна: проверьте документы и ошибки извлечения" if verified
+             else "Ожидает повторной сверки" if fixed else "Устранение не проверено")
+    return privacy.public({
+        "analysis_complete": workflow.get("complete", False) and not needs_manual_review,
+        "workflow": workflow,
+        "verification": verification if verified else None,
         "indicators_total": len(inds), "indicators_with_conflicts": sum(g["with_conflicts"] for g in groups.values()),
         "conflicts_total": total, "critical": by_sev["critical"], "high": by_sev["high"],
         "fixed": fixed, "rejected": st["rejected"], "expert": st["expert"], "open": st["open"], "closed": closed,
         "info": len(cs) - total, "progress": round(closed / total, 3) if total else 1.0,
-        "all_resolved": st["open"] + st["expert"] == 0,
+        "review_complete": bool(run) and not needs_manual_review and st["open"] + st["expert"] == 0,
+        "approved": approved, "applied": fixed, "pending_application": approved - fixed,
+        "verification_status": (
+            ("verified" if verification["complete"] else "incomplete") if verified
+            else "pending_recheck" if fixed else "not_verified"
+        ),
+        "resolution_label": label,
+        "all_resolved": bool(resolved),
         "groups": sorted(groups.values(), key=lambda g: (-g["conflicts"], g["group"])),
         "by_type": dict(by_type), "by_severity": dict(by_sev), "by_status": dict(st), "per_doc": per_doc,
         "compatible": len([n for n in store.all("notes") if n.get("kind") == "compatible"]),
         "edits": len(store.edits()), "run": run,
-    }
+    })
 
 
 @app.get("/api/metrics")
@@ -428,7 +555,9 @@ def metrics():
 
 
 def _state() -> dict:
-    return {"documents": store.all("documents"), "claims": list(_claims().values()),
+    docs = store.all("documents")
+    _register_source_metadata(docs)
+    return {"documents": docs, "claims": list(_claims().values()),
             "indicators": store.all("indicators", "ORDER BY rank"),
             "conflicts": sorted(store.all("conflicts"), key=lambda c: (-SEV_ORDER[c["severity"]], c["conflict_id"])),
             "notes": store.all("notes"), "decisions": store.decisions(), "edits": store.edits(),
@@ -460,7 +589,7 @@ def export_journal_csv():
     import csv
     import io
     buf = io.StringIO()
-    rows = store.decisions()
+    rows = privacy.public(store.decisions())
     w = csv.DictWriter(buf, fieldnames=list(rows[0].keys()) if rows else ["id"])
     w.writeheader()
     for r in rows:

@@ -26,11 +26,12 @@ def test_api_flow(tmp_path, monkeypatch):
     assert r.json()["siblings"]  # вторая коллизия с тем же фрагментом закрыта той же правкой
     r = c.post("/api/apply", json={"doc_id": "DOC-008"})
     assert r.status_code == 200
-    out = Path(tmp_path) / "output" / "DOC-008_ito3_правки.txt"
+    files = r.json()["results"][0]["files"]
+    out = Path(tmp_path) / "output" / files["txt"]
     assert "6,0 МПа" in out.read_text("utf-8")
     src = Path(main.ROOT) / "data" / "synthetic" / "DOC-008_ito3.txt"
     assert "6,0 кгс/см²" in src.read_text("utf-8")  # оригинал не изменён
-    assert (Path(tmp_path) / "output" / "DOC-008_ito3_правки.docx").exists()
+    assert (Path(tmp_path) / "output" / files["docx"]).exists()
     d = c.get("/api/dashboard").json()
     assert d["fixed"] >= 2 and not d["all_resolved"]
     for ep in ("/api/export/json", "/api/export/html", "/api/export/docx", "/api/export/journal.csv", "/api/metrics"):
@@ -54,5 +55,6 @@ def test_accept_all_then_resolve_experts(tmp_path):
         ok = any(c.post(f"/api/conflicts/{x['conflict_id']}/decision", json={"action": "choose", "claim_id": k}).status_code == 200
                  for k in (x["claim_b"], x["claim_a"]) if k)
         assert ok
-    assert c.get("/api/dashboard").json()["all_resolved"]
+    assert c.get("/api/dashboard").json()["review_complete"]
+    assert not c.get("/api/dashboard").json()["all_resolved"]
     assert c.post("/api/apply", json={}).status_code == 200

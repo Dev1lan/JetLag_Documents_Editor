@@ -18,7 +18,7 @@ TIME_DIMS = {"calendar", "duration", "flight_hours", "cycles"}
 COMPARE_DIM = {"flight_hours": "duration"}
 
 TYPE_LABEL = {
-    "numeric": "Числовое значение", "unit": "Единицы измерения", "date_term": "Даты и сроки",
+    "enum": "Списковое значение", "numeric": "Числовое значение", "unit": "Единицы измерения", "date_term": "Даты и сроки",
     "terminology": "Терминология", "revision": "Ссылка на редакцию", "modality": "Логика требований",
     "internal": "Внутреннее противоречие документа", "revision_superseded": "Смена редакции (значение изменено)",
     "supersession": "Отмена / дополнение документа",
@@ -31,6 +31,8 @@ MODALITY_CONFLICTS = {frozenset({"must", "may_not"}), frozenset({"must", "prohib
 
 
 def group_of(c: Claim) -> str:
+    if c.catalog_group:
+        return c.catalog_group
     if c.kind == "term":
         return "Термины и определения"
     if c.kind == "reference":
@@ -70,6 +72,8 @@ def _attr_canon(c: Claim) -> str:
 def _same_indicator(a: Claim, b: Claim) -> bool:
     if a.kind != b.kind:
         return False
+    if a.catalog_key and b.catalog_key:
+        return a.catalog_key == b.catalog_key
     if a.kind == "reference":
         return a.key_entity == b.key_entity
     if a.kind == "term":
@@ -162,9 +166,15 @@ def build_catalog(claims: list[Claim], docs: dict) -> list[dict]:
             i = parent[i]
         return i
 
+    root_keys = [{c.catalog_key} if c.catalog_key else set() for c in claims]
     for i, j in itertools.combinations(range(len(claims)), 2):
         if _same_indicator(claims[i], claims[j]):
-            parent[find(i)] = find(j)
+            a, b = find(i), find(j)
+            keys = root_keys[a] | root_keys[b]
+            if len(keys) > 1:
+                continue  # a rule-only bridge must not merge different catalog indicators
+            parent[a] = b
+            root_keys[b] = keys
     groups: dict[int, list[Claim]] = defaultdict(list)
     for i, c in enumerate(claims):
         groups[find(i)].append(c)
@@ -183,10 +193,10 @@ def build_catalog(claims: list[Claim], docs: dict) -> list[dict]:
         inds.append({
             "indicator_id": "", "name": head.name, "aliases": names[1:], "attribute": head.key_attr if head.kind == "numeric" else head.attribute,
             "entity": head.entity, "kind": head.kind, "group": group_of(head),
-            "unit": units.BASE.get(main_dim, "") if head.kind == "numeric" else ("перечисление" if head.kind == "modality" else ""),
+            "unit": units.BASE.get(main_dim, "") if head.kind == "numeric" else ("перечисление" if head.kind in ("modality", "enum") else ""),
             "dim": main_dim, "dim_label": units.DIM_LABEL.get(main_dim, main_dim), "dims": dims,
             "value_type": vt[0] if len(vt) == 1 else "/".join(vt),
-            "enum_values": ["обязательно", "допускается", "запрещено", "допускается не выполнять"] if head.kind == "modality" else [],
+            "enum_values": ["обязательно", "допускается", "запрещено", "допускается не выполнять"] if head.kind == "modality" else sorted({c.value_raw for c in members}) if head.kind == "enum" else [],
             "docs": sorted({c.doc_id for c in members}),
             "claims": [c.claim_id for c in members],
             "_members": members,
@@ -206,6 +216,8 @@ COND_PREPS = {"после", "перед", "до", "при", "в", "во", "те�
 
 def condition_relation(a: Claim, b: Claim) -> str:
     """same | specific (одно общее, другое частное) | different"""
+    if a.modification and b.modification and a.modification != b.modification:
+        return "different"
     ka, kb = set(a.condition_key), set(b.condition_key)
     if not ka and not kb:
         return "same"
@@ -292,6 +304,8 @@ def rel_diff(a: Claim, b: Claim) -> float:
 def _ctype(a: Claim, b: Claim) -> str:
     if a.doc_id == b.doc_id:
         return "internal"
+    if a.kind == "enum":
+        return "enum"
     if a.kind == "modality":
         return "modality"
     if a.kind == "term":
@@ -326,7 +340,7 @@ def _num_text(c: Claim) -> str:
     return m.group(0).strip() if m else "0"
 
 
-def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, pair_checker=None) -> dict:
+def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, pair_checker=None, pair_workers=4) -> dict:
     """Построить каталог и все коллизии. term_checker(a_def, b_def) -> (bool conflict, str note) | None;
     pair_checker(payload) -> dict — вспомогательная проверка пар LLM (app/pairs.py), None — этап выключен."""
     indicators = build_catalog(claims, docs)
@@ -365,7 +379,11 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
                                                       rd=rel_diff(old, new)))
 
         if ind["kind"] == "reference":
-            for c in active:
+            historical_cancellations = [
+                c for c in members if not c.in_force and c.condition_key[:2] == ["__link__", "cancels"]
+                and docs[c.condition_key[2]].cancellation_fragment == c.frag_id
+            ]
+            for c in active + historical_cancellations:
                 if "__link__" in c.condition_key:
                     lf = _link_finding(c, docs, group)
                     if lf:
@@ -416,9 +434,17 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
                 continue
             if a.kind in ("numeric", "modality") and not _same_indicator(a, b):
                 continue   # в показатель попали через цепочку похожих упоминаний — напрямую не сравниваем
+            if bool(a.modification) != bool(b.modification):
+                conflicts.append(_mk_conflict(a, b, "date_term", ind["group"], docs,
+                    "expert_required", None, "Не указана модификация одного из объектов: уточните применимость."))
+                continue
             if a.kind == "numeric" and COMPARE_DIM.get(a.dim, a.dim) != COMPARE_DIM.get(b.dim, b.dim):
                 compatibles.append(_mk_note(a, b, ind, f"Разные основания показателя ({units.DIM_LABEL.get(a.dim)} / {units.DIM_LABEL.get(b.dim)}) — "
                                                        f"сравнение невозможно без правила «что наступит раньше»"))
+                continue
+            if not a.scope_known or not b.scope_known:
+                conflicts.append(_mk_conflict(a, b, _ctype(a, b), ind["group"], docs,
+                    "expert_required", None, "Область применения не установлена; требуется проверка эксперта."))
                 continue
             rel = condition_relation(a, b)
             verdict, note = _compare(a, b, term_checker)
@@ -490,6 +516,23 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
                                  f"{ref_claim.location}: «{ref_claim.value_raw}».")
             if rule is None:
                 rule, winner, expl = pair_rule(a, b, docs, support)
+            authority_dispute = []
+            if rule == "hierarchy" and winner is not None and ref_claim is None:
+                other = b if winner is a else a
+                authority_dispute = [
+                    peer for peer in active
+                    if peer.doc_id not in {a.doc_id, b.doc_id}
+                    and docs[peer.doc_id].priority_level == docs[winner.doc_id].priority_level
+                    and condition_relation(peer, winner) == "same"
+                    and _ref_applies(peer, a, b)
+                    and _agrees(peer, other) and not _agrees(peer, winner)
+                ]
+                if authority_dispute:
+                    authority = authority_dispute[0]
+                    rule, winner = "expert_required", None
+                    expl = (f"Источники одного приоритетного уровня расходятся: "
+                            f"требование {authority.doc_id}, {authority.location}, подтверждает другую сторону пары. "
+                            "Уточните применимый первоисточник.")
             mp = (a.modality, b.modality) if a.kind == "modality" else None
             value_from = None
             if (winner is not None and ref_claim is not None and ref_claim is not winner and a.kind == "numeric"
@@ -498,10 +541,18 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
             conflicts.append(_mk_conflict(a, b, ctype, group, docs, rule=rule, winner=winner, explanation=expl,
                                           rd=rel_diff(a, b) if a.kind == "numeric" else None, modality_pair=mp, note=note,
                                           value_from=value_from))
+            if ref_claim is not None and ref_claim not in (a, b) and _ref_applies(ref_claim, a, b):
+                conflicts[-1]["supporting_claims"] = [ref_claim.claim_id]
+            if rule == "expert_required":
+                evidence = [candidate.claim_id for candidate in active if candidate.doc_id not in {a.doc_id, b.doc_id}
+                            and any(candidate.doc_id in support.get(side.claim_id, set())
+                                    and _agrees(candidate, side) for side in (a, b))]
+                evidence.extend(peer.claim_id for peer in authority_dispute)
+                conflicts[-1]["supporting_claims"] = sorted(set(conflicts[-1].get("supporting_claims", []) + evidence))
 
     pair_claims, pair_log = _citation_stage(docs, registry, indicators, conflicts, len(claims)), []
     if pair_checker is not None:
-        more, pair_log = _pair_stage(claims + pair_claims, docs, indicators, conflicts, compatibles + consistent, pair_checker)
+        more, pair_log = _pair_stage(claims + pair_claims, docs, indicators, conflicts, compatibles + consistent, pair_checker, pair_workers)
         pair_claims += more
 
     # нумерация и ранжирование
@@ -551,14 +602,14 @@ def _citation_stage(docs: dict, registry: dict, indicators: list[dict], conflict
 
 
 def _pair_stage(claims: list[Claim], docs: dict, indicators: list[dict], conflicts: list[dict], notes: list[dict],
-                checker) -> tuple[list[Claim], list[dict]]:
+                checker, workers=4) -> tuple[list[Claim], list[dict]]:
     """Кандидаты пар (код) → LLM → проверка цитат и правило (код). Новые находки добавляются в conflicts."""
     from . import pairs
     frag = {c.claim_id: c.frag_id for c in claims}
     linked = {frozenset({frag.get(x["claim_a"]), frag.get(x["claim_b"])}) for x in conflicts + notes if x.get("claim_b")}
     stmts = pairs.statements(docs, claims)
     flagged = {frag.get(x[k]) for x in conflicts if not x.get("is_info") for k in ("claim_a", "claim_b") if x.get(k)}
-    checked = pairs.run_pair_checks(pairs.candidates(stmts, linked, flagged), docs, checker)
+    checked = pairs.run_pair_checks(pairs.candidates(stmts, linked, flagged), docs, checker, workers=workers)
     n_claim = [len(claims)]
 
     def new_id() -> str:
@@ -715,6 +766,8 @@ _ABBR_LEMMAS = {nlp.lemma(w) for v in nlp.ABBR.values() for w in v.split()}
 
 
 def _compare(a: Claim, b: Claim, term_checker) -> tuple[str, str]:
+    if a.kind == "enum":
+        return ("equal", "списковые значения совпадают") if a.enum_value == b.enum_value else ("conflict", "разные значения одного спискового показателя")
     if a.kind == "numeric":
         return compare_numeric(a, b)
     if a.kind == "modality":
@@ -766,6 +819,8 @@ def _polarity_flip(a: str, b: str) -> str:
 def _agrees(c: Claim, ref: Claim) -> bool:
     if c.kind != ref.kind:
         return False
+    if c.kind == "enum":
+        return c.enum_value == ref.enum_value
     if c.kind == "numeric":
         if COMPARE_DIM.get(c.dim, c.dim) != COMPARE_DIM.get(ref.dim, ref.dim):
             return False
@@ -844,9 +899,13 @@ def _link_finding(c: Claim, docs: dict, group: str) -> dict | None:
                                          f"документа (реестр версий корпуса)."),
                             proposal_value=c.ref_code, sev_override="medium")
     if rel in ("cancels", "supplements"):
+        if (rel == "cancels" and dst.cancellation_fragment != c.frag_id) or (rel == "supplements" and not src.in_force):
+            return _mk_conflict(c, hdr, "supersession", group, docs, rule="expert_required", winner=None,
+                explanation=f"{c.doc_id} содержит указание об изменении статуса {dst_id}, но переход на дату анализа не подтверждён. {dst.force_note}",
+                info_proposal="Уточнить дату вступления изменения в силу и подтвердить его применимость.")
         verb = "отменяет (утратил силу)" if rel == "cancels" else "дополняет"
         return _mk_conflict(c, hdr, "supersession", group, docs, rule="valid_revision", winner=c if rel == "cancels" else None,
-                            explanation=(f"{c.doc_id} от {src.version_date} {verb} {dst_id} № {c.ref_code} от {dst.version_date}. "
+                            explanation=(f"{c.doc_id} от {src.effective_date or src.version_date} {verb} {dst_id} № {c.ref_code} от {dst.version_date}. "
                                          + (f"На дату анализа {dst_id} не действует; его требования не применяются, ссылки на него "
                                             f"в других документах проверяются как ссылки на отменённую редакцию."
                                             if rel == "cancels" else "Оба документа действуют совместно.")),
@@ -906,8 +965,9 @@ def _registry_claim(info: dict, cur: str, doc, ref: Claim) -> Claim | None:
         return None
     import re as _re
     old = info["revisions"].get(ref.ref_rev, {})
-    line = None
-    if old.get("replaced_by") == doc.doc_id and old.get("replaced_frag"):
+    line = next((f for f in doc.fragments if not f.is_header and doc.effective_date and
+                 re.search(r"(?i)вступа[ею]т\s+в\s+силу|вводится\s+в\s+действие", f.paragraph)), None)
+    if line is None and old.get("replaced_by") == doc.doc_id and old.get("replaced_frag"):
         # «Введён взамен ОСТ-С 1 02417-2016» — сама запись о замене цитируемой редакции
         line = next((f for f in doc.fragments if f.frag_id == old["replaced_frag"]), None)
     line = line or next((f for f in doc.fragments if not f.is_header
@@ -953,7 +1013,7 @@ def _mk_note(a: Claim, b: Claim | None, ind: dict, note: str, rule: str = "") ->
 def _mk_conflict(a: Claim, b: Claim | None, ctype: str, group: str, docs: dict, rule: str, winner: Claim | None,
                  explanation: str, rd: float | None = None, modality_pair=None, proposal_value: str | None = None,
                  note: str = "", value_from: Claim | None = None, sev_override: str | None = None,
-                 info_proposal: str | None = None) -> dict:
+                 info_proposal: str | None = None, expert_question: str | None = None) -> dict:
     sev = sev_override or severity(ctype, group, rd, modality_pair)
     cmp_text = _comparison_text(a, b, ctype, note)
     if cmp_text:
@@ -963,7 +1023,7 @@ def _mk_conflict(a: Claim, b: Claim | None, ctype: str, group: str, docs: dict, 
         loser = b if winner is a else a
     if ctype == "revision":
         loser = a
-    conf = {"numeric": 0.95, "unit": 0.92, "date_term": 0.94, "internal": 0.93, "modality": 0.85,
+    conf = {"enum": 0.85, "numeric": 0.95, "unit": 0.92, "date_term": 0.94, "internal": 0.93, "modality": 0.85,
             "terminology": 0.7, "revision": 0.95, "revision_superseded": 0.97, "supersession": 0.9}[ctype]
     conf *= min(1.0, min(c.confidence for c in (a, b) if c is not None) / 0.92)
     if rule == "corroboration":
@@ -986,7 +1046,8 @@ def _mk_conflict(a: Claim, b: Claim | None, ctype: str, group: str, docs: dict, 
     if info_proposal and not proposal_value:
         proposal = info_proposal
     elif rule == "expert_required" or winner is None and ctype != "revision":
-        proposal = "Требуется решение эксперта: правила не дают однозначного выбора."
+        proposal = expert_question or (f"Какой источник задаёт действующее требование для «{a.name or a.attribute}» "
+                                       f"в этих условиях?")
     elif ctype == "revision" and loser is not None and proposal_value:
         new_value = proposal_value
         proposal = f"Заменить ссылку «{_flat(loser.value_raw)}» на «{new_value}» в {loser.doc_id}, {loser.location}."
@@ -1037,6 +1098,8 @@ def _comparison_text(a: Claim, b: Claim | None, ctype: str, note: str = "") -> s
     """Что именно сравнивалось и какое условие решило вывод — для объяснения находки."""
     if b is None:
         return ""
+    if a.kind == "enum" and b.kind == "enum":
+        return f"Списковые значения: «{a.value_raw}» и «{b.value_raw}»."
     if a.kind == "numeric" and b.kind == "numeric":
         conv = a.unit_key != b.unit_key
         txt = (f"Сравнение: {a.doc_id} ({a.location}) «{_flat(a.value_raw)}» и {b.doc_id} ({b.location}) "

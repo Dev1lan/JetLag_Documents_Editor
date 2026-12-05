@@ -1,17 +1,20 @@
 """«Внести правку»: принятые решения применяются к КОПИИ документа (исходные файлы не меняются).
 
 Выход в каталоге output/:
-  <имя>_правки.txt   — исправленная копия;
-  <имя>_правки.diff  — unified diff относительно оригинала;
-  <имя>_правки.docx  — копия с отслеживаемыми исправлениями Word (w:del / w:ins), автор «Сборщик правок».
+  <имя>_<идентификатор>_правки.txt   — исправленная копия;
+  <имя>_<идентификатор>_правки.diff  — unified diff относительно оригинала;
+  <имя>_<идентификатор>_правки.docx  — копия с отслеживаемыми исправлениями Word (w:del / w:ins), автор «Сборщик правок».
 """
 from __future__ import annotations
 
 import difflib
 from datetime import datetime, timezone
 from pathlib import Path
+import os
+from . import privacy
 
 AUTHOR = "Сборщик правок"
+PUBLIC_COPY_VERSION = 2
 
 
 def edit_span(conflict: dict, target: dict, winner: dict | None, new_value: str, action: str) -> tuple[int, int, str]:
@@ -19,7 +22,7 @@ def edit_span(conflict: dict, target: dict, winner: dict | None, new_value: str,
     kind = target["kind"]
     if kind == "modality" and action in ("accept", "choose") and winner:
         return target["quote_start"], target["quote_end"], winner["quote"]
-    if kind in ("term", "reference", "modality"):
+    if kind in ("term", "reference", "modality", "enum"):
         s, e = target["value_start"], target["value_end"]
         if kind == "modality" and action == "edit":
             s, e = target["quote_start"], target["quote_end"]
@@ -54,16 +57,27 @@ def write_outputs(doc: dict, edits: list[dict], out_dir: Path) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     original = doc["text"]
     new_text, applied = apply_edits(original, edits)
-    stem = Path(doc["filename"]).stem
-    txt = out_dir / f"{stem}_правки.txt"
-    txt.write_text(new_text, "utf-8")
-    diff = "".join(difflib.unified_diff(original.splitlines(True), new_text.splitlines(True),
-                                        fromfile=f"{doc['filename']} (оригинал)", tofile=f"{txt.name} (копия с правками)"))
-    dpath = out_dir / f"{stem}_правки.diff"
+    g = privacy.guard()
+    safe_original, safe_edits = privacy.public_edits(original, applied)
+    safe_new = g.redact(new_text)
+    private_dir = out_dir.parent / "private" / "copies"
+    private_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    revision = [(edit["start"], edit["end"], edit["new"]) for edit in applied if not edit.get("skipped")]
+    version_id = privacy.local_digest([PUBLIC_COPY_VERSION, doc["doc_id"], doc["filename"], original, revision])
+    local_txt = private_dir / (version_id[:24] + ".txt")
+    with os.fdopen(os.open(local_txt, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w', encoding='utf-8') as stream:
+        stream.write(new_text)
+    stem = Path(g.redact(doc["filename"])).stem[:80]
+    basename = f"{stem}_{version_id[:16]}_правки"
+    txt = out_dir / f"{basename}.txt"
+    txt.write_text(safe_new, "utf-8")
+    diff = "".join(difflib.unified_diff(safe_original.splitlines(True), safe_new.splitlines(True),
+                                        fromfile=f"{g.redact(doc['filename'])} (обезличенный оригинал)", tofile=f"{txt.name} (копия с правками)"))
+    dpath = out_dir / f"{basename}.diff"
     dpath.write_text(diff, "utf-8")
-    docx_path = out_dir / f"{stem}_правки.docx"
-    _tracked_docx(original, [a for a in applied if "skipped" not in a], docx_path, doc)
-    return {"txt": str(txt), "diff": str(dpath), "docx": str(docx_path), "applied": applied, "diff_text": diff}
+    docx_path = out_dir / f"{basename}.docx"
+    _tracked_docx(safe_original, safe_edits, docx_path, privacy.public(doc))
+    return {"local_txt": str(local_txt), "txt": str(txt), "diff": str(dpath), "docx": str(docx_path), "applied": applied, "diff_text": diff}
 
 
 def _tracked_docx(original: str, applied: list[dict], path: Path, doc: dict) -> None:

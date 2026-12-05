@@ -10,8 +10,10 @@ import sqlite3
 import threading
 from datetime import datetime
 from pathlib import Path
+from . import privacy
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS verifications (id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS documents (doc_id TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS claims (claim_id TEXT PRIMARY KEY, doc_id TEXT, indicator_id TEXT, kind TEXT, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS indicators (indicator_id TEXT PRIMARY KEY, grp TEXT, rank INTEGER, data TEXT NOT NULL);
@@ -19,8 +21,11 @@ CREATE TABLE IF NOT EXISTS conflicts (conflict_id TEXT PRIMARY KEY, indicator_id
     status TEXT, fingerprint TEXT, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS notes (note_id TEXT PRIMARY KEY, indicator_id TEXT, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS decisions (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, conflict_id TEXT, fingerprint TEXT,
-    action TEXT, value TEXT, comment TEXT, user TEXT, target_doc TEXT, old_value TEXT, new_value TEXT, active INTEGER DEFAULT 1);
+    action TEXT, value TEXT, comment TEXT, user TEXT, target_doc TEXT, old_value TEXT, new_value TEXT, active INTEGER DEFAULT 1,
+    binding TEXT, session_id INTEGER);
 CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS analysis_sessions (
+    run_id INTEGER PRIMARY KEY REFERENCES runs(id), snapshot TEXT NOT NULL, review TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS edits (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, doc_id TEXT, data TEXT NOT NULL);
 """
 
@@ -31,14 +36,65 @@ class Store:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
         self.conn = sqlite3.connect(str(self.path), check_same_thread=False)
+        self.conn.execute("PRAGMA secure_delete=ON")
         self.conn.executescript(SCHEMA)
+        if "binding" not in {row[1] for row in self.conn.execute("PRAGMA table_info(decisions)")}:
+            self.conn.execute("ALTER TABLE decisions ADD COLUMN binding TEXT")
+        if "session_id" not in {row[1] for row in self.conn.execute("PRAGMA table_info(decisions)")}:
+            self.conn.execute("ALTER TABLE decisions ADD COLUMN session_id INTEGER")
         self.conn.commit()
+        self._sanitize_legacy_journal()
+
+    def _sanitize_legacy_journal(self):
+        with self.lock, self.conn:
+            for row in self.conn.execute("SELECT id, value, comment, user, target_doc, old_value, new_value, binding, fingerprint, conflict_id FROM decisions").fetchall():
+                ident,*values,old_fingerprint,conflict_id = row
+                from .pipeline import fingerprint as make_fingerprint
+                import re
+                current = self.get("conflicts", "conflict_id", conflict_id) if conflict_id else None
+                safe_fingerprint = old_fingerprint
+                if old_fingerprint and not re.fullmatch(r"[0-9a-f]{64}", old_fingerprint):
+                    cm = {c["claim_id"]:c for c in self.all("claims")}
+                    if current and current.get("fingerprint") == old_fingerprint and current.get("claim_a") in cm:
+                        safe_fingerprint = make_fingerprint(current, cm)
+                        current["fingerprint"] = safe_fingerprint
+                        self.conn.execute("UPDATE conflicts SET fingerprint=?, data=? WHERE conflict_id=?", (safe_fingerprint,_j(current),conflict_id))
+                    else:
+                        safe_fingerprint = privacy.local_digest(["legacy-fingerprint",old_fingerprint])
+                self.conn.execute("UPDATE decisions SET fingerprint=? WHERE id=?",(safe_fingerprint,ident))
+                fields = dict(zip(("value","comment","user","target_doc","old_value","new_value","binding"),values))
+                binding = json.loads(fields.pop("binding")) if fields.get("binding") else None
+                if binding and isinstance(binding.get("context"),list):
+                    binding["context"] = {"hmac":privacy.local_digest(binding["context"])}
+                safe = privacy.public(fields)
+                safe_binding = _j(privacy.public(binding)) if binding else None
+                self.conn.execute("UPDATE decisions SET value=?,comment=?,user=?,target_doc=?,old_value=?,new_value=?,binding=? WHERE id=?",
+                    (*[safe[k] for k in ("value","comment","user","target_doc","old_value","new_value")],safe_binding,ident))
+            for ident,data in self.conn.execute("SELECT id,data FROM edits").fetchall():
+                payload=json.loads(data)
+                safe=privacy.public(payload)
+                if payload.get("local_txt"): safe["local_txt"]=payload["local_txt"]
+                self.conn.execute("UPDATE edits SET data=? WHERE id=?",(_j(safe),ident))
+
+    def save_verification(self, data: dict, expected_session: int | None = None) -> None:
+        with self.lock, self.conn:
+            if expected_session is not None and (self.last_run() or {}).get("session_id") != expected_session:
+                raise ValueError("Активная сессия изменилась. Повторите сверку.")
+            self.conn.execute("INSERT INTO verifications(data) VALUES (?)", (_j(data),))
+            self._save_session_review(verification=data)
+
+    def last_verification(self) -> dict | None:
+        with self.lock:
+            row = self.conn.execute("SELECT data FROM verifications ORDER BY id DESC LIMIT 1").fetchone()
+        return json.loads(row[0]) if row else None
 
     # ---------------------------------------------------------- запись результатов анализа
     def replace_analysis(self, docs: list[dict], claims: list[dict], indicators: list[dict], conflicts: list[dict],
-                         notes: list[dict], run: dict) -> None:
-        with self.lock:
+                         notes: list[dict], run: dict) -> int:
+        with self.lock, self.conn:
             c = self.conn
+            self._bind_legacy_decisions()
+            self._reapply_decisions(docs, claims, conflicts)
             for t in ("documents", "claims", "indicators", "conflicts", "notes"):
                 c.execute(f"DELETE FROM {t}")
             c.executemany("INSERT INTO documents VALUES (?, ?)", [(d["doc_id"], _j(d)) for d in docs])
@@ -50,23 +106,94 @@ class Store:
                           [(x["conflict_id"], x["indicator_id"], x["type"], x["severity"], x["status"],
                             x["fingerprint"], _j(x)) for x in conflicts])
             c.executemany("INSERT INTO notes VALUES (?, ?, ?)", [(n["note_id"], n["indicator_id"], _j(n)) for n in notes])
-            c.execute("INSERT INTO runs (ts, data) VALUES (?, ?)", (_now(), _j(run)))
-            c.commit()
-            self._reapply_decisions()
+            run_id = c.execute("INSERT INTO runs (ts, data) VALUES (?, ?)", (_now(), _j(run))).lastrowid
+            snapshot = {"documents": docs, "claims": claims, "indicators": indicators, "notes": notes}
+            c.execute("INSERT INTO analysis_sessions VALUES (?, ?, ?)", (run_id, _j(snapshot), "{}"))
+            self._save_session_review()
+            return run_id
 
-    def _reapply_decisions(self) -> None:
-        rows = self.conn.execute("SELECT fingerprint, action FROM decisions WHERE active=1 ORDER BY id").fetchall()
+    def _save_session_review(self, verification=None):
+        run = self.last_run()
+        if not run:
+            return
+        run_id = run["session_id"]
+        if not self.conn.execute("SELECT 1 FROM analysis_sessions WHERE run_id=?", (run_id,)).fetchone():
+            return
+        conflicts = self.all("conflicts")
+        fingerprints = {c["fingerprint"] for c in conflicts}
+        doc_hashes = {d["doc_id"]: d["sha256"] for d in self.all("documents")}
+        decisions = [d for d in self.decisions() if d["fingerprint"] in fingerprints
+                     and d.get("session_id") == run_id]
+        edits = [e for e in self.edits() if e.get("source_sha256") == doc_hashes.get(e["doc_id"])
+                 and e.get("session_id") == run_id]
+        review = {"conflicts": conflicts, "decisions": decisions, "edits": edits, "verification": verification}
+        self.conn.execute("UPDATE analysis_sessions SET review=? WHERE run_id=?", (_j(review), run_id))
+
+    def sessions(self):
+        with self.lock:
+            rows = self.conn.execute(
+                "SELECT runs.id, runs.ts, runs.data FROM runs JOIN analysis_sessions ON runs.id=run_id ORDER BY runs.id DESC"
+            ).fetchall()
+        fields = ("corpus", "analysis_date", "backend", "n_docs", "n_conflicts", "code_version")
+        return [{"session_id": ident, "ts": ts, **{key: run.get(key) for key in fields}}
+                for ident, ts, run in ((ident, ts, json.loads(data)) for ident, ts, data in rows)]
+
+    def session(self, ident):
+        with self.lock:
+            row = self.conn.execute(
+                "SELECT ts, data, snapshot, review FROM runs JOIN analysis_sessions ON runs.id=run_id WHERE run_id=?",
+                (ident,),
+            ).fetchone()
+        if not row:
+            return None
+        return {**json.loads(row[2]), **json.loads(row[3]),
+                "run": {**json.loads(row[1]), "session_id": ident, "ts": row[0]}}
+
+    def _bind_legacy_decisions(self) -> None:
+        rows = self.conn.execute(
+            "SELECT id, conflict_id, fingerprint, action FROM decisions WHERE active=1 AND binding IS NULL ORDER BY id"
+        ).fetchall()
+        if not rows:
+            return
+        docs = {d["doc_id"]: d["sha256"] for d in self.all("documents")}
+        claims = {c["claim_id"]: c for c in self.all("claims")}
+        latest = {(cid, fp): (dec_id, action) for dec_id, cid, fp, action in rows}
+        for conflict in self.all("conflicts"):
+            decision = conflict.get("decision")
+            match = latest.get((conflict["conflict_id"], conflict["fingerprint"]))
+            if decision and match and decision["action"] == match[1]:
+                binding = _bind(conflict, decision, docs, claims)
+                self.conn.execute("UPDATE decisions SET binding=? WHERE id=?", (_j(binding), match[0]))
+
+    def _reapply_decisions(self, docs, claims, conflicts) -> None:
+        hashes = {d["doc_id"]: d["sha256"] for d in docs}
+        by_id = {c["claim_id"]: c for c in claims}
+        rows = self.conn.execute(
+            "SELECT id, fingerprint, binding FROM decisions WHERE active=1 AND binding IS NOT NULL ORDER BY id"
+        )
         last = {}
-        for fp, action in rows:
-            last[fp] = action
-        for fp, action in last.items():
-            r = self.conn.execute("SELECT conflict_id, data FROM conflicts WHERE fingerprint=?", (fp,)).fetchone()
-            if r:
-                d = json.loads(r[1])
-                d["status"] = STATUS_BY_ACTION.get(action, d["status"])
-                self.conn.execute("UPDATE conflicts SET status=?, data=? WHERE conflict_id=?", (d["status"], _j(d), r[0]))
-                self.conn.execute("UPDATE decisions SET conflict_id=? WHERE fingerprint=? AND active=1", (r[0], fp))
-        self.conn.commit()
+        for dec_id, fp, data in rows:
+            binding = json.loads(data)
+            last[fp, _j(binding["context"])] = (dec_id, binding)
+        for conflict in conflicts:
+            context = _context(conflict, hashes, by_id)
+            match = last.get((conflict["fingerprint"], _j(context)))
+            if not match:
+                continue
+            dec_id, binding = match
+            decision = dict(binding["decision"])
+            span = decision.get("span")
+            if decision["action"] in ("accept", "choose", "edit"):
+                if not span or binding["target_index"] is None:
+                    continue
+                side = ("claim_a", "claim_b")[binding["target_index"]]
+                decision["span"] = {**span, "claim_id": conflict[side]}
+                if decision.get("value"):
+                    choice = ("claim_a", "claim_b")[binding["value_index"]] if binding["value_index"] is not None else None
+                    decision["value"] = conflict[choice] if choice else None
+            conflict["decision"] = decision
+            conflict["status"] = STATUS_BY_ACTION.get(decision["action"], conflict["status"])
+            self.conn.execute("UPDATE decisions SET conflict_id=? WHERE id=?", (conflict["conflict_id"], dec_id))
 
     # ---------------------------------------------------------- чтение
     def all(self, table: str, where: str = "", args: tuple = ()) -> list[dict]:
@@ -81,32 +208,48 @@ class Store:
 
     def last_run(self) -> dict | None:
         with self.lock:
-            r = self.conn.execute("SELECT ts, data FROM runs ORDER BY id DESC LIMIT 1").fetchone()
-        return {"ts": r[0], **json.loads(r[1])} if r else None
+            r = self.conn.execute("SELECT id, ts, data FROM runs ORDER BY id DESC LIMIT 1").fetchone()
+        return {**json.loads(r[2]), "session_id": r[0], "ts": r[1]} if r else None
 
     # ---------------------------------------------------------- решения
     def add_decision(self, conflict: dict, action: str, value: str | None, comment: str, user: str,
-                     target_doc: str | None, old_value: str | None, new_value: str | None) -> dict:
-        with self.lock:
+                     target_doc: str | None, old_value: str | None, new_value: str | None,
+                     span: dict | None = None) -> dict:
+        with self.lock, self.conn:
+            safe = privacy.public({"value":value, "comment":comment, "user":user, "old_value":old_value,
+                                   "new_value":new_value, "target_doc":target_doc, "span":span})
+            value,comment,user,old_value,new_value,target_doc,span = (safe[k] for k in
+                ("value","comment","user","old_value","new_value","target_doc","span"))
+            ts = _now()
+            decision = {"action": action, "value": value, "comment": comment, "new_value": new_value,
+                        "target_doc": target_doc, "ts": ts, "span": span}
+            session_id = (self.last_run() or {}).get("session_id")
+            pair = (conflict["claim_a"], conflict["claim_b"])
+            claims = {cid: self.get("claims", "claim_id", cid) for cid in pair if cid}
+            docs = {}
+            for claim in claims.values():
+                doc = self.get("documents", "doc_id", claim["doc_id"])
+                if doc:
+                    docs[doc["doc_id"]] = doc["sha256"]
+            binding = _bind(conflict, decision, docs, claims)
             cur = self.conn.execute(
-                "INSERT INTO decisions (ts, conflict_id, fingerprint, action, value, comment, user, target_doc, old_value, new_value)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?)",
-                (_now(), conflict["conflict_id"], conflict["fingerprint"], action, value, comment, user, target_doc,
-                 old_value, new_value))
+                "INSERT INTO decisions (ts, conflict_id, fingerprint, action, value, comment, user, target_doc, old_value, new_value, binding, session_id)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (ts, conflict["conflict_id"], conflict["fingerprint"], action, value, comment, user, target_doc,
+                 old_value, new_value, _j(binding), session_id))
             conflict["status"] = STATUS_BY_ACTION.get(action, conflict["status"])
-            conflict["decision"] = {"action": action, "value": value, "comment": comment, "new_value": new_value,
-                                    "target_doc": target_doc, "ts": _now()}
+            conflict["decision"] = decision
             self.conn.execute("UPDATE conflicts SET status=?, data=? WHERE conflict_id=?",
                               (conflict["status"], _j(conflict), conflict["conflict_id"]))
-            self.conn.commit()
+            self._save_session_review()
             return {"id": cur.lastrowid, **conflict["decision"]}
 
     def decisions(self) -> list[dict]:
         with self.lock:
             rows = self.conn.execute("SELECT id, ts, conflict_id, fingerprint, action, value, comment, user, target_doc,"
-                                     " old_value, new_value, active FROM decisions ORDER BY id").fetchall()
+                                     " old_value, new_value, active, session_id FROM decisions ORDER BY id").fetchall()
         keys = ["id", "ts", "conflict_id", "fingerprint", "action", "value", "comment", "user", "target_doc",
-                "old_value", "new_value", "active"]
+                "old_value", "new_value", "active", "session_id"]
         return [dict(zip(keys, r)) for r in rows]
 
     def reset_decisions(self) -> None:
@@ -117,11 +260,16 @@ class Store:
                 d["status"] = "info" if d.get("is_info") else "open"
                 d.pop("decision", None)
                 self.conn.execute("UPDATE conflicts SET status=?, data=? WHERE conflict_id=?", (d["status"], _j(d), r[0]))
+            self._save_session_review()
             self.conn.commit()
 
     def add_edit(self, doc_id: str, data: dict) -> None:
         with self.lock:
-            self.conn.execute("INSERT INTO edits (ts, doc_id, data) VALUES (?,?,?)", (_now(), doc_id, _j(data)))
+            self.conn.execute("INSERT INTO edits (ts, doc_id, data) VALUES (?,?,?)",
+                              (_now(), doc_id, _j(privacy.public(data) |
+                               ({"local_txt": data["local_txt"]} if data.get("local_txt") else {}) |
+                               {"session_id": (self.last_run() or {}).get("session_id")})))
+            self._save_session_review()
             self.conn.commit()
 
     def edits(self) -> list[dict]:
@@ -132,6 +280,29 @@ class Store:
 
 STATUS_BY_ACTION = {"accept": "accepted", "choose": "accepted", "edit": "edited", "reject": "rejected",
                     "expert": "expert", "reopen": "open"}
+
+
+def _context(conflict, docs, claims):
+    pair_ids = [conflict[side] for side in ("claim_a", "claim_b")]
+    pair = [claims.get(cid) for cid in pair_ids]
+    sources = [
+        [claim["doc_id"], docs.get(claim["doc_id"]), claim["quote"], claim["value_raw"],
+         claim["quote_start"], claim["value_start"]] if claim else None
+        for claim in pair
+    ]
+    roles = [pair_ids.index(cid) if cid and cid in pair_ids else None
+             for cid in (conflict.get("winner_claim"), conflict.get("target_claim"))]
+    return {"hmac": privacy.local_digest([sources, roles, conflict.get("rule_applied"), conflict.get("proposed_value"),
+            conflict.get("expert_required"), conflict.get("needs_confirmation")])}
+
+
+def _bind(conflict, decision, docs, claims):
+    pair = (conflict["claim_a"], conflict["claim_b"])
+    target = (decision.get("span") or {}).get("claim_id")
+    value = decision.get("value")
+    return {"context": _context(conflict, docs, claims), "decision": decision,
+            "target_index": pair.index(target) if target and target in pair else None,
+            "value_index": pair.index(value) if value and value in pair else None}
 
 
 def _j(x) -> str:

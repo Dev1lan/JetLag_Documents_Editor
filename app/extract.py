@@ -76,6 +76,11 @@ class Claim:
     definition: str = ""
     ref_code: str = ""
     ref_rev: str = ""
+    catalog_key: str = ""
+    catalog_group: str = ""
+    enum_value: str = ""
+    scope_known: bool = True
+    modification: str = ""
     source: str = "rules"
     confidence: float = 0.9
     in_force: bool = True
@@ -968,7 +973,8 @@ def build_registry(docs: list[Document], extra: list[dict] | None = None) -> dic
 
     for d in docs:
         if d.doc_code:
-            add(d.doc_code, d.revision or "", "действует" if d.in_force else "заменена", d.doc_id, d.version_date)
+            add(d.doc_code, d.revision or "", ("дата перехода не установлена" if d.supersedes and not (d.effective_date or d.version_date)
+                                               else "действует" if d.in_force else "заменена"), d.doc_id, d.effective_date or d.version_date)
             # название документа — для ссылок вида «Регламент технического обслуживания шасси, редакция 2»
             tl = set(nlp.content_lemmas(re.sub(r"(?i)\bред(?:\.|акци\w*)\s*№?\s*\d+", " ", d.title))) - TITLE_STOP
             body_title = next((f.text for f in d.fragments if not f.is_header), "")
@@ -977,7 +983,7 @@ def build_registry(docs: list[Document], extra: list[dict] | None = None) -> dic
                 (d.doc_id, t) for t in (tl, bl) if len(t) >= 2)
             # «Редакция 3. Вводится взамен редакции 2» — прежняя редакция заменена
             for fr in d.fragments:
-                if fr.is_header:
+                if fr.is_header or not d.in_force or not (d.effective_date or d.version_date):
                     continue
                 for m in OWN_REV_RE.finditer(fr.text):
                     rev = m.group(1)
@@ -986,7 +992,7 @@ def build_registry(docs: list[Document], extra: list[dict] | None = None) -> dic
                         r = reg[_code_key(d.doc_code)]["revisions"][rev]
                         r.setdefault("replaced_by", d.doc_id)
                         r.setdefault("replaced_frag", fr.frag_id)
-            if d.supersedes:
+            if d.supersedes and d.in_force and (d.effective_date or d.version_date):
                 m = re.match(r"(.+?)(?:\s*[-–]\s*((?:19|20)\d{2})|\s*,?\s*ред\w*\.?\s*(\d+))$", d.supersedes.strip())
                 if m:
                     rev = m.group(2) or m.group(3)
@@ -1003,7 +1009,7 @@ def build_registry(docs: list[Document], extra: list[dict] | None = None) -> dic
     # документы вне корпуса, отменённые документом корпуса: «вводится взамен ДЛГ-2023-11, которая утрачивает силу»
     corpus_keys = {_code_key(d.doc_code) for d in docs if d.doc_code}
     for d in docs:
-        if not d.in_force:
+        if not d.in_force or not (d.effective_date or d.version_date):
             continue
         for fr in d.fragments:
             if fr.is_header:
@@ -1018,7 +1024,7 @@ def build_registry(docs: list[Document], extra: list[dict] | None = None) -> dic
                     reg[k].update(cancelled_by=d.doc_id, cancel_frag=fr.frag_id)
     for k, info in reg.items():
         cur = [r for r, v in info["revisions"].items() if v["status"] == "действует"]
-        info["current"] = cur[-1] if cur else ""
+        info["current"] = max(cur, key=lambda r: (info["revisions"][r].get("date", ""), r)) if cur else ""
     return reg
 
 

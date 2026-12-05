@@ -42,7 +42,7 @@ HEADER_KEYS = {
     "title": "title", "название": "title", "наименование": "title", "документ": "title",
     "doc_type": "doc_type", "type": "doc_type", "тип": "doc_type", "тип документа": "doc_type", "вид документа": "doc_type",
     "version_date": "version_date", "date": "version_date", "дата": "version_date", "дата редакции": "version_date",
-    "дата введения": "version_date", "редакция от": "version_date", "effective_date": "version_date",
+    "дата введения": "effective_date", "редакция от": "version_date", "effective_date": "effective_date", "дата вступления": "effective_date",
     "priority_level": "priority_level", "priority": "priority_level", "приоритет": "priority_level",
     "уровень": "priority_level", "уровень иерархии": "priority_level",
     "doc_code": "doc_code", "code": "doc_code", "обозначение": "doc_code", "шифр": "doc_code", "номер": "doc_code",
@@ -95,6 +95,7 @@ class Document:
     doc_type: str
     priority_level: int
     version_date: str
+    effective_date: str = ""
     doc_code: str = ""
     revision: str = ""
     status: str = "действует"
@@ -110,11 +111,13 @@ class Document:
     in_force: bool = True
     force_note: str = ""
     path: str = ""
+    revision_end: str = ""
+    cancellation_fragment: str = ""
 
     def meta(self) -> dict:
         return {k: getattr(self, k) for k in (
             "doc_id", "filename", "title", "doc_type", "priority_level", "version_date", "doc_code", "revision",
-            "status", "supersedes", "superseded_by", "basis", "source_url", "created_for_testing", "sha256",
+            "effective_date", "status", "supersedes", "superseded_by", "basis", "source_url", "created_for_testing", "sha256",
             "in_force", "force_note")} | {"doc_type_label": DOC_TYPE_LABEL.get(self.doc_type, self.doc_type)}
 
 
@@ -229,7 +232,11 @@ def _norm_date(s: str) -> str:
 
 
 def load_document(path: Path, doc_id: str) -> Document:
-    text, pages = read_raw(path)
+    try:
+        text, pages = read_raw(path)
+    except Exception:
+        from .privacy import PrivacyError
+        raise PrivacyError() from None
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     hdr, hdr_lines = parse_header(text)
     lines = text.split("\n")
@@ -240,16 +247,59 @@ def load_document(path: Path, doc_id: str) -> Document:
     doc = Document(
         doc_id=hdr.get("doc_id") or doc_id, filename=path.name, title=title, doc_type=dtype,
         priority_level=lvl, version_date=_norm_date(hdr.get("version_date", "")),
-        doc_code=hdr.get("doc_code", ""), revision=hdr.get("revision", ""),
+        effective_date=_norm_date(hdr.get("effective_date", "")), doc_code=hdr.get("doc_code", ""), revision=hdr.get("revision", ""),
         status=hdr.get("status", "действует") or "действует", supersedes=hdr.get("supersedes", ""),
         superseded_by=hdr.get("superseded_by", ""), basis=hdr.get("basis", ""),
         source_url=hdr.get("source_url", ""),
         created_for_testing=str(hdr.get("created_for_testing", "")).lower() in ("true", "yes", "да", "1"),
         text=text, sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(), header=hdr, path=str(path),
     )
+    metadata = read_embedded_metadata(path)
+    if metadata:
+        doc.header["file_metadata"] = metadata
     doc.fragments = segment(doc, hdr_lines, pages)
     infer_identity(doc, lines[hdr_lines:])
+    if not doc.effective_date:
+        for fr in doc.fragments:
+            if fr.is_header:
+                continue
+            match = re.search(r"(?i)(?:вступа[ею]т\s+в\s+силу|вводится\s+в\s+действие)\s+(?:с\s+)?(\d{2}\.\d{2}\.\d{4}|\d{4}-\d{2}-\d{2})", fr.paragraph)
+            if match:
+                normalized = _norm_date(match.group(1))
+                try:
+                    date.fromisoformat(normalized)
+                except ValueError:
+                    continue
+                doc.effective_date = normalized
+                break
     return doc
+
+
+def read_embedded_metadata(path: Path) -> dict:
+    """Read metadata locally and require a successful parse for supported containers."""
+    suffix = path.suffix.lower()
+    try:
+        if suffix == ".docx":
+            import docx
+            props = docx.Document(path).core_properties
+            fields = ("author", "last_modified_by", "title", "subject", "comments", "keywords")
+            return {name: getattr(props, name) for name in fields}
+        if suffix == ".pdf":
+            from pypdf import PdfReader
+            return {str(k).lstrip("/").lower(): str(v) for k, v in (PdfReader(path).metadata or {}).items()}
+        if suffix == ".xlsx":
+            import openpyxl
+            book = openpyxl.load_workbook(path, read_only=True, data_only=True)
+            try:
+                props = book.properties
+                return {"author": props.creator or "", "last_modified_by": props.lastModifiedBy or "",
+                        "title": props.title or "", "description": props.description or ""}
+            finally:
+                book.close()
+    except Exception:
+        from .privacy import PrivacyError
+        raise PrivacyError() from None
+    return {}
 
 
 # Обозначение документа: заглавные буквы (с суффиксами через дефис), необязательная литера, номер с группами
@@ -347,7 +397,7 @@ def segment(doc: Document, hdr_lines: int, pages: list[int]) -> list[Fragment]:
                 frags.append(Fragment(f"{doc.doc_id}-H{i+1}", doc.doc_id, "шапка", "шапка", i + 1, None,
                                       offsets[i], offsets[i] + len(ln), ln, ln, is_header=True))
             continue
-        m = CLAUSE_RE.match(ln)
+        m = CLAUSE_RE.match(ln) or re.search(r"\bпункт\s+(\d+(?:\.\d+)*)\s*$", ln, re.I)
         t = TABLE_RE.match(ln)
         if not m and SECTION_RE.match(ln):
             if cur_start is not None:
@@ -466,40 +516,60 @@ def location_label(fr: Fragment) -> str:
 def resolve_revisions(docs: list[Document], analysis_date: str | None = None) -> None:
     """Определить, какая редакция действует на дату анализа (реестр версий корпуса)."""
     ad = analysis_date or date.today().isoformat()
-    inactive_words = ("заменён", "заменен", "отменён", "отменен", "утратил", "недейств", "superseded", "cancel", "withdrawn")
+    replacement_words = ("заменён", "заменен", "superseded")
+    inactive_words = ("отменён", "отменен", "утратил", "недейств", "cancel", "withdrawn")
     for d in docs:
-        if any(w in d.status.lower() for w in inactive_words):
+        d.in_force, d.force_note, d.revision_end, d.cancellation_fragment = True, "", "", ""
+        successors = [n for n in docs if n is not d and (
+            (d.doc_code and _code_key(n.doc_code) == _code_key(d.doc_code) and _rev_num(n.revision) > _rev_num(d.revision))
+            or (n.supersedes and _code_key(n.supersedes) in (_code_key(d.doc_id), _code_key(f"{d.doc_code} ред. {d.revision}"))))]
+        status = d.status.lower()
+        start = d.effective_date or d.version_date
+        replacement_dates = [n.effective_date or n.version_date for n in successors
+                             if (n.effective_date or n.version_date) > start]
+        if any(w in status for w in inactive_words):
             d.in_force = False
             d.force_note = f"статус в шапке: «{d.status}»"
-        if d.version_date and d.version_date > ad:
+        elif any(w in status for w in replacement_words):
+            transition = min(replacement_dates, default="")
+            if not transition or transition <= ad:
+                d.in_force = False
+                d.revision_end = transition
+                d.force_note = f"статус в шапке: «{d.status}»" + (f" с {transition}" if transition else "")
+        if start > ad:
             d.in_force = False
-            d.force_note = f"редакция вступает в силу {d.version_date} (после даты анализа {ad})"
+            d.force_note = f"редакция вступает в силу {start} (после даты анализа {ad})"
     by_code: dict[str, list[Document]] = {}
     for d in docs:
         if d.doc_code:
             by_code.setdefault(_code_key(d.doc_code), []).append(d)
     for code, group in by_code.items():
-        valid = [d for d in group if not (d.version_date and d.version_date > ad)]
+        valid = [d for d in group if d.in_force and (d.effective_date or d.version_date) and (d.effective_date or d.version_date) <= ad]
         if len(valid) < 2:
             continue
-        valid.sort(key=lambda d: (d.version_date or "", _rev_num(d.revision)))
+        valid.sort(key=lambda d: ((d.effective_date or d.version_date) or "", _rev_num(d.revision)))
         latest = valid[-1]
-        for d in valid[:-1]:
+        for d, successor in zip(valid, valid[1:]):
             if d.in_force:
                 d.in_force = False
-                d.force_note = f"заменена редакцией {latest.doc_code} ред. {latest.revision} от {latest.version_date} ({latest.doc_id})"
+                d.revision_end = successor.effective_date or successor.version_date
+                d.force_note = f"заменена редакцией {successor.doc_code} ред. {successor.revision} с {d.revision_end} ({successor.doc_id})"
             if not d.superseded_by:
                 d.superseded_by = latest.doc_id
+    for d in docs:
+        if d.supersedes and not (d.effective_date or d.version_date):
+            d.force_note = f"Дата замены {d.supersedes} не установлена: требуется подтверждение эксперта; переход не применён."
     # явные ссылки «заменяет» в шапке
     for d in docs:
-        if d.supersedes:
+        if d.supersedes and d.in_force and (d.effective_date or d.version_date) and (d.effective_date or d.version_date) <= ad:
             for o in docs:
                 if o is d:
                     continue
-                if _code_key(d.supersedes) in (_code_key(f"{o.doc_code} ред. {o.revision}"), _code_key(f"{o.doc_code}-{o.revision}"), o.doc_id.lower()):
+                if _code_key(d.supersedes) in (_code_key(f"{o.doc_code} ред. {o.revision}"), _code_key(f"{o.doc_code}-{o.revision}"), _code_key(o.doc_id)):
                     if o.in_force:
                         o.in_force = False
-                        o.force_note = f"заменён документом {d.doc_id} (поле «заменяет»)"
+                        o.revision_end = d.effective_date or d.version_date
+                        o.force_note = f"заменён документом {d.doc_id} с {(d.effective_date or d.version_date)} (поле «заменяет»: {d.supersedes})"
                     o.superseded_by = o.superseded_by or d.doc_id
 
 
