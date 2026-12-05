@@ -14,7 +14,13 @@ const SEV_LABEL = { critical: "критическая", high: "высокая", 
 const SEV_ICON = { critical: "▲", high: "▲", medium: "●", low: "○", info: "i" };
 const STATUS_LABEL = { open: "открыта", accepted: "принята", edited: "изменена", rejected: "отклонена", expert: "у эксперта", info: "информационная" };
 
+
 const state = { status: null, indicators: [], conflicts: [], currentInd: null, groupFilter: "", docs: [] };
+const modeLabel = (backend, model) => ({
+  rules: "Без ИИ — правила", openai_compat: `С ИИ — ${model || "Qwen"}`
+}[backend] || backend || "—");
+const recheckLabel = (v) => modeLabel(v.backend) + (v.requested_backend && v.requested_backend !== v.backend
+  ? ` (выбран ${modeLabel(v.requested_backend)})` : "");
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
@@ -38,7 +44,7 @@ function showTab(name, viewerTarget = []) {
   if (location.hash.replace("#", "") !== name) history.replaceState(null, "", "#" + name);
   $$("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   $$(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + name));
-  ({ catalog: loadCatalog, collisions: loadCollisions, dashboard: loadDashboard, journal: loadJournal,
+  return ({ catalog: loadCatalog, collisions: loadCollisions, dashboard: loadDashboard, journal: loadJournal,
      sessions: loadSessions, quality: loadQuality, viewer: () => loadViewer(...viewerTarget), docs: loadDocs })[name]?.();
 }
 
@@ -47,10 +53,20 @@ async function loadStatus() {
   const s = await api("/api/status");
   state.status = s;
   const cs = $("#corpusSel"); const prev = cs.value;
-  cs.innerHTML = Object.entries(s.corpora).map(([k, v]) =>
-    `<option value="${esc(k)}">${esc(k)} — ${v.files.length} файл(ов)</option>`).join("");
+  const entries = Object.entries(s.corpora);
+  const counts = new Map();
+  for (const [id, info] of entries) {
+    const name = info.name || id;
+    counts.set(name, (counts.get(name) || 0) + 1);
+  }
+  cs.innerHTML = entries.map(([id, info]) => {
+    const name = info.name || id;
+    const suffix = counts.get(name) > 1 ? ` · #${id.split("-").at(-1)}` : "";
+    return `<option value="${esc(id)}">${esc(name + suffix)} — ${info.files.length} файл(ов)</option>`;
+  }).join("");
   if (prev && s.corpora[prev]) cs.value = prev;
   else if (s.last_run?.corpus && s.corpora[s.last_run.corpus]) cs.value = s.last_run.corpus;
+  updatePrivacyDemoHint();
   const bs = $("#backendSel");
   const previousBackend = bs.value;
   const aiAvailable = s.backends.openai_compat;
@@ -66,22 +82,30 @@ async function loadStatus() {
   renderRunInfo(s.last_run);
 }
 function renderRunInfo(r) {
+  const name = r?.corpus_name || r?.corpus;
+  $("#documentsHeading").textContent = "Документы последнего анализа" + (name ? ` — ${name}` : "");
   $("#runInfo").innerHTML = r
-    ? `Последний анализ: <b>${esc(r.corpus || "")}</b> · ${esc(r.ts || "")} · бэкенд <b>${esc(r.backend)}</b> · документов ${r.n_docs}, показателей ${r.n_indicators}, коллизий ${r.n_conflicts} · ${r.duration_s} с`
+    ? `<b>${esc(name || "Загруженные документы")}</b> · ${esc(modeLabel(r.backend, r.model))}<details><summary>Сведения о запуске</summary>${esc(r.ts || "")} · ${r.n_docs} документов · ${r.n_indicators} показателей · ${r.n_conflicts} находок · ${r.duration_s} с</details>`
     : "Анализ ещё не запускался";
+  $("#analyzedCorpus").textContent = r ? `${modeLabel(r.backend, r.model)} · дата анализа ${r.analysis_date}` : "Комплект ещё не проверен";
 }
 async function loadDocs() {
   let docs = [];
   try { docs = await api("/api/documents"); } catch (e) { /* пусто */ }
   state.docs = docs;
-  $("#docsTbl").innerHTML = docs.length ? `<tr><th>ID</th><th>Документ</th><th>Тип</th><th class="num">Уровень</th><th>Редакция</th><th>Статус</th><th class="num">Утверждений</th><th class="num">Коллизий</th><th>Источник</th></tr>` +
+  $("#docsTbl").innerHTML = docs.length ? `<tr><th>ID</th><th>Документ</th><th>Тип</th><th class="num">Уровень</th><th>Редакция</th><th>Статус</th><th class="num">Утверждений</th><th class="num">Коллизий</th><th>Источник</th><th>Исправленная копия</th></tr>` +
     docs.map((d) => `<tr class="click" data-doc="${esc(d.doc_id)}"><td>${esc(d.doc_id)}</td><td><b>${esc(d.title)}</b><div class="muted small">${esc(d.filename)}</div>${d.warning ? `<div class="small">${badge("st-expert", d.needs_manual_review ? "ручная проверка" : "язык: " + esc(d.language))} ${esc(d.warning)}</div>` : ""}</td>
       <td>${esc(d.doc_type_label)}</td><td class="num">${d.priority_level}</td><td>${esc(d.doc_code)} ред. ${esc(d.revision)}<div class="muted small">${esc(d.version_date)}</div></td>
       <td>${d.in_force ? badge("st-accepted", "действует") : badge("st-open", "не действует") + `<div class="muted small">${esc(d.force_note)}</div>`}</td>
       <td class="num">${d.n_claims}</td><td class="num">${d.n_conflicts}</td>
-      <td class="small">${esc(d.source_url || "—")}${d.retrieved ? `<div class="muted">получено ${esc(d.retrieved)}</div>` : ""}${d.created_for_testing ? `<div class="muted">created_for_testing: true</div>` : ""}</td></tr>`).join("")
+      <td class="small">${esc(d.source_url || "—")}${d.retrieved ? `<div class="muted">получено ${esc(d.retrieved)}</div>` : ""}${d.created_for_testing ? `<div class="muted">created_for_testing: true</div>` : ""}</td>
+      <td>${d.copy ? copyLinks(d.copy, true) + manualInstructions(d.copy) : ""}
+        ${d.can_apply ? `<div><button data-apply-doc="${esc(d.doc_id)}">${d.copy ? "Записать новую версию" : "Внести принятые правки в копию"}</button></div>` : d.copy ? "" : "—"}</td></tr>`).join("")
     : `<tr><td class="muted">Нет данных — запустите анализ.</td></tr>`;
-  $$("#docsTbl tr.click").forEach((tr) => tr.addEventListener("click", () => showTab("viewer", [tr.dataset.doc])));
+  $$("#docsTbl tr.click").forEach((tr) => tr.addEventListener("click", (e) => {
+    if (!e.target.closest("a, button, details")) showTab("viewer", [tr.dataset.doc]);
+  }));
+  $$("#docsTbl [data-apply-doc]").forEach(b => b.onclick = () => applyCopies(b.dataset.applyDoc));
   fillDocFilters(docs);
 }
 function fillDocFilters(docs) {
@@ -97,44 +121,67 @@ $("#runBtn").addEventListener("click", async () => {
     const r = await api("/api/analyze", { method: "POST", body: JSON.stringify({ corpus: $("#corpusSel").value, backend, analysis_date: $("#analysisDate").value, reference: $("#referenceFile").value.trim() ? {filename: $("#referenceFile").value.trim(), clause: $("#referenceClause").value.trim(), confirmed: $("#referenceConfirmed").checked} : null }) });
     const errs = r.run.workflow?.errors || [];
     const complete = r.run.workflow?.complete;
-    $("#runMsg").innerHTML = `${complete ? "Анализ завершён" : "Анализ неполный"}: ${r.run.n_docs} документов, ${r.run.n_claims} утверждений, ${r.run.n_indicators} показателей, ${r.run.n_conflicts} коллизий за ${r.run.duration_s} с.` +
+    $("#runMsg").innerHTML = `<strong>${complete ? "Анализ завершён" : "Анализ неполный"}</strong><div>${r.run.n_docs} документов · ${r.run.n_indicators} показателей · ${r.run.n_conflicts} находок</div>` +
       (r.run.workflow?.unreadable_files
         ? `<br><span class="bad-ic">Пропущено нечитаемых файлов: ${r.run.workflow.unreadable_files}. Результаты остальных файлов сохранены по правилам.</span>`
         : errs.length ? `<br><span class="bad-ic">Ошибки этапов ИИ: ${errs.length}. Результаты правил сохранены.</span>` : "");
     if (r.run.workflow?.mode === "llm_two_pass") {
-      $("#runMsg").innerHTML += `<br>Каталог: ${r.run.workflow.catalog_count}; запросов поиска: ${r.run.workflow.discovery_calls}; сбора: ${r.run.workflow.collection_calls}; отклонено непроверенных записей: ${r.run.workflow.dropped}.`;
       const {transport, provider_stopped: stopped} = r.run.workflow;
-      if (transport?.requests.length || stopped) {
+      if (transport?.requests?.length || stopped) {
         const failures = transport?.requests.filter(item => item.status !== 200) || [];
         const reasons = failures.map(item => `${item.status ? "HTTP " + item.status : "Сбой соединения"} · ${item.duration_s} с`);
         const tokens = transport?.responses_with_usage ? `Вход: ${transport.input_tokens}; выход: ${transport.output_tokens} токенов по данным провайдера.` : "Провайдер не отчитался о токенах.";
-        $("#runMsg").innerHTML += `<details><summary>Диагностика ИИ</summary>${stopped ? "Запросы остановлены. " : ""}${esc(reasons.join(", "))}<br>${tokens}</details>`;
+        $("#runMsg").innerHTML += `<details><summary>Диагностика ИИ</summary><p>Запросы поиска: ${r.run.workflow.discovery_calls} · сбора: ${r.run.workflow.collection_calls} · отклонено записей: ${r.run.workflow.dropped}.</p><p>${esc(tokens)}</p>${reasons.length ? `<p>${esc(reasons.join(", "))}</p>` : ""}</details>`;
       }
     }
-    if (r.run.privacy) {
-      $("#runMsg").innerHTML += `<details><summary>Защита данных: проверка выполнена, HMAC-метки</summary>${Object.entries(r.run.privacy.counts || {}).map(([k,v]) => `${esc(k)}: ${v}`).join("; ")}<p>${esc(r.run.privacy.note)}</p><p>Распознанные реквизиты заменены метками в запросах, кэше, журнале и публичных копиях. Оригиналы доступны локально.</p></details>`;
+    const privacyCounts = Object.entries(r.run.privacy?.counts || {});
+    if (privacyCounts.length) {
+      const labels = {EMAIL: "Почта", PHONE: "Телефон", PERSON: "ФИО", PASSPORT: "Паспорт", SNILS: "СНИЛС", INN: "ИНН"};
+      $("#runMsg").innerHTML += `<details class="privacy-result" ${r.run.corpus === "privacy-demo" ? "open" : ""}><summary>Персональные данные обезличены</summary><ul>${privacyCounts.map(([kind, count]) => `<li>${esc(labels[kind.toUpperCase()] || kind)} · ${esc(count)}</li>`).join("")}</ul><a href="/api/export/json">Скачать обезличенный JSON</a></details>`;
     }
     await loadStatus(); await loadDocs();
+    state.currentInd = null; state.reviewDoc = null;
     toast(complete ? "Анализ завершён" : "Анализ неполный. Проверьте результаты");
   } catch (e) { $("#runMsg").textContent = "Ошибка: " + e.message; }
   btn.disabled = false;
 });
+function updatePrivacyDemoHint() {
+  $("#privacyDemoHint").hidden = $("#corpusSel").value !== "privacy-demo";
+}
+$("#corpusSel").addEventListener("change", updatePrivacyDemoHint);
 const dz = $("#dropzone");
+let pendingFiles = [];
 ["dragenter", "dragover"].forEach((e) => dz.addEventListener(e, (ev) => { ev.preventDefault(); dz.classList.add("over"); }));
 ["dragleave", "drop"].forEach((e) => dz.addEventListener(e, () => dz.classList.remove("over")));
-dz.addEventListener("drop", (ev) => { ev.preventDefault(); uploadFiles(ev.dataTransfer.files); });
-$("#fileInput").addEventListener("change", (ev) => uploadFiles(ev.target.files));
-async function uploadFiles(files) {
-  if (!files.length) return;
-  const fd = new FormData(); [...files].forEach((f) => fd.append("files", f));
+dz.addEventListener("drop", (ev) => { ev.preventDefault(); selectFiles(ev.dataTransfer.files); });
+$("#fileInput").addEventListener("change", (ev) => selectFiles(ev.target.files));
+function selectFiles(files) {
+  if ($("#fileInput").disabled) return;
+  pendingFiles = [...files];
+  $("#uploadBtn").disabled = pendingFiles.length === 0;
+  $("#uploadMsg").textContent = pendingFiles.length ? `Выбрано файлов: ${pendingFiles.length}` : "";
+}
+$("#uploadForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!pendingFiles.length || $("#fileInput").disabled) return;
+  const fd = new FormData();
+  pendingFiles.forEach(f => fd.append("files", f));
+  fd.append("name", $("#corpusName").value);
+  const fileInput = $("#fileInput"), nameInput = $("#corpusName"), button = $("#uploadBtn");
+  fileInput.disabled = nameInput.disabled = button.disabled = true;
   $("#uploadMsg").textContent = "Загрузка…";
   try {
-    const r = await fetch("/api/upload", { method: "POST", body: fd });
-    const j = await r.json(); if (!r.ok) throw new Error(j.detail);
-    await loadStatus(); $("#corpusSel").value = j.corpus;
-    $("#uploadMsg").textContent = `Загружено ${j.files.length}: ${j.files.join(", ")}. Корпус «${j.corpus}» выбран — запустите анализ.`;
+    const j = await api("/api/upload", { method: "POST", headers: {}, body: fd });
+    pendingFiles = [];
+    fileInput.value = nameInput.value = "";
+    await loadStatus(); $("#corpusSel").value = j.corpus; updatePrivacyDemoHint();
+    $("#uploadMsg").textContent = `Комплект «${j.corpus_name}» загружен. Файлов: ${j.files.length}.`;
   } catch (e) { $("#uploadMsg").textContent = "Ошибка: " + e.message; }
-}
+  finally {
+    fileInput.disabled = nameInput.disabled = false;
+    button.disabled = pendingFiles.length === 0;
+  }
+});
 
 // ---------------------------------------------------------------- 2. каталог
 async function loadCatalog() {
@@ -164,16 +211,20 @@ function initFilters() {
   $("#fType").innerHTML = `<option value="">Все типы</option>` + Object.entries(TYPE_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
   $("#fSev").innerHTML = `<option value="">Любая критичность</option>` + Object.entries(SEV_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
   $("#fStatus").innerHTML = `<option value="">Любой статус</option>` + Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
-  ["#fType", "#fSev", "#fStatus", "#fDoc", "#fSource", "#fOnlyOpen"].forEach((s) => $(s).addEventListener("change", loadCollisions));
+  ["#fType", "#fSev", "#fStatus", "#fSource", "#fOnlyOpen"].forEach(s => $(s).addEventListener("change", loadCollisions));
+  $("#fDoc").addEventListener("change", () => { state.reviewDoc = null; loadCollisions(); });
 }
 async function loadCollisions() {
   const [inds, confs] = await Promise.all([api("/api/indicators"), api("/api/conflicts")]);
   state.indicators = inds; state.conflicts = confs;
-  const f = { type: $("#fType").value, sev: $("#fSev").value, st: $("#fStatus").value, doc: $("#fDoc").value, src: $("#fSource").value, open: $("#fOnlyOpen").checked };
+  loadFileReview().catch(e => toast(e.message));
+  const f = { type: $("#fType").value, sev: $("#fSev").value, st: $("#fStatus").value,
+    doc: state.reviewDoc || $("#fDoc").value, src: $("#fSource").value, open: $("#fOnlyOpen").checked };
   const match = (c) => (!f.type || c.type === f.type) && (!f.sev || c.severity === f.sev) && (!f.st || c.status === f.st) &&
     (!f.doc || c.doc_a === f.doc || c.doc_b === f.doc) && (!f.src || (c.source || "rules") === f.src) && (!f.open || ["open", "expert"].includes(c.status));
   const byInd = {};
   confs.filter(match).forEach((c) => (byInd[c.indicator_id] ||= []).push(c));
+  state.reviewCards = confs.filter(match).map(c => c.conflict_id);
   const list = inds.filter((i) => byInd[i.indicator_id]).sort((a, b) => a.rank - b.rank);
   const maxScore = Math.max(1, ...list.map((i) => i.score));
   $("#rankList").innerHTML = `<div class="muted small" style="padding:4px 8px 8px">Ранжировано по значимости: критичность × число коллизий × разрыв уровней иерархии × важность группы. Показано ${list.length} из ${inds.length} показателей.</div>` +
@@ -187,13 +238,18 @@ async function loadCollisions() {
         <div class="scorebar" title="Значимость ${i.score}"><div style="width:${Math.max(3, 100 * i.score / maxScore)}%"></div></div></div>`;
     }).join("") || `<div class="empty muted" style="padding:20px">Нет коллизий по фильтру.</div>`);
   $$("#rankList .rank-item").forEach((el) => el.addEventListener("click", () => openIndicator(el.dataset.ind, false)));
-  if (state.currentInd && inds.some((i) => i.indicator_id === state.currentInd)) renderIndicator(state.currentInd);
+  if (state.currentInd && inds.some((i) => i.indicator_id === state.currentInd)
+      && (!state.reviewDoc || list.some(i => i.indicator_id === state.currentInd))) renderIndicator(state.currentInd);
   else if (list.length) renderIndicator(list[0].indicator_id);
   else $("#indDetail").innerHTML = `<div class="empty">Коллизий нет${inds.length ? "" : " — запустите анализ на вкладке «Документы»"}.</div>`;
 }
 const sevRank = (s) => ({ critical: 4, high: 3, medium: 2, low: 1, info: 0 }[s] ?? -1);
 
 async function openIndicator(id, switchTab = true) {
+  if (switchTab) {
+    state.reviewDoc = null;
+    $("#fDoc").value = "";
+  }
   state.currentInd = id;
   if (switchTab) { showTab("collisions"); return; }
   $$("#rankList .rank-item").forEach((el) => el.classList.toggle("active", el.dataset.ind === id));
@@ -221,12 +277,14 @@ function sideHtml(c, conf, label) {
 function confHtml(c) {
   const decided = !["open", "info"].includes(c.status);
   const d = c.decision;
-  const canAccept = c.target_claim && c.proposed_value && c.status !== "info";
+  const canAccept = c.target_claim && c.proposed_value && c.status !== "info"
+    && (!state.reviewDoc || [c.claim_a_obj, c.claim_b_obj].some(x => x?.claim_id === c.target_claim && x.doc_id === state.reviewDoc));
   const llmNote = c.needs_confirmation ? `<div class="small llm-note">Находка вспомогательной проверки пары LLM. Правила эти места не связали; цитаты сверены с текстом, приоритет выбран правилом. Перед принятием подтвердите, что противоречие есть. Довод модели: ${esc(c.llm_reason || "")}</div>` : "";
   const a = c.claim_a_obj, b = c.claim_b_obj;
   // «выбрать значение X» правит другое утверждение — недоступно, если другое — запись реестра или его нет
   const other = (x) => (x === a ? b : a);
-  const chooseBtns = c.status === "info" ? "" : [a, b].filter((x) => x && x.source !== "registry" && other(x) && other(x).source !== "registry").map((x, i) =>
+  const chooseBtns = c.status === "info" ? "" : [a, b].filter(x => x && other(x)
+    && !["registry", "reference-bank"].includes(other(x).source) && (!state.reviewDoc || other(x).doc_id === state.reviewDoc)).map(x =>
     `<button data-act="choose" data-claim="${esc(x.claim_id)}">Выбрать значение ${esc(x.doc_id)}</button>`).join("");
   return `<div class="conf ${decided ? "decided" : ""}" id="c-${esc(c.conflict_id)}">
     <div class="conf-h"><b>${esc(c.conflict_id)}</b> ${badge("type", TYPE_LABEL[c.type] || c.type)} ${sevBadge(c.severity)} ${stBadge(c.status)}
@@ -238,6 +296,7 @@ function confHtml(c) {
       <div class="prop"><b>Предложение:</b> ${esc(c.proposal)}</div>
       ${d ? `<div class="small" style="margin-top:6px">Решение: <b>${esc(d.action)}</b>${d.new_value ? ` → «${esc(d.new_value)}»` : ""}${d.comment ? ` · ${esc(d.comment)}` : ""} · ${esc(d.ts)}</div>` : ""}
     </div>
+    ${passportHtml(c.passport)}
     ${c.status === "info" ? "" : `<div class="actions" data-cid="${esc(c.conflict_id)}">
       <button class="ok" data-act="accept" ${canAccept ? "" : "disabled title='Нет автоматического предложения'"}>✓ ${c.needs_confirmation ? "Подтвердить и принять" : "Принять предложение"}</button>
       ${chooseBtns}
@@ -252,14 +311,16 @@ async function renderIndicator(id) {
   state.currentInd = id;
   const r = await api("/api/indicators/" + encodeURIComponent(id));
   const i = r.indicator;
-  const cm = Object.fromEntries(r.mentions.map((m) => [m.claim_id, m]));
   const noteLine = (n) => {
-    const a = cm[n.claim_a], b = cm[n.claim_b];
-    const loc = (x) => x ? `${esc(x.doc_id)} ${esc(x.location)} «${esc(x.value_raw)}»` : "";
-    return `<li>${loc(a)}${b ? " ⟷ " + loc(b) : ""} — <span class="muted">${esc(n.note)}</span></li>`;
+    const sources = n.passport.sources.map(s => `<div class="side"><a href="#" data-goto="${esc(s.doc_id)}"
+      data-claim="${esc(s.claim_id)}">${esc(s.filename || s.doc_id)} · ${esc(s.location || s.clause)}</a>
+      <div class="quote">«${esc(s.quote)}»</div>${s.modification ? `<div>Модификация ${esc(s.modification)}</div>` : ""}
+      ${s.condition ? `<div class="cond">${esc(s.condition)}</div>` : ""}</div>`);
+    return `<li><div class="sides">${sources.join("")}</div><p>${esc(n.note)}</p>${passportHtml(n.passport)}</li>`;
   };
-  const real = r.conflicts.filter((c) => !c.is_info);
-  const info = r.conflicts.filter((c) => c.is_info);
+  const cards = r.conflicts.filter(c => !state.reviewDoc || [c.doc_a, c.doc_b].includes(state.reviewDoc));
+  const real = cards.filter((c) => !c.is_info);
+  const info = cards.filter((c) => c.is_info);
   $("#indDetail").innerHTML = `
     <div class="ind-head"><div><h2>${esc(i.name)}</h2>${i.warning ? `<p>${esc(i.warning)}</p>` : ""}<div class="muted small">${esc(i.indicator_id)} · ранг ${i.rank} · значимость ${i.score}</div></div>
       <div>${badge("type", i.group)}</div></div>
@@ -273,7 +334,7 @@ async function renderIndicator(id) {
         <td class="small cond">${esc(m.condition || "—")}</td><td class="small">«${markQuote(m)}»<details><summary>Полный контекст</summary>${esc(m.context)}</details></td></tr>`).join("")}</table></div>
     <div class="sect"><h3>Коллизии ${badge(real.length ? "st-open" : "st-accepted", real.length)}</h3>${real.map(confHtml).join("") || `<div class="muted">Несоответствий не найдено.</div>`}</div>
     ${info.length ? `<div class="sect"><h3>Смена редакции (информационно) ${badge("sev-info", info.length)}</h3>${info.map(confHtml).join("")}</div>` : ""}
-    <div class="sect"><h3>Совместимо при разных условиях / в пределах ограничения ${badge("st-expert", r.compatible.length)}</h3>
+    <div class="sect"><h3>Почему это не конфликт ${badge("st-expert", r.compatible.length)}</h3>
       <ul class="note-list">${r.compatible.map(noteLine).join("") || `<li class="muted">нет</li>`}</ul></div>
     <div class="sect"><h3>Согласованные значения ${badge("st-accepted", r.consistent.length)}</h3>
       <ul class="note-list">${r.consistent.map(noteLine).join("") || `<li class="muted">нет пар для сравнения</li>`}</ul></div>`;
@@ -283,8 +344,20 @@ async function renderIndicator(id) {
     showTab("viewer", [a.dataset.goto, a.dataset.claim]);
   }));
 }
+function passportHtml(p) {
+  if (!p) return "";
+  const units = {comparable: "сопоставимы", needs_expert: "требуют уточнения", not_applicable: "сверка не требуется"};
+  const scope = {assessed: "учтена", different: "разные области", needs_expert: "требует уточнения", not_applicable: "нет пары"};
+  return `<details class="ctx"><summary>Паспорт проверки</summary><ul>
+    ${p.sources.map(s => `<li>${esc(s.filename || s.doc_id)} · ${esc(s.location || "пункт не определён")}
+      · ${s.quote_check === "verified" ? "цитата сверена с источником" : "позицию цитаты нужно сверить"}</li>`).join("")}
+    <li>Единицы · ${units[p.units]}${p.quantities.length ? " · " + p.quantities.map(q => `${esc(q.original)} → ${esc(q.normalized)}`).join(" / ") : ""}</li>
+    <li>Применимость · ${scope[p.applicability]}</li>
+    ${p.rule ? `<li>Правило · ${esc(p.rule)}</li>` : ""}</ul>
+    ${p.question ? `<p><b>Вопрос эксперту</b> · ${esc(p.question)}</p>` : ""}</details>`;
+}
 async function act(cid, action, claimId) {
-  let body = { action };
+  let body = { action, review_doc_id: state.reviewDoc, session_id: state.status?.last_run?.session_id };
   if (action === "choose") body.claim_id = claimId;
   if (["edit", "reject", "expert"].includes(action)) {
     const res = await modalForm(action, cid);
@@ -299,44 +372,143 @@ async function act(cid, action, claimId) {
 }
 function modalForm(action, cid) {
   const c = state.conflicts.find((x) => x.conflict_id === cid) || {};
-  const opts = [c.claim_a_obj, c.claim_b_obj].filter((x) => x && x.source !== "registry");
+  const opts = [c.claim_a_obj, c.claim_b_obj].filter(x => x && !["registry", "reference-bank"].includes(x.source)
+    && (!state.reviewDoc || x.doc_id === state.reviewDoc));
+  if (action === "edit" && !opts.length) {
+    toast("Для выбранного файла в этой карточке нет доступной правки");
+    return Promise.resolve(null);
+  }
   const title = { edit: "Изменить значение вручную", reject: "Отклонить (не является коллизией)", expert: "Передать эксперту" }[action];
   $("#modalBox").innerHTML = `<h3>${esc(title)} · ${esc(cid)}</h3>
     ${action === "edit" ? `<label class="lbl">Какой фрагмент править</label><select id="mClaim">${opts.map((o) => `<option value="${esc(o.claim_id)}" ${o.claim_id === c.target_claim ? "selected" : ""}>${esc(o.doc_id)} ${esc(o.location)}: «${esc(o.value_raw)}»</option>`).join("")}</select>
-      <label class="lbl">Новый текст фрагмента</label><input type="text" id="mValue" value="${esc(c.proposed_value || "")}">` : ""}
+      <label><input type="checkbox" id="mWholeQuote"> Заменить всю цитату (например, уточнить модификацию)</label>
+      <label class="lbl" for="mValue">Новый текст фрагмента</label><input type="text" id="mValue" value="${esc(c.proposed_value || "")}">` : ""}
     <label class="lbl">Комментарий (попадёт в журнал решений)</label><textarea id="mComment" rows="3"></textarea>
     <div class="btnrow" style="justify-content:flex-end"><button id="mCancel">Отмена</button><button class="primary" id="mOk">Сохранить</button></div>`;
   $("#modal").classList.remove("hidden");
+  if (action === "edit") {
+    const fillQuote = () => {
+      if ($("#mWholeQuote").checked) $("#mValue").value = opts.find(o => o.claim_id === $("#mClaim").value)?.quote || "";
+    };
+    $("#mWholeQuote").onchange = fillQuote;
+    $("#mClaim").onchange = fillQuote;
+  }
   return new Promise((resolve) => {
     $("#mCancel").onclick = () => { $("#modal").classList.add("hidden"); resolve(null); };
     $("#mOk").onclick = () => {
       const out = { comment: $("#mComment").value };
-      if (action === "edit") { out.value = $("#mValue").value; out.claim_id = $("#mClaim").value; }
+      if (action === "edit") {
+        out.value = $("#mValue").value; out.claim_id = $("#mClaim").value; out.whole_quote = $("#mWholeQuote").checked;
+      }
       $("#modal").classList.add("hidden"); resolve(out);
     };
   });
 }
 $("#acceptAllBtn").addEventListener("click", async () => {
   try {
-    const r = await api("/api/accept-all", { method: "POST", body: "{}" });
+    const scope = {session_id: state.status?.last_run?.session_id,
+      ...(state.reviewDoc ? {doc_id: state.reviewDoc, conflict_ids: state.reviewCards || []} : {})};
+    const r = await api("/api/accept-all", { method: "POST", body: JSON.stringify(scope) });
     toast(`Принято предложений: ${r.accepted.length}` + (r.skipped_expert.length ? `; ждут эксперта: ${r.skipped_expert.length}` : ""), 5000);
     await loadCollisions();
   } catch (e) { toast("Ошибка: " + e.message, 5000); }
 });
-$("#applyAllBtn").addEventListener("click", async () => {
+$("#applyAllBtn").addEventListener("click", () => applyCopies(state.reviewDoc));
+async function applyCopies(docId) {
   try {
-    const r = await api("/api/apply", { method: "POST", body: "{}" });
+    const r = await api("/api/apply", { method: "POST", body: JSON.stringify({
+      doc_id: docId, session_id: state.status?.last_run?.session_id}) });
     showDiffs(r);
+    await loadDocs();
   } catch (e) { toast("Ошибка: " + e.message, 5000); }
-});
+}
+function copyLinks(copy, primary=false) {
+  if (!copy.downloadable && Object.hasOwn(copy, "downloadable")) return "Сформируйте публичную копию заново";
+  const formats = Object.keys(copy.files || {});
+  const chosen = formats.includes("pdf") ? "pdf" : formats.includes("txt") ? "txt" : formats[0];
+  return formats.sort((a, b) => Number(b === chosen) - Number(a === chosen)).map(k => {
+    const label = primary && k === chosen && !copy.manual_review?.length
+      ? `Скачать исправленный файл (${k.toUpperCase()})` : k.toUpperCase();
+    return `<a href="/api/output/${encodeURIComponent(copy.files[k])}" download>${label}</a>`;
+  }).join(" · ");
+}
+function manualInstructions(copy) {
+  if (!copy.manual_review?.length) return "";
+  return `<details><summary>PDF требует ручной правки · доступен текстовый черновик</summary>
+    ${copy.manual_review.map(m => `<p>${esc(m.location)} · «${esc(m.quote)}»<br>${esc(m.reason)}
+      <br>Предлагаемая замена · «${esc(m.replacement)}»</p>`).join("")}</details>`;
+}
 function showDiffs(r) {
-  $("#modalBox").innerHTML = `<h3>Правки внесены в копии</h3><p class="muted small">${esc(r.note)}</p>` +
-    r.results.map((x) => `<div><b>${esc(x.doc_id)}</b>: ${["txt", "docx", "diff"].map((k) => `<a href="/api/output/${encodeURIComponent(x.files[k])}">${esc(x.files[k])}</a>`).join(" · ")}
+  $("#modalBox").innerHTML = `<h3>Результаты записи правок</h3><p class="muted small">${esc(r.note)}</p>` +
+    r.results.map((x) => `<div><b>${esc(x.doc_id)}</b>: ${copyLinks(x, true)}${manualInstructions(x)}
       <pre class="diff">${esc(x.diff).split("\n").map((l) => l.startsWith("+") && !l.startsWith("+++") ? `<span class="add">${l}</span>` : l.startsWith("-") && !l.startsWith("---") ? `<span class="del">${l}</span>` : l).join("\n")}</pre></div>`).join("") +
     `<div class="btnrow" style="justify-content:flex-end"><button class="primary" id="mClose">Закрыть</button></div>`;
   $(".modal-box").style.width = "min(900px, 94vw)";
   $("#modal").classList.remove("hidden");
   $("#mClose").onclick = () => { $("#modal").classList.add("hidden"); $(".modal-box").style.width = ""; };
+}
+
+let reviewRequest = 0;
+async function loadFileReview() {
+  const request = ++reviewRequest;
+  const [queue, bank] = await Promise.all([api("/api/file-review"), api("/api/reference-bank")]);
+  const selected = queue.documents.find(d => d.doc_id === state.reviewDoc);
+  const doc = selected && !selected.unreadable && selected.status === "reviewed"
+    ? await api("/api/documents/" + encodeURIComponent(selected.doc_id)) : null;
+  if (request !== reviewRequest) return;
+  const labels = {pending: "к ревью", reviewed: "ревью завершено", deferred: "отложен"};
+  const next = queue.documents.find(d => d.doc_id !== selected?.doc_id && d.status === "pending") ||
+    queue.documents.find(d => d.doc_id !== selected?.doc_id && d.status === "deferred");
+  const candidates = doc?.reference_candidates || [];
+  $("#acceptAllBtn").textContent = selected ? "Принять предложения по файлу" : "Принять все предложения";
+  $("#applyAllBtn").textContent = selected ? "Записать копию файла" : "Внести принятые правки в копии документов";
+  $("#applyAllBtn").disabled = $("#acceptAllBtn").disabled = Boolean(selected?.unreadable);
+  $("#fileReview").innerHTML = queue.documents.length ? `
+    <h3>Пофайловое ревью · ${queue.documents.filter(d => d.status === "reviewed").length} из ${queue.documents.length} просмотрено</h3>
+    <div class="btnrow"><label for="reviewDoc">Документ</label><select id="reviewDoc">
+      <option value="">Весь комплект</option>${queue.documents.map(d => `<option value="${esc(d.doc_id)}" ${d === selected ? "selected" : ""}>
+        ${esc(d.filename)} · ${labels[d.status]} · открыто ${d.open}</option>`).join("")}</select>
+      ${selected && !selected.unreadable ? '<button id="reviewText">Показать пункты в тексте</button>' : ""}
+      ${selected && selected.status !== "reviewed" && !selected.warning && !selected.open ? '<button id="finishFile">Завершить ревью файла</button>' : ""}
+      ${selected && selected.status !== "deferred" ? '<button id="deferFile">Отложить файл</button>' : ""}
+      ${next ? '<button id="nextFile">Следующий файл</button>' : ""}
+    </div>
+    ${selected?.warning ? `<p>${esc(selected.warning)}</p>` : ""}
+    ${candidates.length ? `<details id="referenceConfirm"><summary>Подтвердить пункт для базы эталонов</summary>
+      <label class="lbl" for="referenceCandidate">Пункт</label><select id="referenceCandidate">
+      ${candidates.map(c => `<option value="${esc(c.claim_id)}">${esc(c.location)} · ${esc(c.quote)} ·
+        ${esc(c.modification || "общая модификация")} · ${esc(c.condition || "без дополнительных условий")}</option>`).join("")}</select>
+      <label><input id="confirmScope" type="checkbox"> Подтверждаю пункт и его область применения</label>
+      <button id="saveReference">Сохранить эталон</button><span id="referenceMsg" role="status"></span></details>` : ""}
+    <details id="savedReferences"><summary>База эталонов · ${bank.length}</summary><ul>${bank.map(e =>
+      `<li>${esc(e.filename)} · ${esc(e.claim.location)} · «${esc(e.claim.quote)}» · ${esc(e.claim.modification || e.claim.condition || "общая область")}</li>`).join("")}</ul></details>` : "";
+  const pick = (docId) => {
+    state.reviewDoc = docId;
+    state.currentInd = null;
+    $("#fDoc").value = docId;
+    loadCollisions();
+  };
+  const setStatus = async (status) => {
+    try {
+      await api("/api/file-review/" + encodeURIComponent(selected.doc_id), {method: "POST",
+        body: JSON.stringify({session_id: queue.session_id, status})});
+      await loadFileReview();
+    } catch (e) { toast(e.message); }
+  };
+  if ($("#reviewDoc")) $("#reviewDoc").onchange = e => pick(e.target.value);
+  if ($("#nextFile")) $("#nextFile").onclick = () => pick(next.doc_id);
+  if ($("#reviewText")) $("#reviewText").onclick = () => showTab("viewer", [selected.doc_id]);
+  if ($("#finishFile")) $("#finishFile").onclick = () => setStatus("reviewed");
+  if ($("#deferFile")) $("#deferFile").onclick = () => setStatus("deferred");
+  if ($("#saveReference")) $("#saveReference").onclick = async () => {
+    try {
+      await api("/api/reference-bank", {method: "POST", body: JSON.stringify({session_id: queue.session_id,
+        claim_id: $("#referenceCandidate").value, confirmed: $("#confirmScope").checked})});
+      await loadFileReview();
+      $("#savedReferences").open = true;
+      toast("Эталон сохранён");
+    } catch (e) { $("#referenceMsg").textContent = e.message; }
+  };
 }
 
 // ---------------------------------------------------------------- просмотр документа
@@ -394,7 +566,19 @@ function bindTip(el, fn) {
 
 // ---------------------------------------------------------------- 4. дашборд
 async function loadDashboard() {
-  const d = await api("/api/dashboard");
+  let d;
+  try { d = await api("/api/dashboard"); }
+  catch (e) { loadChanges(); $("#progressPanel").innerHTML = `<div class="empty">Анализ ещё не запускался — начните с шага 1 «Документы».</div>`; return; }
+  state.recheck = d.verification;
+  const mode = $("#recheckMode");
+  if (state.recheckSession !== d.run.session_id) {
+    state.recheckSession = d.run.session_id;
+    mode.value = d.run.backend === "openai_compat" ? "openai_compat" : "rules";
+  }
+  mode.options[1].disabled = !state.status?.backends?.openai_compat;
+  $("#recheckBtn").disabled = !d.run.session_id;
+  $("#continueBtn").hidden = !d.verification?.remaining;
+  $("#recheckMsg").textContent = d.verification ? `${d.resolution_label} · ${recheckLabel(d.verification)}` : "";
   const kpi = (v, l) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`;
   $("#kpis").innerHTML = kpi(d.indicators_total, "показателей в каталоге") + kpi(d.indicators_with_conflicts, "показателей с коллизиями") +
     kpi(d.conflicts_total, "коллизий") + kpi(d.critical, "критичных") + kpi(d.applied, "правок применено") + kpi(d.approved, "согласовано") + kpi(d.workflow?.dropped || 0, "непроверенных записей отброшено") +
@@ -405,10 +589,11 @@ async function loadDashboard() {
       Ревью завершено: ${d.review_complete ? "да" : "нет"}. ${esc(d.resolution_label)}</div><div class="muted">${d.closed} из ${d.conflicts_total} закрыто · ${pct}% · копий с правками: ${d.edits}</div></div>
     <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div style="width:${pct}%"></div></div>
     ${(d.verification?.workflow?.manual_review || d.workflow?.manual_review || []).map(item =>
-      `<div class="card"><b>Ручная проверка · ${esc(item.filename)}</b><p>${esc(item.reason)}</p></div>`).join("")}
-    ${d.verification ? `<details><summary>Находки повторной сверки: ${d.verification.remaining}</summary>${d.verification.conflicts.map(c => {
+      `<div class="card"><b>Ручная проверка · ${esc(item.filename)} ${esc(item.location)}</b><p>${esc(item.reason)}</p>
+        ${item.quote ? `<blockquote>${esc(item.quote)}</blockquote><p>Предложение · ${esc(item.replacement)}</p>` : ""}</div>`).join("")}
+    ${d.verification ? `<details id="recheckFindings"><summary>Находки повторной сверки: ${d.verification.remaining}</summary>${d.verification.conflicts.map(c => {
       const cm = Object.fromEntries(d.verification.claims.map(x => [x.claim_id,x]));
-      return `<div class="card"><b>${esc(c.type_label)}</b><p>${esc(c.explanation)}</p>${[c.claim_a,c.claim_b].map(id => cm[id] ? `<p>${esc(cm[id].doc_id)} ${esc(cm[id].location)}: «${esc(cm[id].quote)}»</p><details><summary>Контекст</summary>${esc(cm[id].context)}</details>` : "").join("")}</div>`;
+      return `<div class="card" id="rc-${esc(c.conflict_id)}"><b>${esc(c.type_label)}</b><p>${esc(c.explanation)}</p>${[c.claim_a,c.claim_b].map(id => cm[id] ? `<p>${esc(cm[id].doc_id)} ${esc(cm[id].location)}: «${esc(cm[id].quote)}»</p><details><summary>Контекст</summary>${esc(cm[id].context)}</details>` : "").join("")}</div>`;
     }).join("")}</details>` : ""}
     <div class="muted small">Закрытой считается коллизия, по которой принято, изменено или отклонено предложение. «У эксперта» остаётся открытой. Информационные записи о смене редакции (${d.info}) не учитываются.</div>`;
   // по группам: закрыто / открыто (две серии, фиксированный порядок цветов)
@@ -430,6 +615,7 @@ async function loadDashboard() {
     d.groups.map((x) => `<tr><td>${esc(x.group)}</td><td class="num">${x.indicators}</td><td class="num">${x.with_conflicts}</td><td class="num">${x.conflicts}</td><td class="num">${x.critical}</td><td class="num">${x.closed}</td><td class="num">${x.open}</td></tr>`).join("");
   $("#docStatTbl").innerHTML = `<tr><th>Документ</th><th class="num">Уровень</th><th>Статус</th><th class="num">Утверждений</th><th class="num">Коллизий</th><th class="num">Критичных</th><th class="num">Открыто</th></tr>` +
     d.per_doc.map((x) => `<tr><td><b>${esc(x.doc_id)}</b> ${esc(x.title)}</td><td class="num">${x.priority_level}</td><td>${x.in_force ? "действует" : "не действует"}</td><td class="num">${x.claims}</td><td class="num">${x.conflicts}</td><td class="num">${x.critical}</td><td class="num">${x.open}</td></tr>`).join("");
+  await loadChanges();
 }
 
 // ---------------------------------------------------------------- журнал
@@ -437,12 +623,9 @@ async function loadJournal() {
   const j = await api("/api/journal");
   $("#journalTbl").innerHTML = `<tr><th>#</th><th>Время</th><th>Коллизия</th><th>Действие</th><th>Документ</th><th>Было</th><th>Стало</th><th>Комментарий</th><th>Кто</th></tr>` +
     (j.decisions.map((d) => `<tr style="${d.active ? "" : "opacity:.45"}"><td>${d.id}</td><td class="small">${esc(d.ts)}</td><td>${esc(d.conflict_id)}</td><td>${esc(d.action)}</td><td>${esc(d.target_doc || "")}</td><td class="small">${esc(d.old_value || "")}</td><td class="small">${esc(d.new_value || "")}</td><td class="small">${esc(d.comment || "")}</td><td class="small">${esc(d.user || "")}</td></tr>`).join("") || `<tr><td colspan="9" class="muted">Решений пока нет.</td></tr>`);
-  $("#editsList").innerHTML = j.edits.length ? j.edits.map((e) => {
-    const files = e.downloadable
-      ? Object.values(e.files).map((f) => `<a href="/api/output/${encodeURIComponent(f)}">${esc(f)}</a>`).join(" · ")
-      : "Сформируйте публичную копию заново";
-    return `<div>${esc(e.ts)} · <b>${esc(e.doc_id)}</b>: ${files} · правок: ${e.applied.filter((a) => !a.skipped).length}</div>`;
-  }).join("") : "Правки ещё не вносились.";
+  $("#editsList").innerHTML = j.edits.length ? [...j.edits].reverse().map(e =>
+    `<div>${esc(e.ts)} · <b>${esc(e.filename || e.doc_id)}</b> · сессия ${esc(e.session_id || "—")} ·
+      ${copyLinks(e)}${manualInstructions(e)}</div>`).join("") : "Правки ещё не вносились.";
 }
 $("#resetJournal").addEventListener("click", async () => {
   if (!confirm("Сбросить все решения? Журнал сохранится (записи станут неактивными).")) return;
@@ -453,18 +636,24 @@ $("#resetJournal").addEventListener("click", async () => {
 async function loadSessions() {
   const sessions = await api("/api/sessions");
   $("#sessionsTbl").innerHTML = sessions.length
-    ? `<tr><th>Сессия</th><th>Комплект</th><th>Дата анализа</th><th>Режим</th><th>Отчёт</th></tr>` +
-      sessions.map(s => `<tr><td>#${s.session_id} · ${esc(s.ts)}</td><td>${esc(s.corpus)} · ${s.n_docs} документов</td>
-        <td>${esc(s.analysis_date)}</td><td>${esc(s.backend)}</td><td><a href="/api/sessions/${s.session_id}/html" target="_blank" rel="noopener">HTML</a>
+    ? `<tr><th>Сессия</th><th>Комплект</th><th>Дата анализа</th><th>Анализ</th><th>Сверка копий</th><th>Отчёт</th></tr>` +
+      sessions.map(s => `<tr><td>#${s.session_id} · ${esc(s.ts)}${s.parent_session_id ? `<div>Продолжение #${s.parent_session_id}</div>` : ""}</td><td>${esc(s.corpus_name || s.corpus)} · ${s.n_docs} документов</td>
+        <td>${esc(s.analysis_date)}</td><td>${esc(modeLabel(s.backend, s.model))}<details><summary>Технические сведения</summary>${esc(s.backend)}</details></td><td>${s.recheck
+          ? `${esc(recheckLabel(s.recheck))}<div>${s.recheck.complete ? "Осталось находок: " + s.recheck.remaining : "Сверка неполная"}</div>`
+          : "—"}${s.rechecks.length > 1 || !s.recheck && s.rechecks.length
+          ? `<details><summary>Прогоны сверки (${s.rechecks.length})</summary>${s.rechecks.map(v =>
+            `<div>${esc(v.ts)} · ${esc(recheckLabel(v))} · ${v.complete ? "осталось " + v.remaining : "Сверка неполная"}</div>`).join("")}</details>` : ""}</td>
+        <td><a href="/api/sessions/${s.session_id}/html" target="_blank" rel="noopener">HTML</a>
         · <a href="/api/sessions/${s.session_id}">JSON</a></td></tr>`).join("")
     : `<tr><td>Сохранённые сессии появятся после анализа.</td></tr>`;
 }
 
 async function loadQuality() {
   const m = await api("/api/metrics");
-  if (!m.applicable) { $("#qualityPanel").innerHTML = `<h2>Метрики качества</h2><p class="muted">${esc(m.reason || "Нет разметки")}. Метрики считаются на размеченном синтетическом корпусе (data/ground_truth.json) — выберите корпус «synthetic» и запустите анализ.</p>`; return; }
+  if (m.applicable && m.dataset_id?.startsWith("rrj95")) { await renderRRJQuality(m); return; }
+  if (!m.applicable) { $("#qualityPanel").innerHTML = `<h2>Метрики качества</h2><p class="muted">${esc(m.reason || "Нет разметки")}. Выберите комплект RRJ‑95 с датой 05.12.2026 или синтетический комплект и запустите анализ.</p>`; return; }
   const pct = (x) => x == null ? "—" : (100 * x).toFixed(0) + "%";
-  $("#qualityPanel").innerHTML = `<h2>Метрики качества на размеченном корпусе</h2>
+  $("#qualityPanel").innerHTML = `<h2>Метрики качества: ${esc(m.dataset_title || "синтетический комплект")}</h2><p class="muted">${esc(modeLabel(m.backend,m.model))} · ${esc(m.analysis_date)} · ${m.duration_s ?? "—"} с</p>
     <div class="metric-big"><div><b>${pct(m.precision)}</b>Precision</div><div><b>${pct(m.recall)}</b>Recall</div><div><b>${pct(m.f1)}</b>F1</div>
       <div><b>${pct(m.rule_accuracy)}</b>верное правило выбора</div><div><b>${m.compatible_ok}/${m.compatible_total}</b>совместимых случаев не помечены как коллизия</div></div>
     <p class="muted small">TP ${m.tp} · FP ${m.fp} · FN ${m.fn}. Корпус синтетический (created_for_testing: true), противоречия внесены намеренно; на реальных документах качество будет ниже — см. docs/architecture.md, раздел «Ограничения».</p>
@@ -477,21 +666,188 @@ async function loadQuality() {
     ${m.false_positives.length ? `<h3 style="margin-top:16px">Ложные срабатывания</h3><ul>${m.false_positives.map((f) => `<li>${esc(f.conflict_id)} ${esc(f.type)} ${esc(f.a)} ⟷ ${esc(f.b)}</li>`).join("")}</ul>` : ""}`;
 }
 
+async function renderRRJQuality(m) {
+  const comparison = await api("/api/benchmarks/rrj95");
+  const percent = x => x == null ? "Не определено" : (x*100).toFixed(1)+"%";
+  const outcomes = {expert:"Вопрос эксперту", conflict:"Коллизия", compatible:"Совместимо", info:"Смена редакции / связь", not_reported:"Не выделено в находку"};
+  $("#qualityPanel").innerHTML = `<h2>${esc(m.dataset_title)}</h2>
+    <p>${esc(modeLabel(m.backend,m.model))} · дата анализа ${esc(m.analysis_date)} · ${m.duration_s} с · ${m.complete ? "обработка завершена" : "обработка неполная"}</p>
+    ${m.backend !== "rules" && m.llm_catalog_count === 0 ? `<p class="quality-scope">ИИ не выделила показатели. Находки этого запуска получены правилами; они не подтверждают качество извлечения модели.</p>` : ""}
+    <div class="quality-scope"><b>Контрольная выборка: ${m.rows.length} пар. Требуется предметная экспертная проверка.</b><p>${esc(m.description)}</p><p>${esc(m.metric_scope)}</p></div>
+    <div class="metric-big"><div><b>${m.outcomes_correct}/${m.case_count}</b>Совпадение ожидаемых решений</div><div><b>${percent(m.precision)}</b>Precision на контрольных парах</div><div><b>${percent(m.recall)}</b>Recall на контрольных парах</div><div><b>${m.fp}</b>Ложные находки</div><div><b>${m.fn}</b>Пропуски</div></div>
+    <p>Подтверждённых технических конфликтов в разметке: ${m.confirmed_conflict_count}. Метрики обнаружения технических конфликтов по этой выборке не устанавливаются.</p>
+    <table class="tbl"><tr><th>Случай</th><th>Ожидалось</th><th>Система</th><th>Основание и источники</th></tr>${m.rows.map(r=>`<tr><td>${esc(r.id)}${r.missed ? " — пропущено" : r.false_positive ? " — ложная находка" : ""}</td><td>${esc(outcomes[r.expected_outcome])}<div class="muted">${esc(r.expected_rule)}</div></td><td>${esc(outcomes[r.observed_outcome])}<div class="muted">${r.rule_ok ? "Правило совпало" : "Правило не подтверждено / не совпало"}</div></td><td>${esc(r.reason)}<details><summary>Цитаты и пункты</summary>${r.sources.map(a=>`<p><b>${esc(a.doc_id)} · ${esc(a.clause)}</b></p><blockquote>${esc(a.quote)}</blockquote>`).join("")}</details></td></tr>`).join("")}</table>
+    <p class="muted">Находок вне размеченной выборки: ${m.unlabelled_findings.length}. Они не включены в ложные срабатывания без ручной разметки.</p>
+    <h3>Сравнение правил и Qwen</h3><p class="muted">Сохранённый контрольный прогон: ${esc(comparison.generated_at || "не выполнен")}. Эти результаты не пересчитываются при открытии вкладки.</p>
+    <table class="tbl"><tr><th>Режим</th><th>Обработка</th><th>Время</th><th>Каталог / упоминания LLM</th><th>FP / FN на выборке</th></tr>${comparison.runs.map(r=>`<tr><td>${esc(modeLabel(r.backend,r.metrics?.model))}</td><td>${r.status === "completed" ? "Запросы завершены" : "Неполный прогон"}</td><td>${r.metrics?.duration_s ?? "—"} с</td><td>${r.diagnostics?.catalog_count ?? "—"} / ${r.diagnostics?.mentions ?? "—"}</td><td>${r.metrics?.fp ?? "—"} / ${r.metrics?.fn ?? "—"}</td></tr>`).join("")}</table>
+    ${comparison.runs.filter(r=>r.interpretation).map(r=>`<p class="quality-scope">${esc(r.interpretation)}</p>`).join("")}
+    <details><summary>Повторить сравнительный прогон</summary><p>Команда: scripts/run_rrj_with_env.py. Используйте тот же комплект, дату и проверенную разметку. Не сравнивайте холодный и кэшированный запуск как равные условия.</p></details>`;
+}
+
 // ---------------------------------------------------------------- старт
 initFilters();
 loadStatus().then(loadDocs).then(() => {
-  const h = location.hash.replace("#", "");
+  const h = location.hash.replace("#", "") || (MOCK_MODE?.startsWith("recheck") ? "dashboard" : "");
   if (h) showTab(h);
-}).catch((e) => toast("Сервер недоступен: " + e.message));
+}).catch((e) => { toast("Сервер недоступен: " + e.message); if (MOCK_MODE?.startsWith("recheck")) showTab("dashboard"); });
 window.addEventListener("hashchange", () => showTab(location.hash.replace("#", "") || "docs"));
 
 $("#recheckBtn").addEventListener("click", async () => {
   const button = $("#recheckBtn"); button.disabled = true;
   $("#recheckMsg").textContent = "Повторная сверка исходников и исправленных копий…";
   try {
-    const r = await api("/api/recheck", {method:"POST", body:"{}"});
-    $("#recheckMsg").textContent = r.dashboard.resolution_label;
+    await api("/api/recheck", {method: "POST", body: JSON.stringify({
+      backend: $("#recheckMode").value, session_id: state.recheckSession})});
     await loadDashboard();
   } catch(e) { $("#recheckMsg").textContent = e.message; }
   finally { button.disabled = false; }
 });
+$("#continueBtn").addEventListener("click", async () => {
+  const button = $("#continueBtn"); button.disabled = true;
+  try {
+    await api("/api/continue", {method: "POST", body: JSON.stringify({
+      session_id: state.recheckSession, signature: state.recheck?.signature, verification_id: state.recheck?.verification_id})});
+    state.currentInd = null; state.reviewDoc = null;
+    for (const id of ["#fDoc", "#fType", "#fSev", "#fStatus", "#fSource"]) $(id).value = "";
+    $("#fOnlyOpen").checked = false;
+    await loadStatus(); await loadDocs();
+    showTab("collisions");
+    toast("Открыт новый проход с исправленными копиями");
+  } catch (e) { $("#recheckMsg").textContent = e.message; }
+  finally { button.disabled = false; }
+});
+
+// ---------------------------------------------------------------- «Что изменилось после правок»
+// Контракт: GET /api/recheck/report. Если эндпоинта нет (404) или сверки не было — экран скрыт.
+// Запасной вариант для показа: ?mock=recheck (полная сверка) или ?mock=recheck-partial (частичная).
+const MOCK_MODE = new URLSearchParams(location.search).get("mock");
+function mockRecheckReport(partial) {
+  // Демо-набор data/demo-recheck: эталон 01-reference.txt п. 3.2 — 12 месяцев.
+  const ref = { doc: "01-reference.txt", clause: "п. 3.2",
+    quote: "Эталон оператора, пункт 3.2\nДля насоса Н-1 модификации А в штатном режиме интервал периодического контроля составляет 12 месяцев." };
+  const fixed = [
+    { id: "CNF-0001", kind: "deadline", kind_label: "Срок", title: "Интервал контроля насоса Н-1", status: "accepted", reference: ref,
+      before: { value: "24 месяца", doc: "02-regulation.txt", clause: "п. 4.2", quote: "Регламент, пункт 4.2\nДля насоса Н-1 модификации А в штатном режиме интервал периодического контроля составляет 24 месяца." },
+      after: { value: "12 месяцев", doc: "02-regulation.txt", clause: "п. 4.2", quote: "Регламент, пункт 4.2\nДля насоса Н-1 модификации А в штатном режиме интервал периодического контроля составляет 12 месяцев." },
+      question: null, reason: null, open_url: "#conflict/CNF-0001" },
+    { id: "CNF-0002", kind: "deadline", kind_label: "Срок", title: "Интервал контроля насоса Н-1 в инструкции", status: "accepted", reference: ref,
+      before: { value: "каждые 18 месяцев", doc: "03-instruction.txt", clause: "п. 7.1", quote: "Инструкция, пункт 7.1\nНасос Н-1 модификации А в штатном режиме контролируют каждые 18 месяцев." },
+      after: { value: "каждые 12 месяцев", doc: "03-instruction.txt", clause: "п. 7.1", quote: "Инструкция, пункт 7.1\nНасос Н-1 модификации А в штатном режиме контролируют каждые 12 месяцев." },
+      question: null, reason: null, open_url: "#conflict/CNF-0002" },
+  ];
+  const cardQuote = "Карта контроля, пункт 2.4\nДля насоса Н-1 в штатном режиме интервал периодического контроля составляет 24 месяца.";
+  const remaining = [{ id: "CNF-0003", kind: "deadline", kind_label: "Срок", title: "Интервал контроля насоса Н-1 в карте контроля", status: "expert", reference: ref,
+    before: { value: "24 месяца", doc: "05-unspecified-modification.txt", clause: "п. 2.4", quote: cardQuote },
+    after: { value: "24 месяца", doc: "05-unspecified-modification.txt", clause: "п. 2.4", quote: cardQuote },
+    question: "К какой модификации относится требование 05-unspecified-modification.txt, п. 2.4: к модификации А (тогда 12 месяцев) или Б?", reason: null, open_url: "#conflict/CNF-0003" }];
+  const fresh = [{ id: "CNF-0004", kind: "deadline", kind_label: "Срок", title: "Интервал контроля насоса Н-1 модификации Б", status: "open", reference: null, before: null,
+    after: { value: "36 месяцев", doc: "02-regulation.txt", clause: "п. 4.2", quote: "Для насоса Н-1 модификации Б интервал периодического контроля составляет 36 месяцев." },
+    sides: [
+      { value: "36 месяцев", doc: "02-regulation.txt", clause: "п. 4.2", quote: "Для насоса Н-1 модификации Б интервал периодического контроля составляет 36 месяцев." },
+      { value: "24 месяца", doc: "04-program-mod-b.txt", clause: "п. 1.3", quote: "Программа для модификации Б, пункт 1.3\nИнтервал периодического контроля насоса Н-1 модификации Б — 24 месяца." }],
+    question: null, reason: null, open_url: "#recheck-conflict/CNF-0004" }];
+  const unchecked = partial ? [{ ...fixed[1], after: null, question: null,
+    reason: "Копия не перепроверена: провайдер ИИ недоступен, сверка оборвалась. Правка не засчитана как устранённая." }] : [];
+  const fixedShown = partial ? fixed.slice(0, 1) : fixed;
+  return { available: true, mode: partial ? "partial" : "full",
+    mode_label: partial ? "Сверка прошла частично: 1 случай не проверен" : "Сверка прошла по всем случаям",
+    checked_at: new Date().toISOString(), mock: true,
+    summary: { fixed: fixedShown.length, remaining: remaining.length, new: fresh.length, unchecked: unchecked.length },
+    fixed: fixedShown, remaining, new: fresh, unchecked };
+}
+async function fetchRecheckReport() {
+  if (MOCK_MODE === "recheck" || MOCK_MODE === "recheck-partial") return mockRecheckReport(MOCK_MODE === "recheck-partial");
+  try {
+    const r = await fetch("/api/recheck/report");
+    if (!r.ok) return null;                      // 404 — эндпоинта ещё нет, экран не показываем
+    return await r.json();                       // available:false + reason — показываем причину и кнопку
+  } catch (_) { return null; }
+}
+const plural = (n, one, few, many) => {
+  const m10 = n % 10, m100 = n % 100;
+  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? few : many;
+};
+function chQuote(cls, head, q) {
+  if (!q) return "";
+  return `<div class="ch-q ${cls}"><div class="h">${esc(head)}</div>
+    <blockquote>${q.quote ? "«" + esc(q.quote) + "»" : esc(q.value || "—")}</blockquote>
+    <div class="src">${esc([q.doc, q.clause].filter(Boolean).join(" · "))}${q.value && q.quote ? ` · значение: <b>${esc(q.value)}</b>` : ""}</div></div>`;
+}
+const chStatus = (it) => it.status ? ` ${stBadge(it.status)}` : "";
+function chSides(it) {
+  return (it.sides || []).filter(Boolean).map((x, i) => chQuote(i ? "before" : "after", `Сторона ${i ? "Б" : "А"}`, x)).join("");
+}
+function chFixedItem(it) {
+  const b = it.before?.value, a = it.after?.value;
+  return `<details class="ch-item"><summary>
+      <span class="ttl"><span class="kind">${esc(it.kind_label || "")}${chStatus(it)}</span>${esc(it.title)}</span>
+      ${b || a ? `<span class="ch-delta" aria-label="было ${esc(b || "—")}, стало ${esc(a || "—")}"><s>${esc(b || "—")}</s><span class="arr" aria-hidden="true">→</span><span class="to">${esc(a || "—")}</span></span>` : ""}
+      <span class="chev"><span class="o">Подробнее ▾</span><span class="c">Свернуть ▴</span></span></summary>
+    <div class="ch-body">${chQuote("before", "Было", it.before)}${chQuote("after", "Стало", it.after)}${chQuote("ref", "Эталон", it.reference)}</div></details>`;
+}
+function chOpenItem(it, btnLabel, primary) {
+  const quotes = it.sides?.length ? chSides(it) + chQuote("ref", "Эталон", it.reference)
+    : chQuote("before", "Было", it.before) + chQuote("after", "Сейчас в копии", it.after) + chQuote("ref", "Эталон", it.reference);
+  return `<div class="ch-item"><div class="ch-row"><span class="ttl"><span class="kind">${esc(it.kind_label || "")}${chStatus(it)}</span>${esc(it.title)}</span>
+      ${it.before?.value || it.after?.value ? `<span class="ch-delta">${esc((it.after || it.before).value)}</span>` : ""}</div>
+    ${it.question || it.reason ? `<div class="ch-question"><p>${[it.question ? `<b>Нужно решить:</b> ${esc(it.question)}` : "", it.reason ? `<span class="ch-reason">${esc(it.reason)}</span>` : ""].filter(Boolean).join("<br>")}</p></div>` : ""}
+    <div class="ch-question">${it.before || it.after || it.reference ? `<details ${it.sides?.length ? "open" : ""}><summary>Цитаты</summary><div class="ch-body" style="padding:12px 0 0">${quotes}</div></details>` : "<span></span>"}
+      <button class="${primary ? "primary" : ""}" data-open="${esc(it.open_url || "")}" data-cid="${esc(it.id)}">${esc(btnLabel)}</button></div></div>`;
+}
+async function loadChanges() {
+  const box = $("#changes");
+  const rep = await fetchRecheckReport();
+  if (!rep) { box.hidden = true; box.innerHTML = ""; return; }
+  if (!rep.available) {
+    const canRun = !$("#recheckBtn").disabled;
+    box.innerHTML = `<div class="changes-head"><div><h2 id="changesTitle">Что изменилось после правок</h2>
+      <div class="meta">${esc(rep.reason || "Повторной сверки ещё не было")}</div></div></div>
+      ${canRun ? `<button class="primary" id="changesRecheck">Сверить копии заново</button>` : `<p class="muted">Сначала запустите анализ и внесите правки в копии.</p>`}`;
+    box.hidden = false;
+    if ($("#changesRecheck")) $("#changesRecheck").onclick = () => $("#recheckBtn").click();
+    return;
+  }
+  const s = rep.summary || {};
+  const n = (k) => s[k] ?? (rep[k] || []).length;
+  const partial = rep.mode === "partial";
+  const when = rep.checked_at ? new Date(rep.checked_at).toLocaleString("ru-RU", { dateStyle: "medium", timeStyle: "short" }) : "";
+  const block = (key, title, items, render, empty) => `<section class="ch-block ${key}" id="ch-${key}" aria-labelledby="ch-${key}-h">
+      <h3 id="ch-${key}-h"><span class="dot" aria-hidden="true"></span>${title}: ${items.length}</h3>
+      ${items.length ? items.map(render).join("") : `<div class="none">${empty}</div>`}</section>`;
+  const sumCard = (key, label) => `<a class="${key}" href="#ch-${key}"><b>${n(key)}</b>${label}</a>`;
+  box.innerHTML = `<div class="changes-head"><div><h2 id="changesTitle">Что изменилось после правок</h2>
+      <div class="meta">${esc(rep.mode_label || (partial ? "Сверка прошла частично" : "Сверка прошла полностью"))}${when ? " · " + esc(when) : ""}</div></div>
+      ${rep.mock ? `<span class="mock-flag">Демонстрационные данные</span>` : ""}</div>
+    ${partial ? `<div class="partial-banner" role="alert"><span class="ic" aria-hidden="true">!</span><div><b>Сверка прошла частично</b>
+      Не проверено: ${n("unchecked")} ${plural(n("unchecked"), "случай", "случая", "случаев")}. ${n("unchecked") === 1 ? "Он остаётся открытым" : "Они остаются открытыми"} — результат по ${n("unchecked") === 1 ? "нему" : "ним"} не засчитан.</div></div>` : ""}
+    <div class="ch-summary">${sumCard("fixed", "устранено")}${sumCard("remaining", "осталось")}${sumCard("new", "появилось")}${partial ? sumCard("unchecked", "не проверено") : ""}</div>
+    ${block("fixed", "Устранено", rep.fixed || [], chFixedItem, "Ни одна коллизия не устранена.")}
+    ${block("remaining", "Осталось", rep.remaining || [], (it) => chOpenItem(it, "Продолжить работу", true), "Открытых находок нет.")}
+    ${block("new", "Появилось", rep.new || [], (it) => chOpenItem(it, "Открыть на ревью", false), "Повторная сверка новых коллизий не нашла.")}
+    ${partial ? block("unchecked", "Не проверено", rep.unchecked || [], (it) => chOpenItem(it, "Открыть", false), "—") : ""}`;
+  box.hidden = false;
+  $$("#changes [data-open]").forEach((b) => b.addEventListener("click", () => openConflictFromReport(b.dataset.cid, b.dataset.open)));
+}
+async function openConflictFromReport(cid, url) {
+  if ((url || "").startsWith("#recheck-conflict/")) {
+    const rid = url.slice("#recheck-conflict/".length);
+    await showTab("dashboard");               // дождаться перерисовки панели, иначе раскрытый список затрётся
+    const det = $("#recheckFindings"); if (det) det.open = true;
+    const el = document.getElementById("rc-" + rid);
+    if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.classList.add("flash-card"); setTimeout(() => el.classList.remove("flash-card"), 2500); }
+    else toast(`Находка ${rid} есть только в отчёте повторной сверки — откройте «Находки повторной сверки»`);
+    return;
+  }
+  const id = (url || "").startsWith("#conflict/") ? url.slice("#conflict/".length) : cid;
+  let conf = null;
+  try { conf = (await api("/api/conflicts")).find((c) => c.conflict_id === id); } catch (_) { /* нет данных */ }
+  state.reviewDoc = null; $("#fDoc").value = "";
+  if (conf) state.currentInd = conf.indicator_id;
+  showTab("collisions");
+  if (!conf) { toast(`Карточка ${id} не найдена в текущем проходе — откройте её в списке`); return; }
+  for (let i = 0; i < 20; i++) {
+    const el = document.getElementById("c-" + id);
+    if (el) { el.scrollIntoView({ block: "start", behavior: "smooth" }); el.classList.add("flash-card"); setTimeout(() => el.classList.remove("flash-card"), 2500); return; }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+}

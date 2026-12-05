@@ -56,3 +56,4 @@ coverage.xml
 *.sqlite-*
 *.sqlite3
 *.sqlite3-*
+tmp/

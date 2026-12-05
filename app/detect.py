@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+from functools import lru_cache
+
 import itertools
 import math
 import re
@@ -440,7 +442,7 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
                 continue
             if a.kind == "numeric" and COMPARE_DIM.get(a.dim, a.dim) != COMPARE_DIM.get(b.dim, b.dim):
                 compatibles.append(_mk_note(a, b, ind, f"Разные основания показателя ({units.DIM_LABEL.get(a.dim)} / {units.DIM_LABEL.get(b.dim)}) — "
-                                                       f"сравнение невозможно без правила «что наступит раньше»"))
+                                                       f"сравнение невозможно без правила «что наступит раньше»", "different_basis"))
                 continue
             if not a.scope_known or not b.scope_known:
                 conflicts.append(_mk_conflict(a, b, _ctype(a, b), ind["group"], docs,
@@ -460,7 +462,8 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
                 if a.doc_id != b.doc_id:
                     support[a.claim_id].add(b.doc_id)
                     support[b.claim_id].add(a.doc_id)
-                (consistent if verdict == "equal" else compatibles).append(_mk_note(a, b, ind, note))
+                rule = "equal_values" if verdict == "equal" else "compatible_limits" if a.kind == "numeric" else "compatible_modalities"
+                (consistent if verdict == "equal" else compatibles).append(_mk_note(a, b, ind, note, rule))
                 continue
             if rel != "same" and a.kind == "modality" and _relaxes_higher(a, b, docs) and (
                     rel == "specific" or _cond_covered(a, b)):
@@ -757,6 +760,7 @@ def _cond_covered(a: Claim, b: Claim) -> bool:
     return len(cs & rs) / len(cs) >= 0.6
 
 
+@lru_cache(maxsize=50000)
 def _is_state(lemma: str) -> bool:
     p = nlp.morph().parse(lemma)[0]
     return p.tag.POS in ("ADJF", "PRTF") and lemma not in _ABBR_LEMMAS
@@ -1015,7 +1019,10 @@ def _mk_conflict(a: Claim, b: Claim | None, ctype: str, group: str, docs: dict, 
                  note: str = "", value_from: Claim | None = None, sev_override: str | None = None,
                  info_proposal: str | None = None, expert_question: str | None = None) -> dict:
     sev = sev_override or severity(ctype, group, rd, modality_pair)
-    cmp_text = _comparison_text(a, b, ctype, note)
+    uncertain_scope = b and rule == "expert_required" and (
+        not a.scope_known or not b.scope_known or bool(a.modification) != bool(b.modification)
+        or explanation.startswith(("Условия применения различаются", "Не установлено правило приведения")))
+    cmp_text = "" if uncertain_scope else _comparison_text(a, b, ctype, note)
     if cmp_text:
         explanation = cmp_text + " Правило: " + explanation
     loser = None
@@ -1032,6 +1039,13 @@ def _mk_conflict(a: Claim, b: Claim | None, ctype: str, group: str, docs: dict, 
         conf = min(0.95, conf + 0.15)
     if "LLM: нет противоречия" in note:
         conf *= 0.7
+    # Cross-language prose/unknown enums require human wording, even when the source has priority.
+    if winner is not None and loser is not None and winner.kind in ("modality", "term", "enum"):
+        from .english import language, enum_replacement
+        if language(winner.quote) != language(loser.quote) and (
+                winner.kind != "enum" or enum_replacement(winner, loser) is None):
+            rule, winner, loser = "expert_required", None, None
+            explanation += " Для правки между языками требуется согласовать формулировку на языке документа."
     proposal, new_value = "", None
     ocr = ctype in ("numeric", "date_term", "unit", "internal") and ocr_suspect(a, b)
     if ocr:
@@ -1127,6 +1141,10 @@ def _comparison_text(a: Claim, b: Claim | None, ctype: str, note: str = "") -> s
 
 def winner_value_text(w: Claim, l: Claim) -> str:
     """Текст замены для проигравшего утверждения: значение победителя (с ограничением, если оно есть)."""
+    from .english import numeric_replacement, enum_replacement
+    rendered = numeric_replacement(w, l) or enum_replacement(w, l)
+    if rendered is not None:
+        return rendered
     if w.kind != "numeric":
         return w.value_raw
     import re

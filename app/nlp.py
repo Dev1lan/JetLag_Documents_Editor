@@ -120,6 +120,8 @@ def expand_lemmas(word: str) -> list[str]:
     if w.isupper() and len(w) >= 2 and w.lower() in ABBR:
         return [lemma(x) for x, _, _ in tokens(ABBR[w.lower()]) if lemma(x) not in STOP]
     l = lemma(word)
+    from .english import WORDS
+    l = WORDS.get(l, l)
     return [LEMMA_SYNONYMS.get(l, l)]
 
 COND_MARKERS = re.compile(
@@ -141,6 +143,7 @@ def content_lemmas(text: str, drop: set[str] | None = None) -> list[str]:
     return out
 
 
+@lru_cache(maxsize=50000)
 def is_participle(word: str) -> bool:
     if re.search(r"[аяеё]нн(?:ый|ая|ое|ые|ого|ых|ому|ым|ой|ую|ыми)$", word.lower()):
         return True   # страдательные причастия pymorphy часто размечает как прилагательные («установленных»)

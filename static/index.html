@@ -4,64 +4,86 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Сборщик правок</title>
+<script src="/static/theme.js"></script>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+<a class="skip" href="#main">Перейти к содержимому</a>
 <header class="top">
   <div class="brand">
-    <div class="logo" aria-hidden="true">СП</div>
+    <span class="logo" aria-hidden="true"></span>
     <div>
       <div class="brand-name">Сборщик правок</div>
-      <div class="brand-sub">смысловые коллизии показателей в технической документации</div>
+      <div class="brand-sub">Сверка технической документации</div>
     </div>
   </div>
-  <div class="run-info" id="runInfo">Анализ ещё не запускался</div>
+  <div class="header-tools">
+    <div class="run-info" id="runInfo">Анализ ещё не запускался</div>
+    <label class="theme-label" for="themeSelect"><span class="sr">Тема</span>
+    <select id="themeSelect" aria-label="Тема оформления"><option value="system">Тема: системная</option><option value="light">Тема: светлая</option><option value="dark">Тема: тёмная</option></select></label>
+  </div>
 </header>
 
-<nav class="tabs" id="tabs">
-  <button data-tab="docs" class="active">1 · Документы</button>
-  <button data-tab="catalog">2 · Каталог показателей</button>
-  <button data-tab="collisions">3 · Коллизии и решения</button>
-  <button data-tab="viewer">Текст документа</button>
-  <button data-tab="dashboard">4 · Дашборд</button>
-  <button data-tab="journal">Журнал и экспорт</button>
-  <button data-tab="sessions">Сессии</button>
-  <button data-tab="quality">Качество</button>
+<nav class="tabs" id="tabs" aria-label="Шаги работы и разделы">
+  <div class="steps" role="list">
+    <button data-tab="docs" class="active" role="listitem"><span class="n">1</span><span class="t">Документы<small>загрузка и анализ</small></span></button>
+    <button data-tab="collisions" role="listitem"><span class="n">2</span><span class="t">Согласование<small>решения по файлам</small></span></button>
+    <button data-tab="journal" role="listitem"><span class="n">3</span><span class="t">Правки<small>копии и экспорт</small></span></button>
+    <button data-tab="dashboard" role="listitem"><span class="n">4</span><span class="t">Сверка и итог<small>что изменилось</small></span></button>
+  </div>
+  <div class="more" aria-label="Справочные разделы">
+    <button data-tab="catalog">Показатели</button>
+    <button data-tab="viewer">Текст документа</button>
+    <button data-tab="sessions">Сессии</button>
+    <button data-tab="quality">Качество</button>
+  </div>
 </nav>
 
-<main>
+<main id="main" tabindex="-1">
   <!-- 1. Документы -->
   <section id="tab-docs" class="tab active">
+    <div class="hero">
+      <h1>Найдём расхождения<br>в документации</h1>
+      <p class="lead">Выберите комплект или загрузите свои файлы, запустите анализ, затем согласуйте правки по каждому файлу и сверьте исправленные копии.</p>
+    </div>
     <div class="grid2">
       <div class="panel">
         <h2>Набор документов</h2>
-        <label class="lbl">Корпус</label>
+        <label class="lbl" for="corpusSel">Комплект для анализа</label>
         <select id="corpusSel"></select>
-        <div class="dropzone" id="dropzone">
-          <input type="file" id="fileInput" multiple accept=".txt,.docx,.pdf,.xlsx,.md">
-          <div><b>Перетащите файлы</b> или нажмите, чтобы выбрать<br><span class="muted">TXT, DOCX, PDF с текстовым слоем, XLSX</span></div>
-        </div>
-        <div id="uploadMsg" class="muted"></div>
+        <p id="privacyDemoHint" class="helper" hidden>Два учебных файла с вымышленными реквизитами. После анализа откройте обезличенный JSON и найдите в нём метки <code>[PII_…]</code>.</p>
+        <form id="uploadForm" class="upload-form">
+          <div class="dropzone" id="dropzone">
+            <input type="file" id="fileInput" aria-label="Выбрать файлы комплекта" multiple accept=".txt,.docx,.pdf,.xlsx,.md">
+            <div><b>Выбрать файлы</b><br><span class="muted">Перетащите TXT, DOCX, PDF с текстовым слоем или XLSX</span></div>
+          </div>
+          <label class="lbl" for="corpusName">Название комплекта</label>
+          <input type="text" id="corpusName" maxlength="120" placeholder="Например, RRJ‑95 · повторная сверка">
+          <button type="submit" class="primary" id="uploadBtn" disabled>Загрузить комплект</button>
+          <div id="uploadMsg" class="muted" role="status"></div>
+        </form>
       </div>
       <div class="panel">
         <h2>Запуск анализа</h2>
         <label class="lbl" for="backendSel">Режим анализа</label>
         <select id="backendSel" aria-describedby="backendHint"></select>
         <div id="backendHint" class="muted small" hidden></div>
-        <label class="lbl">Дата анализа (какая редакция действует)</label>
+        <label class="lbl" for="analysisDate">Дата проверки редакций</label>
         <input type="date" id="analysisDate">
-        <label class="lbl">Эталон (точное имя файла; пусто — обычная сверка)</label>
+        <details class="reference-settings" id="referenceSettings">
+        <summary>Эталон для сверки</summary>
+        <label class="lbl" for="referenceFile">Имя файла</label>
         <input id="referenceFile" type="text" placeholder="01-reference.txt">
-        <label class="lbl">Пункт эталона (необязательно)</label><input id="referenceClause" type="text" placeholder="3.2">
-        <label><input id="referenceConfirmed" type="checkbox"> Подтверждаю применимость выбранного эталона</label>
+        <label class="lbl" for="referenceClause">Пункт (необязательно)</label><input id="referenceClause" type="text" placeholder="3.2">
+        <label class="chk"><input id="referenceConfirmed" type="checkbox"> Подтверждаю применимость эталона</label>
+        </details>
         <button class="primary big" id="runBtn">Запустить анализ</button>
-        <div id="runMsg" class="muted"></div>
-        <p class="muted small">Вердикт «коллизия / совместимо» и выбор приоритетного значения принимают правила в коде.
-          LLM сначала составляет каталог по всем документам, затем собирает упоминания каждого показателя. В режиме rules LLM не вызывается; каждая цитата проверяется на дословное совпадение с текстом.</p>
+        <div id="runMsg" class="muted" role="status"></div>
       </div>
     </div>
     <div class="panel">
-      <h2>Документы корпуса</h2>
+      <h2 id="documentsHeading">Документы последнего анализа</h2>
+      <p class="muted" id="analyzedCorpus">Комплект ещё не проверен</p>
       <table class="tbl" id="docsTbl"></table>
     </div>
   </section>
@@ -70,7 +92,7 @@
   <section id="tab-catalog" class="tab">
     <div class="panel">
       <div class="row-between">
-        <h2>Этап 1 · Каталог показателей</h2>
+        <h2>Каталог показателей</h2>
         <input type="search" id="catSearch" placeholder="Поиск по названию, синонимам, документу">
       </div>
       <div class="chips" id="groupChips"></div>
@@ -80,6 +102,11 @@
 
   <!-- 3. Коллизии -->
   <section id="tab-collisions" class="tab">
+    <div class="section-head">
+      <h1>Согласование</h1>
+      <p class="lead">Пройдите файлы по очереди: примите, измените или отклоните предложение по каждой коллизии, затем внесите принятые правки в копии.</p>
+    </div>
+    <div class="panel" id="fileReview"></div>
     <div class="filters">
       <select id="fType"><option value="">Все типы</option></select>
       <select id="fSev"><option value="">Любая критичность</option></select>
@@ -108,9 +135,21 @@
 
   <!-- 4. Дашборд -->
   <section id="tab-dashboard" class="tab">
-    <div class="kpis" id="kpis"></div>
-    <button id="recheckBtn" class="primary">Повторно сверить исправленные копии</button><div id="recheckMsg" class="muted"></div>
+    <div class="section-head">
+      <h1>Сверка и итог</h1>
+      <p class="lead">Повторно сверьте исправленные копии — система покажет, что устранено, что осталось и что появилось.</p>
+    </div>
+    <div class="btnrow recheck-row">
+      <label for="recheckMode">Режим повторной сверки</label>
+      <select id="recheckMode"><option value="rules">Без ИИ — правила</option><option value="openai_compat">С ИИ — Qwen</option></select>
+      <button id="recheckBtn" class="primary">Повторно сверить исправленные копии</button>
+      <button id="continueBtn" hidden>Продолжить работу с исправленными копиями</button>
+    </div>
+    <p id="recheckMsg" class="muted" role="status"></p>
+    <section id="changes" class="changes" hidden aria-labelledby="changesTitle"></section>
+    <h2 class="block-title">Ход ревью</h2>
     <div class="panel" id="progressPanel"></div>
+    <div class="kpis" id="kpis"></div>
     <div class="grid2">
       <div class="panel"><h3>Коллизии по группам показателей</h3><div id="chartGroups" class="chart"></div></div>
       <div class="panel"><h3>Коллизии по типам</h3><div id="chartTypes" class="chart"></div></div>
@@ -124,8 +163,12 @@
 
   <!-- Журнал -->
   <section id="tab-journal" class="tab">
+    <div class="section-head">
+      <h1>Правки и экспорт</h1>
+      <p class="lead">Исправленные копии документов, журнал решений и отчёты. Затем переходите к шагу 4 — повторной сверке.</p>
+    </div>
     <div class="panel">
-      <h2>Экспорт</h2>
+      <h2>Отчёты</h2>
       <div class="btnrow">
         <a class="btn" href="/api/export/html" target="_blank">Отчёт HTML</a>
         <a class="btn" href="/api/export/html?download=1">Скачать HTML</a>
