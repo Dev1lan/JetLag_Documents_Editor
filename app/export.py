@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import html
+import re
 from collections import Counter
 from datetime import datetime
+from urllib.parse import urlsplit
 from . import privacy
 
 from .detect import TYPE_LABEL
@@ -26,8 +28,10 @@ def findings(state):
     result=[]
     def source(claim):
         if not claim:return None
-        return {'doc_id':claim['doc_id'], 'file':dm.get(claim['doc_id'],{}).get('filename',claim['doc_id']),
-                'section':claim.get('clause',claim.get('location')), 'location':claim.get('location'), 'quote':claim['quote']}
+        doc = dm.get(claim['doc_id'], {})
+        return {'doc_id':claim['doc_id'], 'file':doc.get('filename',claim['doc_id']),
+                'section':claim.get('clause') or claim.get('location'), 'location':claim.get('location'),
+                'quote':claim['quote'], 'source_url':_source_url(doc, claim.get('location') or '')}
     for c in state['conflicts']:
         a,b=cm.get(c.get('claim_a')),cm.get(c.get('claim_b'))
         sa,sb=source(a),source(b)
@@ -53,7 +57,8 @@ def export_json(state: dict) -> dict:
     conflicts = [{k: c.get(k) for k in ("conflict_id", "indicator_id", "claim_a", "claim_b", "type", "type_label",
                                          "severity", "rule_applied", "rule_label", "explanation", "proposal",
                                          "proposed_value", "confidence", "status", "expert_required", "ocr_suspect", "winner_claim",
-                                         "target_claim", "source", "needs_confirmation", "llm_reason", "llm_quotes")} for c in state["conflicts"]]
+                                         "target_claim", "source", "needs_confirmation", "llm_reason", "llm_quotes",
+                                         "decision")} for c in state["conflicts"]]
     return {"generated_at": datetime.now().isoformat(timespec="seconds"), "disclaimer": DISCLAIMER,
             "findings": findings(state), "privacy": (state.get("run") or {}).get("privacy"),
             "run": state.get("run"), "documents": docs, "indicators": state["indicators"], "claims": claims,
@@ -63,6 +68,18 @@ def export_json(state: dict) -> dict:
 
 def _e(s) -> str:
     return html.escape(str(s if s is not None else ""))
+
+
+def _source_url(doc, location=""):
+    value = doc.get("source_url") or ""
+    try:
+        parsed = urlsplit(value)
+    except ValueError:
+        return None
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return None
+    page = re.search(r"стр\.\s*(\d+)", location)
+    return parsed._replace(fragment=f"page={page[1]}").geturl() if page and parsed.path.lower().endswith(".pdf") else value
 
 
 def _mark(quote: str, value: str) -> str:
@@ -88,25 +105,33 @@ mark{{background:#fde68a}}.sev-critical{{color:#b91c1c;font-weight:600}}.sev-hig
 .card{{border:1px solid #e7e7e7;border-radius:8px;padding:12px;margin:12px 0}}</style></head><body>
 <h1>Сборщик правок — отчёт по смысловым коллизиям</h1>
 <p class="small">{_e(DISCLAIMER)}<br>Сформирован: {datetime.now():%Y-%m-%d %H:%M}. Бэкенд извлечения: {_e((state.get('run') or {}).get('backend'))}.
-Дата анализа (для действующих редакций): {_e((state.get('run') or {}).get('analysis_date'))}.</p>
+Дата анализа (для действующих редакций): {_e((state.get('run') or {}).get('analysis_date'))}.
+Версия: {_e((state.get('run') or {}).get('code_version') or '—')}.</p>
 <h2>Итог</h2><table><tr><th>Документов</th><th>Показателей</th><th>Коллизий</th><th>Критичных</th><th>Карточек обработано</th><th>Ревью и проверка устранения</th></tr>
 <tr><td>{len(state['documents'])}</td><td>{len(state['indicators'])}</td><td>{dash.get('conflicts_total', 0)}</td>
 <td>{dash.get('critical', 0)}</td><td>{dash.get('closed', 0)}</td><td><b>{'ревью завершено' if dash.get('review_complete') else 'ревью не завершено'}</b>; {_e(dash.get('resolution_label', 'Устранение не проверено'))}</td></tr></table>
 <h2>Используемые документы и источники</h2><table><tr><th>ID</th><th>Документ</th><th>Тип / уровень</th><th>Редакция</th><th>Статус</th><th>Источник</th></tr>"""]
     for d in state["documents"]:
-        src = d.get("source_url") or "—"
+        url = _source_url(d)
+        src = f'<a href="{_e(url)}" rel="noopener noreferrer">Открыть источник</a>' if url else "—"
         if d.get("retrieved"):
-            src += f" (получено {d['retrieved']})"
+            src += f" (получено {_e(d['retrieved'])})"
         if d.get("created_for_testing"):
             src += " · created_for_testing: true"
         out.append(f"<tr><td>{_e(d['doc_id'])}</td><td>{_e(d['title'])}<div class='small'>{_e(d['filename'])}</div></td>"
                    f"<td>{_e(DOC_TYPE_LABEL.get(d['doc_type'], d['doc_type']))} / {d['priority_level']}</td>"
                    f"<td>{_e(d.get('doc_code'))} ред. {_e(d.get('revision'))} от {_e(d.get('version_date'))}</td>"
-                   f"<td>{'действует' if d.get('in_force') else 'не действует: ' + _e(d.get('force_note'))}</td><td>{_e(src)}</td></tr>")
+                   f"<td>{'действует' if d.get('in_force') else 'не действует: ' + _e(d.get('force_note'))}</td><td>{src}</td></tr>")
     out.append("</table><h2>Типы противоречий</h2><table><tr><th>Тип</th><th>Количество</th></tr>")
     for t, n in types.most_common():
         out.append(f"<tr><td>{_e(TYPE_LABEL.get(t, t))}</td><td>{n}</td></tr>")
     out.append("</table>")
+    pending = (state.get("run") or {}).get("workflow", {}).get("manual_review", [])
+    if pending:
+        out.append("<h2>Требуется ручная проверка</h2><ul>")
+        for item in pending:
+            out.append(f"<li>{_e(item.get('filename'))}: {_e(item.get('reason'))}</li>")
+        out.append("</ul>")
     if met.get("applicable"):
         out.append(f"<h2>Метрики качества (размеченный синтетический корпус)</h2><p>Precision {met['precision']:.2f}, "
                    f"Recall {met['recall']:.2f}, F1 {met['f1']:.2f}; верное правило выбора: {met['rule_accuracy']:.0%}; "
@@ -124,9 +149,11 @@ mark{{background:#fde68a}}.sev-critical{{color:#b91c1c;font-weight:600}}.sev-hig
             if not side:
                 continue
             d = dm.get(side["doc_id"], {})
+            url = _source_url(d, side["location"])
             out.append(f"<div class='q'><b>{_e(side['doc_id'])}</b> «{_e(d.get('title', ''))[:90]}», {_e(side['location'])} "
                        f"(уровень {d.get('priority_level')}):<br>«{_mark(side['quote'], side['value_raw'])}»"
                        + (f"<div class='small'>Условие: {_e(side['condition'])}</div>" if side.get("condition") else "")
+                       + (f'<br><a href="{_e(url)}" rel="noopener noreferrer">Источник цитаты</a>' if url else "")
                        + "</div>")
         out.append(f"<div><b>Правило:</b> {_e(c['rule_label'])} — {_e(c['explanation'])}</div>"
                    f"<div><b>Предложение:</b> {_e(c['proposal'])}</div>")
@@ -134,9 +161,9 @@ mark{{background:#fde68a}}.sev-critical{{color:#b91c1c;font-weight:600}}.sev-hig
             dd = c["decision"]
             out.append(f"<div class='small'>Решение: {_e(dd.get('action'))} {_e(dd.get('new_value') or '')} {_e(dd.get('comment') or '')}</div>")
         out.append("</div>")
-    comp = [n for n in state.get("notes", []) if n.get("kind") == "compatible"]
+    comp = [n for n in state.get("notes", []) if n.get("kind") in ("compatible", "consistent")]
     if comp:
-        out.append("<h2>Совместимые расхождения (не коллизии)</h2><table><tr><th>Показатель</th><th>Места</th><th>Пояснение</th></tr>")
+        out.append("<h2>Совпадения и совместимые требования</h2><table><tr><th>Показатель</th><th>Места</th><th>Пояснение</th></tr>")
         for n in comp:
             locs = " / ".join(f"{cm[x]['doc_id']} {cm[x]['location']}" for x in (n["claim_a"], n.get("claim_b")) if x and x in cm)
             out.append(f"<tr><td>{_e(im.get(n['indicator_id'], {}).get('name'))}</td><td>{_e(locs)}</td><td>{_e(n['note'])}</td></tr>")
@@ -149,6 +176,18 @@ mark{{background:#fde68a}}.sev-critical{{color:#b91c1c;font-weight:600}}.sev-hig
                        f"<td>{_e(d.get('new_value') or d.get('value') or '')}</td><td>{_e(d.get('comment') or '')}</td></tr>")
         out.append("</table>")
     out.append("<h2>Правила выбора варианта</h2><ol>" + "".join(f"<li><b>{_e(v)}</b> ({_e(k)})</li>" for k, v in RULE_LABEL.items()) + "</ol>")
+    verification = dash.get("verification")
+    if verification:
+        out.append(f"<h2>Повторная сверка</h2><p>{_e(dash.get('resolution_label'))}</p>")
+        for finding in verification.get("conflicts", []):
+            out.append(f"<p>{_e(finding.get('explanation'))}</p>")
+    if state.get("edits"):
+        out.append("<h2>Сохранённые копии</h2><ul>")
+        for edit in state["edits"]:
+            links = " · ".join(f'<a href="/api/output/{_e(name)}">{_e(kind)}</a>'
+                               for kind, name in edit.get("files", {}).items())
+            out.append(f"<li>{_e(edit.get('doc_id'))} · {_e(edit.get('ts'))} · {links}</li>")
+        out.append("</ul>")
     out.append("<h2>Правила и документы-основания</h2>")
     for finding in findings(state):
         out.append(f"<p><b>{_e(finding['id'])}: {_e(finding['rule_applied'])}</b> — {_e(finding['basis'])}</p>")

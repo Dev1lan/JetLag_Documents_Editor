@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from contextlib import nullcontext
 from datetime import date
 from pathlib import Path
 
@@ -26,11 +27,19 @@ def list_corpus(folder: Path) -> list[Path]:
                   and p.name.upper() not in ("SOURCES.MD", "README.MD"))
 
 
-def load_corpus(paths: list[Path]) -> list[Document]:
+def load_corpus(paths: list[Path], unreadable: list[dict] | None = None) -> list[Document]:
     docs = []
     used = set()
     for i, p in enumerate(paths, 1):
-        d = load_document(p, f"DOC-{i:03d}")
+        try:
+            d = load_document(p, f"DOC-{i:03d}")
+        except privacy.PrivacyError:
+            if unreadable is None:
+                raise
+            unreadable.append({"doc_id": f"UNREADABLE-{i}", "filename": p.name,
+                               "reason": "Не удалось прочитать документ или его метаданные. Загрузите исправную копию.",
+                               "unreadable": True})
+            continue
         privacy.inspect_documents([d])  # immediately after local text/metadata extraction
         if d.doc_id in used:  # дубли doc_id из шапок — переименовываем
             d.doc_id = f"{d.doc_id}-{i}"
@@ -50,12 +59,19 @@ def fingerprint(c: dict, claims: dict) -> str:
 
 
 def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str | None = None,
-                 registry_extra: list[dict] | None = None, log=print, pair_checker=None, reference: dict | None = None, documents_override: list[Document] | None = None) -> dict:
+                 registry_extra: list[dict] | None = None, log=print, pair_checker=None, reference: dict | None = None,
+                 documents_override: list[Document] | None = None, unreadable_files: list[dict] | None = None) -> dict:
     """pair_checker — подмена проверки пар LLM (для тестов); по умолчанию берётся из бэкенда."""
     t0 = time.time()
     analysis_date = analysis_date or date.today().isoformat()
     backend = llm.resolve_backend(backend)
-    docs = load_corpus(paths) if documents_override is None else documents_override
+    requested_backend = backend
+    unreadable = list(unreadable_files or [])
+    docs = load_corpus(paths, unreadable) if documents_override is None else documents_override
+    if unreadable and not docs:
+        raise privacy.PrivacyError()
+    if unreadable:
+        backend, pair_checker = "rules", None
     privacy_report = privacy.inspect_documents(docs)
     g = privacy.guard()
     for doc in docs:
@@ -68,6 +84,8 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
             fragment.doc_id = doc.doc_id
             fragment.frag_id = g.redact(fragment.frag_id)
     reference = g.public(reference) if reference else reference
+    if reference and reference.get("filename") in {g.public({"filename": d["filename"]})["filename"] for d in unreadable}:
+        reference = None
     resolve_revisions(docs, analysis_date)
     links = find_links(docs)
     apply_cancellations(docs, links, analysis_date)
@@ -89,7 +107,7 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
         covered = {(c.doc_id, c.value_start, c.value_end) for c in got}
         claims = [c for c in rule_claims if (c.doc_id, c.value_start, c.value_end) not in covered] + got
         llm_stats = {"workflow": workflow_stats}
-    manual_review = [
+    manual_review = unreadable + [
         {"doc_id": d.doc_id, "filename": d.filename,
          "reason": "В PDF не извлечён текст. Нужна копия с текстовым слоем или ручная сверка."
                    if Path(d.filename).suffix.lower() == ".pdf"
@@ -103,6 +121,10 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
             manual_review.append({"doc_id":claim.doc_id, "filename":filenames[claim.doc_id], "location":claim.location,
                 "reason":"Номинальное обозначение трубы: нужен критерий по стандарту или ручная проверка; физическое преобразование единиц недостаточно."})
     workflow_stats["manual_review"] = manual_review
+    if unreadable:
+        workflow_stats["unreadable_files"] = len(unreadable)
+        if requested_backend != "rules":
+            workflow_stats["errors"].append({"stage": "input", "error": "ИИ отключён: часть комплекта не прошла проверку входа."})
     # упоминания документов корпуса по номеру (отмена / дополнение / ссылка / опечатка в номере)
     link_claims = []
     for ln in links:
@@ -131,9 +153,20 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
         c.claim_id = f"CLM-{n:04d}"
 
     enrich_scope(claims)
-    term_checker = llm.make_term_checker(backend)
-    pair_checker = pair_checker or llm.make_pair_checker(backend)
-    res = analyze(claims, {d.doc_id: d for d in docs}, registry, term_checker, pair_checker)
+    if workflow_stats.get("provider_stopped"):
+        term_checker = pair_checker = None
+    else:
+        term_checker = llm.make_term_checker(backend)
+        pair_checker = pair_checker or llm.make_pair_checker(backend)
+    transport = workflow_stats.get("transport")
+    with llm.request_metrics(transport) if transport is not None else nullcontext():
+        res = analyze(claims, {d.doc_id: d for d in docs}, registry, term_checker, pair_checker,
+                      pair_workers=1 if backend == "openai_compat" else 4)
+    if transport and transport["stopped"] and not workflow_stats["provider_stopped"]:
+        workflow_stats["provider_stopped"] = True
+        workflow_stats["complete"] = False
+        workflow_stats["errors"].append({"stage": transport["requests"][-1]["stage"] if transport["requests"] else "comparison",
+                                         "error": "Проверка остановлена после ошибки провайдера ИИ"})
     if reference:
         apply_reference(res, claims, {d.doc_id: d for d in docs}, reference)
     claims = claims + res["pair_claims"]
@@ -163,7 +196,8 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
     workflow_stats = privacy.public(workflow_stats)
     run = {
         "privacy": privacy_report,
-        "reference": reference, "backend": backend, "analysis_date": analysis_date, "n_docs": len(docs), "n_claims": len(claims),
+        "reference": reference, "backend": backend, "requested_backend": requested_backend,
+        "analysis_date": analysis_date, "n_docs": len(docs), "n_claims": len(claims),
         "n_indicators": len(res["indicators"]), "n_conflicts": len(res["conflicts"]),
         "workflow": workflow_stats, "discovered_catalog": discovered_catalog, "llm_stats": llm_stats, "llm_pairs": res["pair_checks"], "duration_s": round(time.time() - t0, 2),
         "files": [str(p) for p in paths], "links": run_links,

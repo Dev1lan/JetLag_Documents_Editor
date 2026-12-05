@@ -4,8 +4,10 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import subprocess
 from collections import Counter, defaultdict
 from datetime import date, datetime
+from hashlib import file_digest
 from pathlib import Path
 from tempfile import mkdtemp
 
@@ -34,6 +36,15 @@ store = Store(WORK / "sborshchik.db")
 app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
 
 
+def _code_version():
+    try:
+        result = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT, capture_output=True,
+                                text=True, timeout=2, check=True)
+        return result.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return app.version
+
+
 @app.get("/", response_class=HTMLResponse)
 def index():
     return FileResponse(ROOT / "static" / "index.html")
@@ -46,6 +57,10 @@ def _corpus_folders() -> dict:
     for k, p in CORPORA.items():
         if p.exists():
             out[k] = {"path": str(p), "files": [f.name for f in list_corpus(p)]}
+    if "open" in out:
+        files = [name for name in out["open"]["files"] if re.match(r"^OPEN-00[1-6]_rrj95_", name)]
+        if len(files) == 6:
+            out["RRJ-95"] = {"path": out["open"]["path"], "files": files}
     blind = ROOT / "data" / "blind"   # слепые контрольные наборы (рядом answer_key.json — эталон для scripts/eval.py)
     if blind.exists():
         for sub in sorted(blind.iterdir()):
@@ -95,15 +110,30 @@ def analyze(payload: dict = Body(default={})):
     else:
         raise HTTPException(404, f"Корпус {corpus} не найден")
     paths = list_corpus(folder)
+    if corpus == "RRJ-95" and corpus in folders:
+        selection = set(folders[corpus]["files"])
+        paths = [path for path in paths if path.name in selection]
     if not paths:
         raise HTTPException(400, "В папке нет документов поддерживаемых форматов")
+    manifest = []
+    for path in paths:
+        try:
+            with path.open("rb") as stream:
+                checksum = file_digest(stream, "sha256").hexdigest()
+        except OSError:
+            checksum = None
+        manifest.append({"filename": path.name, "file_sha256": checksum})
     try:
         res = run_pipeline(paths, backend=payload.get("backend") or llm.resolve_backend(None),
                            analysis_date=payload.get("analysis_date") or None, log=lambda *_: None, reference=payload.get("reference"))
     except (llm.LLMError, ValueError, privacy.PrivacyError) as e:
         raise HTTPException(400, str(e)) from e
     res["run"]["corpus"] = corpus
-    store.replace_analysis(res["documents"], res["claims"], res["indicators"], res["conflicts"], res["notes"], res["run"])
+    res["run"]["code_version"] = _code_version()
+    res["run"]["input_files"] = privacy.public(manifest)
+    res["run"]["session_id"] = store.replace_analysis(
+        res["documents"], res["claims"], res["indicators"], res["conflicts"], res["notes"], res["run"]
+    )
     return {"run": res["run"], "dashboard": dashboard()}
 
 
@@ -396,11 +426,47 @@ def journal_reset():
 @app.post("/api/recheck")
 def recheck():
     try:
+        session_id = (store.last_run() or {}).get("session_id")
         result = privacy.public(verify(store, OUTPUT))
+        store.save_verification(result, expected_session=session_id)
     except (ValueError, llm.LLMError, privacy.PrivacyError) as e:
         raise HTTPException(409, str(e)) from e
-    store.save_verification(result)
     return {"verification": result, "dashboard": dashboard()}
+
+
+@app.get("/api/sessions")
+def sessions():
+    return privacy.public(store.sessions())
+
+
+def _session_state(session_id):
+    snapshot = store.session(session_id)
+    if not snapshot:
+        raise HTTPException(404, "Сессия не найдена")
+    _register_source_metadata(snapshot["documents"])
+    real = [card for card in snapshot["conflicts"] if not card.get("is_info")]
+    closed = sum(card["status"] in ("accepted", "edited", "rejected") for card in real)
+    verification = snapshot.get("verification")
+    label = "Устранение не проверено"
+    if verification:
+        label = (f"Осталось находок: {verification['remaining']}" if verification["complete"]
+                 else "Повторная сверка неполна")
+    snapshot["dashboard"] = {
+        "conflicts_total": len(real), "critical": sum(c["severity"] == "critical" for c in real),
+        "closed": closed, "review_complete": closed == len(real) and snapshot["run"]["workflow"]["complete"],
+        "resolution_label": label, "verification": verification,
+    }
+    return snapshot
+
+
+@app.get("/api/sessions/{session_id}")
+def session_report(session_id: int):
+    return export_json(_session_state(session_id))
+
+
+@app.get("/api/sessions/{session_id}/html", response_class=HTMLResponse)
+def session_html(session_id: int):
+    return export_html(_session_state(session_id))
 
 
 @app.get("/api/dashboard")

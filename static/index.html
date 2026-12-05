@@ -25,6 +25,7 @@
   <button data-tab="viewer">Текст документа</button>
   <button data-tab="dashboard">4 · Дашборд</button>
   <button data-tab="journal">Журнал и экспорт</button>
+  <button data-tab="sessions">Сессии</button>
   <button data-tab="quality">Качество</button>
 </nav>
 
@@ -139,6 +140,14 @@
   </section>
 
   <!-- Качество -->
+  <section id="tab-sessions" class="tab">
+    <div class="panel">
+      <h2>История анализов</h2>
+      <p class="muted small">Отчёт выбранной сессии открывается отдельно от текущей работы.</p>
+      <table class="tbl" id="sessionsTbl"></table>
+    </div>
+  </section>
+
   <section id="tab-quality" class="tab">
     <div class="panel" id="qualityPanel"></div>
   </section>

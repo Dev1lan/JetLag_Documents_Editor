@@ -33,13 +33,13 @@ const stBadge = (s) => badge("st-" + s, STATUS_LABEL[s] || s);
 
 // ---------------------------------------------------------------- вкладки
 $$("#tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
-function showTab(name) {
+function showTab(name, viewerTarget = []) {
   if (!$("#tab-" + name)) return;
   if (location.hash.replace("#", "") !== name) history.replaceState(null, "", "#" + name);
   $$("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   $$(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + name));
   ({ catalog: loadCatalog, collisions: loadCollisions, dashboard: loadDashboard, journal: loadJournal,
-     quality: loadQuality, viewer: () => loadViewer(), docs: loadDocs })[name]?.();
+     sessions: loadSessions, quality: loadQuality, viewer: () => loadViewer(...viewerTarget), docs: loadDocs })[name]?.();
 }
 
 // ---------------------------------------------------------------- 1. документы
@@ -81,7 +81,7 @@ async function loadDocs() {
       <td class="num">${d.n_claims}</td><td class="num">${d.n_conflicts}</td>
       <td class="small">${esc(d.source_url || "—")}${d.retrieved ? `<div class="muted">получено ${esc(d.retrieved)}</div>` : ""}${d.created_for_testing ? `<div class="muted">created_for_testing: true</div>` : ""}</td></tr>`).join("")
     : `<tr><td class="muted">Нет данных — запустите анализ.</td></tr>`;
-  $$("#docsTbl tr.click").forEach((tr) => tr.addEventListener("click", () => { showTab("viewer"); loadViewer(tr.dataset.doc); }));
+  $$("#docsTbl tr.click").forEach((tr) => tr.addEventListener("click", () => showTab("viewer", [tr.dataset.doc])));
   fillDocFilters(docs);
 }
 function fillDocFilters(docs) {
@@ -98,9 +98,18 @@ $("#runBtn").addEventListener("click", async () => {
     const errs = r.run.workflow?.errors || [];
     const complete = r.run.workflow?.complete;
     $("#runMsg").innerHTML = `${complete ? "Анализ завершён" : "Анализ неполный"}: ${r.run.n_docs} документов, ${r.run.n_claims} утверждений, ${r.run.n_indicators} показателей, ${r.run.n_conflicts} коллизий за ${r.run.duration_s} с.` +
-      (errs.length ? `<br><span class="bad-ic">Неполный анализ: ${errs.length} ошибок этапов LLM; сохранены результаты правил.</span>` : "");
+      (r.run.workflow?.unreadable_files
+        ? `<br><span class="bad-ic">Пропущено нечитаемых файлов: ${r.run.workflow.unreadable_files}. Результаты остальных файлов сохранены по правилам.</span>`
+        : errs.length ? `<br><span class="bad-ic">Ошибки этапов ИИ: ${errs.length}. Результаты правил сохранены.</span>` : "");
     if (r.run.workflow?.mode === "llm_two_pass") {
       $("#runMsg").innerHTML += `<br>Каталог: ${r.run.workflow.catalog_count}; запросов поиска: ${r.run.workflow.discovery_calls}; сбора: ${r.run.workflow.collection_calls}; отклонено непроверенных записей: ${r.run.workflow.dropped}.`;
+      const {transport, provider_stopped: stopped} = r.run.workflow;
+      if (transport?.requests.length || stopped) {
+        const failures = transport?.requests.filter(item => item.status !== 200) || [];
+        const reasons = failures.map(item => `${item.status ? "HTTP " + item.status : "Сбой соединения"} · ${item.duration_s} с`);
+        const tokens = transport?.responses_with_usage ? `Вход: ${transport.input_tokens}; выход: ${transport.output_tokens} токенов по данным провайдера.` : "Провайдер не отчитался о токенах.";
+        $("#runMsg").innerHTML += `<details><summary>Диагностика ИИ</summary>${stopped ? "Запросы остановлены. " : ""}${esc(reasons.join(", "))}<br>${tokens}</details>`;
+      }
     }
     if (r.run.privacy) {
       $("#runMsg").innerHTML += `<details><summary>Защита данных: проверка выполнена, HMAC-метки</summary>${Object.entries(r.run.privacy.counts || {}).map(([k,v]) => `${esc(k)}: ${v}`).join("; ")}<p>${esc(r.run.privacy.note)}</p><p>Распознанные реквизиты заменены метками в запросах, кэше, журнале и публичных копиях. Оригиналы доступны локально.</p></details>`;
@@ -206,7 +215,7 @@ function sideHtml(c, conf, label) {
     ${c.condition ? `<div class="cond">Условие применения: ${esc(c.condition)}</div>` : ""}
     <div class="small muted">Значение: <b>${esc(c.value_display || c.value_raw)}</b> · источник извлечения: ${esc(c.source)} · ${esc(c.claim_id)}</div>
     ${c.context && c.context !== c.quote ? `<details class="ctx"><summary>Контекст пункта</summary>${esc(c.context)}</details>` : ""}
-    ${c.source !== "registry" ? `<a href="#" class="small" data-goto="${esc(c.doc_id)}" data-claim="${esc(c.claim_id)}">Показать в тексте документа →</a>` : ""}
+    <a href="#" class="small" data-goto="${esc(c.doc_id)}" data-claim="${esc(c.claim_id)}">${c.source === "registry" ? "Открыть документ-основание" : "Показать в тексте документа"} →</a>
   </div>`;
 }
 function confHtml(c) {
@@ -269,7 +278,10 @@ async function renderIndicator(id) {
     <div class="sect"><h3>Согласованные значения ${badge("st-accepted", r.consistent.length)}</h3>
       <ul class="note-list">${r.consistent.map(noteLine).join("") || `<li class="muted">нет пар для сравнения</li>`}</ul></div>`;
   $$("#indDetail .actions button").forEach((b) => b.addEventListener("click", () => act(b.closest(".actions").dataset.cid, b.dataset.act, b.dataset.claim)));
-  $$("#indDetail [data-goto]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); showTab("viewer"); loadViewer(a.dataset.goto, a.dataset.claim); }));
+  $$("#indDetail [data-goto]").forEach((a) => a.addEventListener("click", (e) => {
+    e.preventDefault();
+    showTab("viewer", [a.dataset.goto, a.dataset.claim]);
+  }));
 }
 async function act(cid, action, claimId) {
   let body = { action };
@@ -328,30 +340,46 @@ function showDiffs(r) {
 }
 
 // ---------------------------------------------------------------- просмотр документа
+let viewerRequest = 0;
 async function loadViewer(docId, claimId) {
+  const request = ++viewerRequest;
   if (!state.docs.length) await loadDocs();
+  if (request !== viewerRequest) return;
   if (docId) $("#viewerDoc").value = docId;
+  if (docId && $("#viewerDoc").value !== docId) {
+    $("#docMeta").textContent = docId;
+    $("#docText").textContent = "Документ-основание отсутствует в загруженном комплекте.";
+    return;
+  }
   const id = $("#viewerDoc").value || state.docs[0]?.doc_id;
   if (!id) { $("#docText").textContent = "Нет документов."; return; }
   const d = await api("/api/documents/" + encodeURIComponent(id));
+  if (request !== viewerRequest) return;
   $("#docMeta").innerHTML = `<b>${esc(d.doc_id)}</b> · ${esc(d.title)} · ${esc(d.doc_type_label)}, уровень ${d.priority_level} · ${esc(d.doc_code)} ред. ${esc(d.revision)} от ${esc(d.version_date)} · ${d.in_force ? "действует" : "не действует (" + esc(d.force_note) + ")"} · файл ${esc(d.filename)}`;
-  const marks = d.marks.filter((m) => m.start >= 0 && m.end > m.start).sort((a, b) => a.start - b.start);
+  const chars = Array.from(d.text);
+  const selected = claimId && d.marks.find(m => m.claim_id === claimId);
+  const focus = selected && selected.quote_start >= 0 && selected.quote_end > selected.quote_start
+      && selected.quote_end <= chars.length ? { ...selected, start: selected.quote_start, end: selected.quote_end } : null;
+  const marks = d.marks.filter(m => m.start >= 0 && m.end > m.start
+      && (!focus || m.end <= focus.start || m.start >= focus.end));
+  if (focus) marks.push(focus);
+  marks.sort((a, b) => a.start - b.start);
   let html = "", pos = 0;
   for (const m of marks) {
     if (m.start < pos) continue;
-    html += esc(d.text.slice(pos, m.start));
+    html += esc(chars.slice(pos, m.start).join(""));
     const tip = m.conflicts.length ? m.conflicts.map((c) => `${c.conflict_id}: ${TYPE_LABEL[c.type]}, ${SEV_LABEL[c.severity]}, ${STATUS_LABEL[c.status]}`).join("; ") : "согласовано";
-    html += `<span class="m m-${m.state}" data-ind="${esc(m.indicator_id)}" data-claim="${esc(m.claim_id)}" data-tip="${esc(m.indicator_id + " · " + tip)}">${esc(d.text.slice(m.start, m.end))}</span>`;
+    html += `<span class="m m-${m.state}" data-ind="${esc(m.indicator_id)}" data-claim="${esc(m.claim_id)}" data-tip="${esc(m.indicator_id + " · " + tip)}">${esc(chars.slice(m.start, m.end).join(""))}</span>`;
     pos = m.end;
   }
-  html += esc(d.text.slice(pos));
+  html += esc(chars.slice(pos).join(""));
   $("#docText").innerHTML = html;
   $$("#docText .m").forEach((el) => {
     el.addEventListener("click", () => openIndicator(el.dataset.ind));
     bindTip(el, () => el.dataset.tip + " — нажмите, чтобы открыть показатель");
   });
   if (claimId) {
-    const el = $(`#docText .m[data-claim="${claimId}"]`);
+    const el = $$("#docText .m").find(mark => mark.dataset.claim === claimId);
     if (el) { el.scrollIntoView({ block: "center" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 2500); }
   }
 }
@@ -422,6 +450,16 @@ $("#resetJournal").addEventListener("click", async () => {
 });
 
 // ---------------------------------------------------------------- качество
+async function loadSessions() {
+  const sessions = await api("/api/sessions");
+  $("#sessionsTbl").innerHTML = sessions.length
+    ? `<tr><th>Сессия</th><th>Комплект</th><th>Дата анализа</th><th>Режим</th><th>Отчёт</th></tr>` +
+      sessions.map(s => `<tr><td>#${s.session_id} · ${esc(s.ts)}</td><td>${esc(s.corpus)} · ${s.n_docs} документов</td>
+        <td>${esc(s.analysis_date)}</td><td>${esc(s.backend)}</td><td><a href="/api/sessions/${s.session_id}/html" target="_blank" rel="noopener">HTML</a>
+        · <a href="/api/sessions/${s.session_id}">JSON</a></td></tr>`).join("")
+    : `<tr><td>Сохранённые сессии появятся после анализа.</td></tr>`;
+}
+
 async function loadQuality() {
   const m = await api("/api/metrics");
   if (!m.applicable) { $("#qualityPanel").innerHTML = `<h2>Метрики качества</h2><p class="muted">${esc(m.reason || "Нет разметки")}. Метрики считаются на размеченном синтетическом корпусе (data/ground_truth.json) — выберите корпус «synthetic» и запустите анализ.</p>`; return; }

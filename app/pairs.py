@@ -225,8 +225,8 @@ def run_pair_checks(stmts_pairs: list[tuple], docs: dict, checker, workers: int 
         return {"a": a, "b": b, "sim": round(sim, 3), "shared": shared, "verdict": verdict,
                 "kind": str(r.get("kind", ""))[:40], "reason": str(r.get("reason", ""))[:400],
                 "quote_a": qa, "quote_b": qb, "quotes_ok": ok, "error": r.get("error", "")}
-    if not stmts_pairs:
-        return []
+    if workers == 1 or not stmts_pairs:
+        return [one(pair) for pair in stmts_pairs]
     with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
         return list(ex.map(one, stmts_pairs))
 

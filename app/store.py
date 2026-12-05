@@ -22,8 +22,10 @@ CREATE TABLE IF NOT EXISTS conflicts (conflict_id TEXT PRIMARY KEY, indicator_id
 CREATE TABLE IF NOT EXISTS notes (note_id TEXT PRIMARY KEY, indicator_id TEXT, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS decisions (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, conflict_id TEXT, fingerprint TEXT,
     action TEXT, value TEXT, comment TEXT, user TEXT, target_doc TEXT, old_value TEXT, new_value TEXT, active INTEGER DEFAULT 1,
-    binding TEXT);
+    binding TEXT, session_id INTEGER);
 CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS analysis_sessions (
+    run_id INTEGER PRIMARY KEY REFERENCES runs(id), snapshot TEXT NOT NULL, review TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS edits (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, doc_id TEXT, data TEXT NOT NULL);
 """
 
@@ -38,6 +40,8 @@ class Store:
         self.conn.executescript(SCHEMA)
         if "binding" not in {row[1] for row in self.conn.execute("PRAGMA table_info(decisions)")}:
             self.conn.execute("ALTER TABLE decisions ADD COLUMN binding TEXT")
+        if "session_id" not in {row[1] for row in self.conn.execute("PRAGMA table_info(decisions)")}:
+            self.conn.execute("ALTER TABLE decisions ADD COLUMN session_id INTEGER")
         self.conn.commit()
         self._sanitize_legacy_journal()
 
@@ -72,10 +76,12 @@ class Store:
                 if payload.get("local_txt"): safe["local_txt"]=payload["local_txt"]
                 self.conn.execute("UPDATE edits SET data=? WHERE id=?",(_j(safe),ident))
 
-    def save_verification(self, data: dict) -> None:
-        with self.lock:
+    def save_verification(self, data: dict, expected_session: int | None = None) -> None:
+        with self.lock, self.conn:
+            if expected_session is not None and (self.last_run() or {}).get("session_id") != expected_session:
+                raise ValueError("Активная сессия изменилась. Повторите сверку.")
             self.conn.execute("INSERT INTO verifications(data) VALUES (?)", (_j(data),))
-            self.conn.commit()
+            self._save_session_review(verification=data)
 
     def last_verification(self) -> dict | None:
         with self.lock:
@@ -84,7 +90,7 @@ class Store:
 
     # ---------------------------------------------------------- запись результатов анализа
     def replace_analysis(self, docs: list[dict], claims: list[dict], indicators: list[dict], conflicts: list[dict],
-                         notes: list[dict], run: dict) -> None:
+                         notes: list[dict], run: dict) -> int:
         with self.lock, self.conn:
             c = self.conn
             self._bind_legacy_decisions()
@@ -100,7 +106,48 @@ class Store:
                           [(x["conflict_id"], x["indicator_id"], x["type"], x["severity"], x["status"],
                             x["fingerprint"], _j(x)) for x in conflicts])
             c.executemany("INSERT INTO notes VALUES (?, ?, ?)", [(n["note_id"], n["indicator_id"], _j(n)) for n in notes])
-            c.execute("INSERT INTO runs (ts, data) VALUES (?, ?)", (_now(), _j(run)))
+            run_id = c.execute("INSERT INTO runs (ts, data) VALUES (?, ?)", (_now(), _j(run))).lastrowid
+            snapshot = {"documents": docs, "claims": claims, "indicators": indicators, "notes": notes}
+            c.execute("INSERT INTO analysis_sessions VALUES (?, ?, ?)", (run_id, _j(snapshot), "{}"))
+            self._save_session_review()
+            return run_id
+
+    def _save_session_review(self, verification=None):
+        run = self.last_run()
+        if not run:
+            return
+        run_id = run["session_id"]
+        if not self.conn.execute("SELECT 1 FROM analysis_sessions WHERE run_id=?", (run_id,)).fetchone():
+            return
+        conflicts = self.all("conflicts")
+        fingerprints = {c["fingerprint"] for c in conflicts}
+        doc_hashes = {d["doc_id"]: d["sha256"] for d in self.all("documents")}
+        decisions = [d for d in self.decisions() if d["fingerprint"] in fingerprints
+                     and d.get("session_id") == run_id]
+        edits = [e for e in self.edits() if e.get("source_sha256") == doc_hashes.get(e["doc_id"])
+                 and e.get("session_id") == run_id]
+        review = {"conflicts": conflicts, "decisions": decisions, "edits": edits, "verification": verification}
+        self.conn.execute("UPDATE analysis_sessions SET review=? WHERE run_id=?", (_j(review), run_id))
+
+    def sessions(self):
+        with self.lock:
+            rows = self.conn.execute(
+                "SELECT runs.id, runs.ts, runs.data FROM runs JOIN analysis_sessions ON runs.id=run_id ORDER BY runs.id DESC"
+            ).fetchall()
+        fields = ("corpus", "analysis_date", "backend", "n_docs", "n_conflicts", "code_version")
+        return [{"session_id": ident, "ts": ts, **{key: run.get(key) for key in fields}}
+                for ident, ts, run in ((ident, ts, json.loads(data)) for ident, ts, data in rows)]
+
+    def session(self, ident):
+        with self.lock:
+            row = self.conn.execute(
+                "SELECT ts, data, snapshot, review FROM runs JOIN analysis_sessions ON runs.id=run_id WHERE run_id=?",
+                (ident,),
+            ).fetchone()
+        if not row:
+            return None
+        return {**json.loads(row[2]), **json.loads(row[3]),
+                "run": {**json.loads(row[1]), "session_id": ident, "ts": row[0]}}
 
     def _bind_legacy_decisions(self) -> None:
         rows = self.conn.execute(
@@ -161,8 +208,8 @@ class Store:
 
     def last_run(self) -> dict | None:
         with self.lock:
-            r = self.conn.execute("SELECT ts, data FROM runs ORDER BY id DESC LIMIT 1").fetchone()
-        return {"ts": r[0], **json.loads(r[1])} if r else None
+            r = self.conn.execute("SELECT id, ts, data FROM runs ORDER BY id DESC LIMIT 1").fetchone()
+        return {**json.loads(r[2]), "session_id": r[0], "ts": r[1]} if r else None
 
     # ---------------------------------------------------------- решения
     def add_decision(self, conflict: dict, action: str, value: str | None, comment: str, user: str,
@@ -176,6 +223,7 @@ class Store:
             ts = _now()
             decision = {"action": action, "value": value, "comment": comment, "new_value": new_value,
                         "target_doc": target_doc, "ts": ts, "span": span}
+            session_id = (self.last_run() or {}).get("session_id")
             pair = (conflict["claim_a"], conflict["claim_b"])
             claims = {cid: self.get("claims", "claim_id", cid) for cid in pair if cid}
             docs = {}
@@ -185,22 +233,23 @@ class Store:
                     docs[doc["doc_id"]] = doc["sha256"]
             binding = _bind(conflict, decision, docs, claims)
             cur = self.conn.execute(
-                "INSERT INTO decisions (ts, conflict_id, fingerprint, action, value, comment, user, target_doc, old_value, new_value, binding)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO decisions (ts, conflict_id, fingerprint, action, value, comment, user, target_doc, old_value, new_value, binding, session_id)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (ts, conflict["conflict_id"], conflict["fingerprint"], action, value, comment, user, target_doc,
-                 old_value, new_value, _j(binding)))
+                 old_value, new_value, _j(binding), session_id))
             conflict["status"] = STATUS_BY_ACTION.get(action, conflict["status"])
             conflict["decision"] = decision
             self.conn.execute("UPDATE conflicts SET status=?, data=? WHERE conflict_id=?",
                               (conflict["status"], _j(conflict), conflict["conflict_id"]))
+            self._save_session_review()
             return {"id": cur.lastrowid, **conflict["decision"]}
 
     def decisions(self) -> list[dict]:
         with self.lock:
             rows = self.conn.execute("SELECT id, ts, conflict_id, fingerprint, action, value, comment, user, target_doc,"
-                                     " old_value, new_value, active FROM decisions ORDER BY id").fetchall()
+                                     " old_value, new_value, active, session_id FROM decisions ORDER BY id").fetchall()
         keys = ["id", "ts", "conflict_id", "fingerprint", "action", "value", "comment", "user", "target_doc",
-                "old_value", "new_value", "active"]
+                "old_value", "new_value", "active", "session_id"]
         return [dict(zip(keys, r)) for r in rows]
 
     def reset_decisions(self) -> None:
@@ -211,11 +260,16 @@ class Store:
                 d["status"] = "info" if d.get("is_info") else "open"
                 d.pop("decision", None)
                 self.conn.execute("UPDATE conflicts SET status=?, data=? WHERE conflict_id=?", (d["status"], _j(d), r[0]))
+            self._save_session_review()
             self.conn.commit()
 
     def add_edit(self, doc_id: str, data: dict) -> None:
         with self.lock:
-            self.conn.execute("INSERT INTO edits (ts, doc_id, data) VALUES (?,?,?)", (_now(), doc_id, _j(privacy.public(data) | ({"local_txt":data["local_txt"]} if data.get("local_txt") else {}))))
+            self.conn.execute("INSERT INTO edits (ts, doc_id, data) VALUES (?,?,?)",
+                              (_now(), doc_id, _j(privacy.public(data) |
+                               ({"local_txt": data["local_txt"]} if data.get("local_txt") else {}) |
+                               {"session_id": (self.last_run() or {}).get("session_id")})))
+            self._save_session_review()
             self.conn.commit()
 
     def edits(self) -> list[dict]:

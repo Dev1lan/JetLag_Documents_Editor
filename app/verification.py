@@ -26,7 +26,9 @@ def signature(store, output):
         copies.append((name, digest(p.read_text('utf-8')) if name and p.is_file() else None,
                        digest(local.read_text('utf-8')) if local.is_file() else None))
     run = store.last_run() or {}
-    payload = [5, docs, decisions, copies, run.get('backend'), run.get('analysis_date'), run.get('reference')]
+    skipped = [item for item in run.get('workflow', {}).get('manual_review', []) if item.get('unreadable')]
+    payload = [6, docs, decisions, copies, run.get('backend'), run.get('analysis_date'), run.get('reference'), skipped,
+               run.get('session_id')]
     return digest(json.dumps(payload, sort_keys=True, ensure_ascii=False))
 
 
@@ -93,8 +95,9 @@ def verify(store, output):
                 fr.doc_id = loaded.doc_id
                 fr.frag_id = f'{loaded.doc_id}:{fr.frag_id}'
             current.append(loaded)
+        skipped = [item for item in run.get('workflow', {}).get('manual_review', []) if item.get('unreadable')]
         result = run_pipeline([], backend=backend, analysis_date=run.get('analysis_date'),
-                              reference=run.get('reference'), documents_override=current)
+                              reference=run.get('reference'), documents_override=current, unreadable_files=skipped)
     if signature(store, output) != start_signature:
         raise ValueError('Документы или решения изменились во время сверки. Повторите проверку')
     remaining = [c for c in result['conflicts'] if not c.get('is_info')]
