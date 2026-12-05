@@ -19,21 +19,24 @@ def signature(store, output):
     decisions = sorted((c['fingerprint'], c['status'], json.dumps(c.get('decision'), sort_keys=True, ensure_ascii=False))
                        for c in store.all('conflicts'))
     copies = []
-    for edit in store.edits():
-        name = edit.get('files', {}).get('txt')
-        p = output / (name or '')
-        local = Path(edit['local_txt']) if edit.get('local_txt') else p
-        copies.append((name, digest(p.read_text('utf-8')) if name and p.is_file() else None,
-                       digest(local.read_text('utf-8')) if local.is_file() else None))
     run = store.last_run() or {}
+    for edit in store.edits():
+        if edit.get('session_id') != run.get('session_id'):
+            continue
+        files = edit.get('files', {})
+        paths = {key: output / files[key] for key in ('txt', 'pdf') if key in files}
+        if edit.get('local_txt'):
+            paths['local_txt'] = Path(edit['local_txt'])
+        copies.append({key: hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+                       for key, path in paths.items()})
     skipped = [item for item in run.get('workflow', {}).get('manual_review', []) if item.get('unreadable')]
-    payload = [6, docs, decisions, copies, run.get('backend'), run.get('analysis_date'), run.get('reference'), skipped,
+    payload = [7, docs, decisions, copies, run.get('backend'), run.get('analysis_date'), run.get('reference'), skipped,
                run.get('session_id')]
     return digest(json.dumps(payload, sort_keys=True, ensure_ascii=False))
 
 
-def verify(store, output):
-    docs = store.all('documents')
+def verify(store, output, backend=None, *, include_candidate=False):
+    docs = [doc for doc in store.all('documents') if not doc.get('reference_only')]
     if not docs:
         raise ValueError('Сначала выполните анализ')
     run = store.last_run() or {}
@@ -48,6 +51,8 @@ def verify(store, output):
             spans.setdefault(sp['doc_id'], []).append({**sp, 'conflict_id':c['conflict_id']})
     start_signature = signature(store, output)
     texts = {}
+    sources = {}
+    manual = []
     for doc in docs:
         original = doc['text']
         if doc['doc_id'] not in spans:
@@ -62,6 +67,7 @@ def verify(store, output):
                 raise ValueError('Есть пересекающиеся несовместимые правки; согласуйте их перед повторной сверкой')
         candidates = [e for e in store.edits() if e['doc_id'] == doc['doc_id']
                       and e.get('source_sha256') == doc['sha256']
+                      and e.get('session_id') == run.get('session_id')
                       and e.get('privacy_version') == PUBLIC_COPY_VERSION]
         if not candidates:
             raise ValueError('Сначала запишите принятые правки в копии документов')
@@ -74,17 +80,34 @@ def verify(store, output):
                 break
         else:
             raise ValueError('Копия не соответствует текущим решениям. Повторно примените правки')
+        if Path(doc['filename']).suffix.lower() == '.pdf':
+            pdf = edit['files'].get('pdf')
+            if not pdf:
+                texts[doc['doc_id']] = original
+                manual.extend(edit.get('manual_review') or [
+                    {'doc_id': doc['doc_id'], 'filename': doc['filename'], 'reason': 'Правка PDF требует ручной проверки.'}])
+                continue
+            sources[doc['doc_id']] = output / pdf
+        else:
+            sources[doc['doc_id']] = local_path
         texts[doc['doc_id']] = expected
-    backend = run.get('backend', 'rules')
+    backend = backend or run.get('backend', 'rules')
     with TemporaryDirectory(prefix='sborshchik-recheck-') as tmp:
         current = []
         for i, doc in enumerate(docs):
             p = Path(tmp) / f'{i:04d}.txt'
             p.write_text(texts[doc['doc_id']], 'utf-8')
-            loaded = load_document(p, doc['doc_id'])
+            source = sources.get(doc['doc_id']) or Path(doc.get('path') or '')
+            loaded = load_document(source, doc['doc_id']) if source.is_file() else load_document(p, doc['doc_id'])
+            if loaded.text != texts[doc['doc_id']]:
+                if doc['doc_id'] in sources:
+                    raise ValueError('Содержимое сохранённой копии изменилось. Запишите правки повторно.')
+                loaded = load_document(p, doc['doc_id'])
+            if loaded.path == str(p):
+                loaded.path = ''
             # Reuse source metadata and identifiers, but retain new positions/hash/text.
             for field in ('doc_id','title','doc_type','priority_level','version_date','effective_date',
-                          'doc_code','revision','status','supersedes','superseded_by','basis','source_url'):
+                          'doc_code','revision','status','supersedes','superseded_by','basis','source_url','created_for_testing'):
                 if field in doc:
                     setattr(loaded, field, doc[field])
             loaded.filename = doc['filename']
@@ -93,16 +116,21 @@ def verify(store, output):
                 loaded.header['file_metadata'] = metadata
             for fr in loaded.fragments:
                 fr.doc_id = loaded.doc_id
-                fr.frag_id = f'{loaded.doc_id}:{fr.frag_id}'
+                fr.frag_id = f'{loaded.doc_id}:{fr.line_no}:{fr.start}'
             current.append(loaded)
         skipped = [item for item in run.get('workflow', {}).get('manual_review', []) if item.get('unreadable')]
+        bank_ids = set(run.get('bank_reference_ids', []))
+        bank = [entry for entry in store.reference_bank() if entry['id'] in bank_ids]
         result = run_pipeline([], backend=backend, analysis_date=run.get('analysis_date'),
-                              reference=run.get('reference'), documents_override=current, unreadable_files=skipped)
+                              reference=run.get('reference'), documents_override=current, unreadable_files=skipped,
+                              confirmed_references=bank, additional_review=manual)
     if signature(store, output) != start_signature:
         raise ValueError('Документы или решения изменились во время сверки. Повторите проверку')
     remaining = [c for c in result['conflicts'] if not c.get('is_info')]
     complete = result['run']['workflow']['complete']
-    return {'signature':start_signature, 'backend':backend, 'complete':complete,
+    verification = {'signature':start_signature, 'backend':result['run'].get('backend', backend),
+            'requested_backend':backend, 'complete':complete,
             'remaining':len(remaining), 'all_resolved':not remaining and complete,
             'conflicts':remaining, 'claims':result['claims'],
             'workflow':result['run']['workflow'], 'scope':'Загруженный набор и поддерживаемые проверки'}
+    return (verification, result) if include_candidate else verification

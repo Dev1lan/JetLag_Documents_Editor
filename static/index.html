@@ -61,7 +61,7 @@
       </div>
     </div>
     <div class="panel">
-      <h2>Документы корпуса</h2>
+      <h2>Документы последнего анализа</h2>
       <table class="tbl" id="docsTbl"></table>
     </div>
   </section>
@@ -80,6 +80,7 @@
 
   <!-- 3. Коллизии -->
   <section id="tab-collisions" class="tab">
+    <div class="panel" id="fileReview"></div>
     <div class="filters">
       <select id="fType"><option value="">Все типы</option></select>
       <select id="fSev"><option value="">Любая критичность</option></select>
@@ -109,7 +110,13 @@
   <!-- 4. Дашборд -->
   <section id="tab-dashboard" class="tab">
     <div class="kpis" id="kpis"></div>
-    <button id="recheckBtn" class="primary">Повторно сверить исправленные копии</button><div id="recheckMsg" class="muted"></div>
+    <div class="btnrow">
+      <label for="recheckMode">Режим повторной сверки</label>
+      <select id="recheckMode"><option value="rules">Без ИИ — правила</option><option value="openai_compat">С ИИ — Qwen</option></select>
+      <button id="recheckBtn" class="primary">Повторно сверить исправленные копии</button>
+      <button id="continueBtn" class="primary" hidden>Продолжить работу с исправленными копиями</button>
+    </div>
+    <p id="recheckMsg" class="muted" role="status"></p>
     <div class="panel" id="progressPanel"></div>
     <div class="grid2">
       <div class="panel"><h3>Коллизии по группам показателей</h3><div id="chartGroups" class="chart"></div></div>
