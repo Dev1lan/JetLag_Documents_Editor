@@ -1,0 +1,688 @@
+{
+  "commit": "5faf594",
+  "backend": "rules",
+  "date": "2026-12-05",
+  "sets": [
+    {
+      "set": "set8",
+      "backend": "rules",
+      "n_conflicts": 9,
+      "found": 7,
+      "found_info_only": 0,
+      "recall": 0.778,
+      "pred": 9,
+      "pred_matched": 8,
+      "precision": 0.889,
+      "winner_ok": 7,
+      "rule_ok": 7,
+      "type_ok": 6,
+      "traps_ok": 7,
+      "traps": 7,
+      "scope_ok": 1,
+      "scope": 1,
+      "llm_pair_findings": 0,
+      "rows": [
+        {
+          "id": "S8-C01",
+          "type": "numeric",
+          "docs": [
+            "H8-02",
+            "H8-03"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0003",
+          "got_type": "numeric",
+          "type_ok": true,
+          "rule": "hierarchy",
+          "winner": "H8-02",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S8-C02",
+          "type": "unit",
+          "docs": [
+            "H8-02",
+            "H8-04"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0001",
+          "got_type": "unit",
+          "type_ok": true,
+          "rule": "hierarchy",
+          "winner": "H8-02",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S8-C03",
+          "type": "date",
+          "docs": [
+            "H8-01",
+            "H8-03"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0005",
+          "got_type": "date_term",
+          "type_ok": true,
+          "rule": "hierarchy",
+          "winner": "H8-01",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S8-C04",
+          "type": "terminology",
+          "docs": [
+            "H8-02",
+            "H8-04"
+          ],
+          "found": false,
+          "info_only": false
+        },
+        {
+          "id": "S8-C05",
+          "type": "revision",
+          "docs": [
+            "H8-04",
+            "H8-02"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0009",
+          "got_type": "revision",
+          "type_ok": true,
+          "rule": "valid_revision",
+          "winner": "H8-02",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S8-C06",
+          "type": "modality",
+          "docs": [
+            "H8-01",
+            "H8-03"
+          ],
+          "found": false,
+          "info_only": false
+        },
+        {
+          "id": "S8-C07",
+          "type": "internal",
+          "docs": [
+            "H8-04",
+            "H8-04"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0006",
+          "got_type": "internal",
+          "type_ok": true,
+          "rule": "expert_required",
+          "winner": null,
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S8-C08",
+          "type": "date",
+          "docs": [
+            "H8-01",
+            "H8-05"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0008",
+          "got_type": "numeric",
+          "type_ok": false,
+          "rule": "hierarchy",
+          "winner": "H8-01",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S8-C09",
+          "type": "unit",
+          "docs": [
+            "H8-03",
+            "H8-04"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0007",
+          "got_type": "unit",
+          "type_ok": true,
+          "rule": "hierarchy",
+          "winner": "H8-03",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        }
+      ],
+      "scope_rows": [
+        {
+          "id": "S8-C10",
+          "ok": true,
+          "verdict": "handled (kept compatible, specific_scope)"
+        }
+      ],
+      "trap_rows": [
+        {
+          "id": "S8-T01",
+          "ok": true,
+          "flagged": [],
+          "why": "10,5 бар = 1,05 МПа — значения равны после пересчёта единиц, условие (холодные шины) совпадает."
+        },
+        {
+          "id": "S8-T02",
+          "ok": true,
+          "flagged": [],
+          "why": "Разные объекты: колёса основных опор и колесо передней опоры."
+        },
+        {
+          "id": "S8-T03",
+          "ok": true,
+          "flagged": [],
+          "why": "Регулировочный диапазон 1,0–2,0 мм целиком внутри допустимого 0,5–2,5 мм (вложенные диапазоны, более строгая настройка)."
+        },
+        {
+          "id": "S8-T04",
+          "ok": true,
+          "flagged": [],
+          "why": "302 °F = 150 °C — одинаковый порог в разных системах единиц."
+        },
+        {
+          "id": "S8-T05",
+          "ok": true,
+          "flagged": [],
+          "why": "«Раз в полгода» = 6 месяцев; совпадающие сроки в разной словесной форме."
+        },
+        {
+          "id": "S8-T06",
+          "ok": true,
+          "flagged": [],
+          "why": "Разные условия: сухие РД против скользкого покрытия (коэффициент сцепления < 0,3); ограничение 10 км/ч дополняет, а не отменяет 30 км/ч."
+        },
+        {
+          "id": "S8-T07",
+          "ok": true,
+          "flagged": [],
+          "why": "Разные действия и события: повторный взлёт после прерванного взлёта против начала осмотра тормозов после обычной посадки."
+        }
+      ],
+      "extra": [
+        {
+          "id": "CNF-0002",
+          "type": "unit",
+          "rule": "hierarchy",
+          "source": "rules",
+          "is_info": false,
+          "trap": false,
+          "winner": "H8-03",
+          "a": "H8-03:4.1 «Давление зарядки пневматиков колёс основных опор — 10,5 бар (на холодных шинах).»",
+          "b": "H8-04:4.1 «Давление зарядки пневматиков колёс основных опор — 165 psi.»",
+          "explanation": "Сравнение: H8-03 (п. 4.1, строка 26) «10,5 бар» и H8-04 (п. 4.1, строка 26) «165 psi»; в единицах «МПа»: = 1,05 МПа против = 1,14 МПа — значения не совпадают и одно не укладывается в ограничение другого. Условия применения одинаковые (общий случай, без оговорок). Правило: H8-03 — внутренний регламен"
+        }
+      ],
+      "info_extra": []
+    },
+    {
+      "set": "set9",
+      "backend": "rules",
+      "n_conflicts": 9,
+      "found": 7,
+      "found_info_only": 2,
+      "recall": 0.778,
+      "pred": 7,
+      "pred_matched": 7,
+      "precision": 1.0,
+      "winner_ok": 7,
+      "rule_ok": 7,
+      "type_ok": 5,
+      "traps_ok": 7,
+      "traps": 7,
+      "scope_ok": 0,
+      "scope": 1,
+      "llm_pair_findings": 0,
+      "rows": [
+        {
+          "id": "S9-C01",
+          "type": "date",
+          "docs": [
+            "H9-02",
+            "H9-04"
+          ],
+          "found": true,
+          "info_only": true,
+          "conflict": "CNF-0007",
+          "got_type": "revision_superseded",
+          "type_ok": false,
+          "rule": "valid_revision",
+          "winner": "H9-04",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S9-C02",
+          "type": "modality",
+          "docs": [
+            "H9-02",
+            "H9-04"
+          ],
+          "found": true,
+          "info_only": true,
+          "conflict": "CNF-0006",
+          "got_type": "revision_superseded",
+          "type_ok": false,
+          "rule": "valid_revision",
+          "winner": "H9-04",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S9-C03",
+          "type": "unit",
+          "docs": [
+            "H9-01",
+            "H9-05"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0001",
+          "got_type": "unit",
+          "type_ok": true,
+          "rule": "hierarchy",
+          "winner": "H9-01",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S9-C04",
+          "type": "numeric",
+          "docs": [
+            "H9-03",
+            "H9-04"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0002",
+          "got_type": "numeric",
+          "type_ok": true,
+          "rule": "hierarchy",
+          "winner": "H9-03",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S9-C05",
+          "type": "unit",
+          "docs": [
+            "H9-03",
+            "H9-05"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0004",
+          "got_type": "unit",
+          "type_ok": true,
+          "rule": "hierarchy",
+          "winner": "H9-03",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S9-C06",
+          "type": "terminology",
+          "docs": [
+            "H9-01",
+            "H9-05"
+          ],
+          "found": false,
+          "info_only": false
+        },
+        {
+          "id": "S9-C07",
+          "type": "revision",
+          "docs": [
+            "H9-05",
+            "H9-04"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0005",
+          "got_type": "revision",
+          "type_ok": true,
+          "rule": "valid_revision",
+          "winner": "H9-04",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S9-C08",
+          "type": "date",
+          "docs": [
+            "H9-03",
+            "H9-04"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0003",
+          "got_type": "date_term",
+          "type_ok": true,
+          "rule": "hierarchy",
+          "winner": "H9-03",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S9-C09",
+          "type": "internal",
+          "docs": [
+            "H9-05",
+            "H9-05"
+          ],
+          "found": false,
+          "info_only": false
+        }
+      ],
+      "scope_rows": [
+        {
+          "id": "S9-C10",
+          "ok": false,
+          "verdict": "not seen (no finding, no note)"
+        }
+      ],
+      "trap_rows": [
+        {
+          "id": "S9-T01",
+          "ok": true,
+          "flagged": [],
+          "why": "3,5 кгс/см² = 343,2 кПа — равные значения после пересчёта единиц."
+        },
+        {
+          "id": "S9-T02",
+          "ok": true,
+          "flagged": [],
+          "why": "0,003 % масс. = 30 ppm — равные значения."
+        },
+        {
+          "id": "S9-T03",
+          "ok": true,
+          "flagged": [],
+          "why": "Разные объекты с похожими названиями: фильтр топливозаправщика и бортовой фильтр ВС."
+        },
+        {
+          "id": "S9-T04",
+          "ok": true,
+          "flagged": [],
+          "why": "Разные объекты: маршевые двигатели и ВСУ; запрет норматива на ВСУ не распространяется."
+        },
+        {
+          "id": "S9-T05",
+          "ok": true,
+          "flagged": [],
+          "why": "Разные условия: общее движение по перрону против подъезда к ВС ближе 15 м; более строгое частное ограничение."
+        },
+        {
+          "id": "S9-T06",
+          "ok": true,
+          "flagged": [],
+          "why": "Одинаковая логика последовательности: заземление раньше рукава; формулировки разные, требования совпадают."
+        },
+        {
+          "id": "S9-T07",
+          "ok": true,
+          "flagged": [],
+          "why": "Диапазон 780–800 кг/м³ полностью лежит в области «не менее 775»; к тому же это справочное значение для расчёта массы, а не норма."
+        }
+      ],
+      "extra": [],
+      "info_extra": []
+    },
+    {
+      "set": "set10",
+      "backend": "rules",
+      "n_conflicts": 9,
+      "found": 8,
+      "found_info_only": 0,
+      "recall": 0.889,
+      "pred": 8,
+      "pred_matched": 8,
+      "precision": 1.0,
+      "winner_ok": 8,
+      "rule_ok": 8,
+      "type_ok": 7,
+      "traps_ok": 7,
+      "traps": 7,
+      "scope_ok": 0,
+      "scope": 1,
+      "llm_pair_findings": 0,
+      "rows": [
+        {
+          "id": "S10-C01",
+          "type": "numeric",
+          "docs": [
+            "H10-01",
+            "H10-04"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0007",
+          "got_type": "numeric",
+          "type_ok": true,
+          "rule": "hierarchy",
+          "winner": "H10-01",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S10-C02",
+          "type": "unit",
+          "docs": [
+            "H10-02",
+            "H10-04"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0006",
+          "got_type": "unit",
+          "type_ok": true,
+          "rule": "hierarchy",
+          "winner": "H10-02",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S10-C03",
+          "type": "date",
+          "docs": [
+            "H10-02",
+            "H10-04"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0001",
+          "got_type": "numeric",
+          "type_ok": false,
+          "rule": "hierarchy",
+          "winner": "H10-02",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S10-C04",
+          "type": "terminology",
+          "docs": [
+            "H10-03",
+            "H10-05"
+          ],
+          "found": false,
+          "info_only": false
+        },
+        {
+          "id": "S10-C05",
+          "type": "revision",
+          "docs": [
+            "H10-03",
+            "H10-01"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0005",
+          "got_type": "revision",
+          "type_ok": true,
+          "rule": "valid_revision",
+          "winner": "H10-01",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S10-C06",
+          "type": "modality",
+          "docs": [
+            "H10-02",
+            "H10-04"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0003",
+          "got_type": "modality",
+          "type_ok": true,
+          "rule": "hierarchy",
+          "winner": "H10-02",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S10-C07",
+          "type": "internal",
+          "docs": [
+            "H10-02",
+            "H10-02"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0004",
+          "got_type": "internal",
+          "type_ok": true,
+          "rule": "expert_required",
+          "winner": null,
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S10-C08",
+          "type": "numeric",
+          "docs": [
+            "H10-01",
+            "H10-03"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0008",
+          "got_type": "numeric",
+          "type_ok": true,
+          "rule": "hierarchy",
+          "winner": "H10-01",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        },
+        {
+          "id": "S10-C09",
+          "type": "date",
+          "docs": [
+            "H10-01",
+            "H10-04"
+          ],
+          "found": true,
+          "info_only": false,
+          "conflict": "CNF-0002",
+          "got_type": "date_term",
+          "type_ok": true,
+          "rule": "hierarchy",
+          "winner": "H10-01",
+          "winner_ok": true,
+          "rule_ok": true,
+          "source": "rules"
+        }
+      ],
+      "scope_rows": [
+        {
+          "id": "S10-C10",
+          "ok": false,
+          "verdict": "not seen (no finding, no note)"
+        }
+      ],
+      "trap_rows": [
+        {
+          "id": "S10-T01",
+          "ok": true,
+          "flagged": [],
+          "why": "1223 К = 949,85 °C ≈ 950 °C — то же значение в кельвинах (округление)."
+        },
+        {
+          "id": "S10-T02",
+          "ok": true,
+          "flagged": [],
+          "why": "Разные объекты: жидкость типа I против жидкостей типов II и IV; норматив для типов II/IV значения не задаёт."
+        },
+        {
+          "id": "S10-T03",
+          "ok": true,
+          "flagged": [],
+          "why": "Диапазон 99–101 % вложен в 98–102 % — более строгий эксплуатационный допуск."
+        },
+        {
+          "id": "S10-T04",
+          "ok": true,
+          "flagged": [],
+          "why": "19 000 ft = 5 791 м < 6 000 м — инструкция остаётся внутри разрешённого стандартом диапазона."
+        },
+        {
+          "id": "S10-T05",
+          "ok": true,
+          "flagged": [],
+          "why": "«Шесть тысяч часов» = 6000 ч — число словами и цифрами."
+        },
+        {
+          "id": "S10-T06",
+          "ok": true,
+          "flagged": [],
+          "why": "140–176 °F = 60–80 °C — тот же диапазон в другой системе единиц."
+        },
+        {
+          "id": "S10-T07",
+          "ok": true,
+          "flagged": [],
+          "why": "Разные условия: «включается при +10 °C и ниже» и «запрещено выше +10 °C» не пересекаются; «обязательно» и «запрещено» относятся к разным температурным диапазонам."
+        }
+      ],
+      "extra": [],
+      "info_extra": []
+    }
+  ]
+}
