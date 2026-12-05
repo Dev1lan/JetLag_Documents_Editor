@@ -39,6 +39,14 @@ def test_stable_hmac_and_secret_separation():
     assert a.restore(safe)==text
 
 
+def test_email_at_end_of_sentence_does_not_reach_provider_or_cache(http_model):
+    address = 'new.control@example.org'
+    llm.cached_json('openai_compat', 'probe', '', f'Электронная почта: {address}.', 'sentence')
+    assert address not in http_model[0]['messages'][-1]['content']
+    assert re.search(r'\[PII_EMAIL_[0-9a-f]{24}\]\.$', http_model[0]['messages'][-1]['content'])
+    assert all(address not in path.read_text() for path in llm.CACHE_DIR.glob('*.json'))
+
+
 def test_initial_scan_includes_embedded_docx_metadata(tmp_path):
     import docx
     doc=docx.Document();doc.add_paragraph('1.1 Масса изделия X: 12 кг.')
@@ -108,6 +116,19 @@ def test_filter_failure_blocks_before_provider_and_cache(tmp_path,monkeypatch,ht
         run_pipeline([ROOT/'fixtures/security/personal-data-control.txt'],backend='openai_compat')
     assert not http_model and not list(llm.CACHE_DIR.glob('*.json'))
     assert_private(str(exc.value))
+
+
+def test_unreadable_document_blocks_analysis_before_provider(tmp_path, monkeypatch, http_model):
+    import app.main as main
+
+    importlib.reload(main)
+    (tmp_path / 'broken.docx').write_bytes(b'Not a Word document')
+    monkeypatch.setattr(main, 'CORPORA', {'control': tmp_path})
+    response = TestClient(main.app).post('/api/analyze', json={'corpus': 'control', 'backend': 'openai_compat'})
+    assert response.status_code == 400
+    assert 'Внешняя отправка заблокирована' in response.json()['detail']
+    assert not http_model
+    assert not list(llm.CACHE_DIR.glob('*.json'))
 
 
 def test_direct_gateway_is_also_fail_closed(monkeypatch,http_model):
@@ -231,6 +252,50 @@ def test_recheck_failure_of_filter_never_sends(tmp_path,monkeypatch,http_model):
     response=client.post('/api/recheck',json={})
     assert response.status_code==409
     assert not http_model
+
+
+def test_recheck_loads_embedded_metadata_after_restart(tmp_path, monkeypatch, http_model):
+    import docx
+    import app.main as main
+
+    importlib.reload(main)
+    inputs = tmp_path / 'inputs'
+    inputs.mkdir()
+    person = 'Example Demo'
+    doc = docx.Document()
+    doc.core_properties.author = person
+    doc.add_paragraph(f'1.1 {person}: Масса изделия X: 12 кг.')
+    doc.save(inputs / 'test.docx')
+    monkeypatch.setattr(main, 'CORPORA', {'control': inputs})
+    client = TestClient(main.app)
+    response = client.post('/api/analyze', json={'corpus': 'control', 'backend': 'openai_compat'})
+    assert response.status_code == 200
+    assert http_model
+    assert person not in json.dumps(http_model, ensure_ascii=False)
+    privacy._guards.clear()
+    assert person not in client.get('/api/export/json').text
+    privacy._guards.clear()
+    http_model.clear()
+    for path in llm.CACHE_DIR.glob('*.json'):
+        path.unlink()
+    response = client.post('/api/recheck', json={})
+    assert response.status_code == 200
+    assert http_model
+    assert person not in json.dumps(http_model, ensure_ascii=False)
+    assert person not in response.text
+
+
+def test_pre_redaction_copy_must_be_regenerated(tmp_path):
+    import app.main as main
+
+    importlib.reload(main)
+    main.OUTPUT.mkdir()
+    old_copy = main.OUTPUT / 'legacy.txt'
+    old_copy.write_text(PII[1], encoding='utf-8')
+    main.store.add_edit('LEGACY', {'files': {'txt': old_copy.name}, 'applied': []})
+    with TestClient(main.app) as client:
+        assert not client.get('/api/journal').json()['edits'][0]['downloadable']
+        assert client.get('/api/output/legacy.txt').status_code == 404
 
 
 def test_uppercase_metadata_is_masked_but_counts_do_not_corrupt_text():
