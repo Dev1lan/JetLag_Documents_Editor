@@ -54,7 +54,6 @@ def test_reference_keeps_independent_conflict_for_modification_b(tmp_path):
     assert has_b_pair(analyze(files, reference=REFERENCE)), "Эталон А скрыл конфликт 24/36 для Б"
 
 
-@pytest.mark.xfail(strict=True, raises=ValueError, reason="Эталон учитывает другой пункт для того же показателя")
 def test_reference_selects_only_the_confirmed_clause(tmp_path):
     copy_demo(tmp_path)
     with (tmp_path / REFERENCE["filename"]).open("a", encoding="utf-8") as f:
@@ -64,7 +63,6 @@ def test_reference_selects_only_the_confirmed_clause(tmp_path):
     assert sum(c["rule_applied"] == "operator_reference" for c in result["conflicts"]) == 2
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Недатированная редакция зависит от порядка файлов")
 def test_unknown_transition_cannot_rewrite_an_existing_reference(tmp_path):
     old, new, use = [tmp_path / f"{name}.txt" for name in ("old", "new", "use")]
     old.write_text("doc_id: OLD\ndoc_code: РТО-77\nrevision: 1\nversion_date: 2025-01-01"
@@ -83,14 +81,12 @@ def test_unknown_transition_cannot_rewrite_an_existing_reference(tmp_path):
     assert states == [(True, "1", False), (True, "1", False)], states
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Статус заменённой редакции не учитывает дату анализа")
 def test_historical_date_in_bundled_synthetic_corpus():
     result = analyze(list_corpus(ROOT / "data/synthetic"), day="2026-02-28")
     status = {d["doc_id"]: d["in_force"] for d in result["documents"]}
     assert (status["DOC-003"], status["DOC-004"]) == (True, False), status
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Карточка недатированной отмены расходится с реестром")
 def test_undated_cancellation_keeps_card_consistent_with_document(tmp_path):
     (tmp_path / "old.txt").write_text("doc_id: OLD\ndoc_code: ABC-100\nversion_date: 2025-01-01"
                                       "\n\n1.1 Интервал контроля — 12 месяцев.\n", "utf-8")
@@ -150,7 +146,6 @@ def test_accepted_edits_can_still_be_written_after_same_analysis(tmp_path, monke
         db.conn.close()
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Дата вступления из текста пункта пока не используется")
 def test_explicit_effective_date_and_evidence_in_document_body(tmp_path):
     old, new, use = [tmp_path / f"{name}.txt" for name in ("old", "new", "use")]
     old.write_text("doc_id: OLD\ndoc_code: РТО-77\nrevision: 1\nversion_date: 2025-01-01"

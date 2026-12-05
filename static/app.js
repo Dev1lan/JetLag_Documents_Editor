@@ -102,6 +102,9 @@ $("#runBtn").addEventListener("click", async () => {
     if (r.run.workflow?.mode === "llm_two_pass") {
       $("#runMsg").innerHTML += `<br>Каталог: ${r.run.workflow.catalog_count}; запросов поиска: ${r.run.workflow.discovery_calls}; сбора: ${r.run.workflow.collection_calls}; отклонено непроверенных записей: ${r.run.workflow.dropped}.`;
     }
+    if (r.run.privacy) {
+      $("#runMsg").innerHTML += `<details><summary>Защита данных: проверка выполнена, HMAC-метки</summary>${Object.entries(r.run.privacy.counts || {}).map(([k,v]) => `${esc(k)}: ${v}`).join("; ")}<p>${esc(r.run.privacy.note)}</p><p>Запросы, кэш, журнал и публичные копии обезличены. Оригиналы доступны локально.</p></details>`;
+    }
     await loadStatus(); await loadDocs();
     toast(complete ? "Анализ завершён" : "Анализ неполный. Проверьте результаты");
   } catch (e) { $("#runMsg").textContent = "Ошибка: " + e.message; }
@@ -219,6 +222,7 @@ function confHtml(c) {
   return `<div class="conf ${decided ? "decided" : ""}" id="c-${esc(c.conflict_id)}">
     <div class="conf-h"><b>${esc(c.conflict_id)}</b> ${badge("type", TYPE_LABEL[c.type] || c.type)} ${sevBadge(c.severity)} ${stBadge(c.status)}
       <span class="muted">уверенность ${Math.round(c.confidence * 100)}%</span>${c.expert_required ? badge("st-expert", "требуется решение эксперта") : ""}${c.ocr_suspect ? " " + badge("st-open", "вероятно OCR / опечатка — сверить с оригиналом") : ""}${c.needs_confirmation ? " " + badge("llm-pair", "LLM-пара · подтвердить экспертом") : ""}</div>
+    ${(c.supporting_sources || []).map(s => `<details><summary>Документ-основание: ${esc(s.filename)}, ${esc(s.clause)}</summary><blockquote>${esc(s.quote)}</blockquote></details>`).join("")}
     ${llmNote}<div class="sides">${sideHtml(a, c, "A")}${sideHtml(b, c, "B")}</div>
     <div class="why"><b>Правило:</b> ${esc(c.rule_label)} <span class="muted">(${esc(c.rule_applied)})</span> — ${esc(c.explanation)}
       ${c.note ? `<div class="muted small">${esc(c.note)}</div>` : ""}

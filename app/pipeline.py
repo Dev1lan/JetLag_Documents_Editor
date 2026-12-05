@@ -7,7 +7,7 @@ import time
 from datetime import date
 from pathlib import Path
 
-from . import llm
+from . import llm, privacy
 from . import indicator_flow
 from .reference import enrich_scope, apply_reference
 from .detect import analyze
@@ -31,6 +31,7 @@ def load_corpus(paths: list[Path]) -> list[Document]:
     used = set()
     for i, p in enumerate(paths, 1):
         d = load_document(p, f"DOC-{i:03d}")
+        privacy.inspect_documents([d])  # immediately after local text/metadata extraction
         if d.doc_id in used:  # дубли doc_id из шапок — переименовываем
             d.doc_id = f"{d.doc_id}-{i}"
             for f in d.fragments:
@@ -43,8 +44,9 @@ def load_corpus(paths: list[Path]) -> list[Document]:
 def fingerprint(c: dict, claims: dict) -> str:
     a = claims.get(c["claim_a"], {})
     b = claims.get(c["claim_b"] or "", {})
-    return "|".join([c["type"], a.get("doc_id", ""), a.get("clause", ""), a.get("value_raw", ""),
-                     b.get("doc_id", ""), b.get("clause", ""), b.get("value_raw", "")])
+    return privacy.local_digest([c["type"], a.get("doc_id", ""), a.get("clause", ""), a.get("value_raw", ""),
+                     b.get("doc_id", ""), b.get("clause", ""), b.get("value_raw", ""),
+                     a.get("entity", ""), a.get("attribute", ""), b.get("entity", ""), b.get("attribute", "")])
 
 
 def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str | None = None,
@@ -54,6 +56,18 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
     analysis_date = analysis_date or date.today().isoformat()
     backend = llm.resolve_backend(backend)
     docs = load_corpus(paths) if documents_override is None else documents_override
+    privacy_report = privacy.inspect_documents(docs)
+    g = privacy.guard()
+    for doc in docs:
+        old_id = doc.doc_id
+        doc.doc_id = g.redact(old_id)
+        doc.filename = g.public({'filename':doc.filename})['filename']
+        doc.supersedes = g.redact(doc.supersedes)
+        doc.superseded_by = g.redact(doc.superseded_by)
+        for fragment in doc.fragments:
+            fragment.doc_id = doc.doc_id
+            fragment.frag_id = g.redact(fragment.frag_id)
+    reference = g.public(reference) if reference else reference
     resolve_revisions(docs, analysis_date)
     links = find_links(docs)
     apply_cancellations(docs, links, analysis_date)
@@ -82,6 +96,11 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
                    else "В документе не извлечён текст. Проверьте исходный файл вручную."}
         for d in docs if not d.text.strip()
     ]
+    for claim in claims:
+        if claim.kind == "numeric" and re.search(r"(?i)номинальн\w*\s+диаметр|условн\w*\s+проход|\bDN\s*\d|\bДу\s*\d", claim.quote):
+            claim.scope_known = False
+            manual_review.append({"doc_id":claim.doc_id, "location":claim.location,
+                "reason":"Номинальное обозначение трубы: нужен критерий по стандарту или ручная проверка; физическое преобразование единиц недостаточно."})
     workflow_stats["manual_review"] = manual_review
     # упоминания документов корпуса по номеру (отмена / дополнение / ссылка / опечатка в номере)
     link_claims = []
@@ -140,7 +159,9 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
                 "enum_values":spec["enum_values"], "docs":[], "claims":[], "n_mentions":0,
                 "n_conflicts":0, "n_info":0, "score":0, "rank":len(res['indicators']) + 1,
                 "max_severity":None, "warning":"Упоминания не подтверждены; требуется проверка"})
+    workflow_stats = privacy.public(workflow_stats)
     run = {
+        "privacy": privacy_report,
         "reference": reference, "backend": backend, "analysis_date": analysis_date, "n_docs": len(docs), "n_claims": len(claims),
         "n_indicators": len(res["indicators"]), "n_conflicts": len(res["conflicts"]),
         "workflow": workflow_stats, "discovered_catalog": discovered_catalog, "llm_stats": llm_stats, "llm_pairs": res["pair_checks"], "duration_s": round(time.time() - t0, 2),
@@ -167,4 +188,4 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
         n["kind"] = "consistent"
     return {"documents": doc_dicts, "claims": list(all_claims.values()), "indicators": res["indicators"],
             "conflicts": res["conflicts"], "notes": res["compatible"] + res["consistent"],
-            "n_compatible": len(res["compatible"]), "run": run}
+            "n_compatible": len(res["compatible"]), "run": privacy.public(run)}

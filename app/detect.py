@@ -520,6 +520,13 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
             conflicts.append(_mk_conflict(a, b, ctype, group, docs, rule=rule, winner=winner, explanation=expl,
                                           rd=rel_diff(a, b) if a.kind == "numeric" else None, modality_pair=mp, note=note,
                                           value_from=value_from))
+            if ref_claim is not None and ref_claim not in (a, b) and _ref_applies(ref_claim, a, b):
+                conflicts[-1]["supporting_claims"] = [ref_claim.claim_id]
+            if rule == "corroboration" and winner is not None:
+                support_docs = support.get(winner.claim_id, set()) - {a.doc_id, b.doc_id}
+                evidence = [candidate.claim_id for candidate in active if candidate.doc_id in support_docs
+                            and _agrees(candidate, winner)]
+                conflicts[-1]["supporting_claims"] = sorted(set(conflicts[-1].get("supporting_claims", []) + evidence))
 
     pair_claims, pair_log = _citation_stage(docs, registry, indicators, conflicts, len(claims)), []
     if pair_checker is not None:
@@ -870,6 +877,10 @@ def _link_finding(c: Claim, docs: dict, group: str) -> dict | None:
                                          f"документа (реестр версий корпуса)."),
                             proposal_value=c.ref_code, sev_override="medium")
     if rel in ("cancels", "supplements"):
+        if (rel == "cancels" and (dst.in_force or not src.in_force or not (src.effective_date or src.version_date))) or (rel == "supplements" and not src.in_force):
+            return _mk_conflict(c, hdr, "supersession", group, docs, rule="expert_required", winner=None,
+                explanation=f"{c.doc_id} содержит указание об изменении статуса {dst_id}, но переход на дату анализа не подтверждён. {dst.force_note}",
+                info_proposal="Уточнить дату вступления отмены в силу и подтвердить её применимость.")
         verb = "отменяет (утратил силу)" if rel == "cancels" else "дополняет"
         return _mk_conflict(c, hdr, "supersession", group, docs, rule="valid_revision", winner=c if rel == "cancels" else None,
                             explanation=(f"{c.doc_id} от {src.version_date} {verb} {dst_id} № {c.ref_code} от {dst.version_date}. "
@@ -932,8 +943,9 @@ def _registry_claim(info: dict, cur: str, doc, ref: Claim) -> Claim | None:
         return None
     import re as _re
     old = info["revisions"].get(ref.ref_rev, {})
-    line = None
-    if old.get("replaced_by") == doc.doc_id and old.get("replaced_frag"):
+    line = next((f for f in doc.fragments if not f.is_header and doc.effective_date and
+                 re.search(r"(?i)вступа[ею]т\s+в\s+силу|вводится\s+в\s+действие", f.paragraph)), None)
+    if line is None and old.get("replaced_by") == doc.doc_id and old.get("replaced_frag"):
         # «Введён взамен ОСТ-С 1 02417-2016» — сама запись о замене цитируемой редакции
         line = next((f for f in doc.fragments if f.frag_id == old["replaced_frag"]), None)
     line = line or next((f for f in doc.fragments if not f.is_header

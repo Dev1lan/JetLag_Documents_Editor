@@ -40,7 +40,7 @@ def apply_reference(res, claims, docs, reference):
             raise ValueError('У эталона должна быть установлена модификация')
         ind = next(i for i in res['indicators'] if i['indicator_id'] == ref.indicator_id)
         members = [c for c in claims if c.indicator_id == ref.indicator_id and c is not ref]
-        if any(c.doc_id == ref.doc_id for c in members):
+        if any(c.doc_id == ref.doc_id and c.clause == ref.clause for c in members):
             raise ValueError('В выбранной области несколько значений эталона: уточните пункт')
         member_ids = {c.claim_id for c in members if c.in_force and c.kind == 'numeric'}
         same_condition = [c for c in members if c.claim_id in member_ids and c.condition_key == ref.condition_key]

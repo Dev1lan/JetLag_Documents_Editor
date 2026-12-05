@@ -11,6 +11,8 @@ import difflib
 import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
+import os
+from . import privacy
 
 AUTHOR = "Сборщик правок"
 
@@ -55,19 +57,27 @@ def write_outputs(doc: dict, edits: list[dict], out_dir: Path) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     original = doc["text"]
     new_text, applied = apply_edits(original, edits)
-    stem = Path(doc["filename"]).stem[:80]
+    g = privacy.guard()
+    safe_original, safe_edits = privacy.public_edits(original, applied)
+    safe_new = g.redact(new_text)
+    private_dir = out_dir.parent / "private" / "copies"
+    private_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    local_txt = private_dir / (privacy.local_digest([doc["doc_id"], doc.get("sha256") or hashlib.sha256(original.encode()).hexdigest()])[:24] + ".txt")
+    with os.fdopen(os.open(local_txt, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w', encoding='utf-8') as stream:
+        stream.write(new_text)
+    stem = Path(g.redact(doc["filename"])).stem[:80]
     source_key = "\0".join((doc["doc_id"], doc["filename"], original))
     source_id = hashlib.sha256(source_key.encode("utf-8")).hexdigest()[:16]
     basename = f"{stem}_{source_id}_правки"
     txt = out_dir / f"{basename}.txt"
-    txt.write_text(new_text, "utf-8")
-    diff = "".join(difflib.unified_diff(original.splitlines(True), new_text.splitlines(True),
-                                        fromfile=f"{doc['filename']} (оригинал)", tofile=f"{txt.name} (копия с правками)"))
+    txt.write_text(safe_new, "utf-8")
+    diff = "".join(difflib.unified_diff(safe_original.splitlines(True), safe_new.splitlines(True),
+                                        fromfile=f"{g.redact(doc['filename'])} (обезличенный оригинал)", tofile=f"{txt.name} (копия с правками)"))
     dpath = out_dir / f"{basename}.diff"
     dpath.write_text(diff, "utf-8")
     docx_path = out_dir / f"{basename}.docx"
-    _tracked_docx(original, [a for a in applied if "skipped" not in a], docx_path, doc)
-    return {"txt": str(txt), "diff": str(dpath), "docx": str(docx_path), "applied": applied, "diff_text": diff}
+    _tracked_docx(safe_original, safe_edits, docx_path, privacy.public(doc))
+    return {"local_txt": str(local_txt), "txt": str(txt), "diff": str(dpath), "docx": str(docx_path), "applied": applied, "diff_text": diff}
 
 
 def _tracked_docx(original: str, applied: list[dict], path: Path, doc: dict) -> None:

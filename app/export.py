@@ -4,6 +4,7 @@ from __future__ import annotations
 import html
 from collections import Counter
 from datetime import datetime
+from . import privacy
 
 from .detect import TYPE_LABEL
 from .ingest import DOC_TYPE_LABEL
@@ -19,17 +20,42 @@ CLAIM_FIELDS = ["claim_id", "doc_id", "location", "indicator_id", "entity", "att
                 "context", "quote_start", "quote_end", "value_start", "value_end", "catalog_key", "enum_value", "scope_known", "modification", "unit_label", "dim", "bound", "modality", "condition", "quote", "source", "confidence", "in_force"]
 
 
+def findings(state):
+    cm={c['claim_id']:c for c in state['claims']}
+    dm={d['doc_id']:d for d in state['documents']}
+    result=[]
+    def source(claim):
+        if not claim:return None
+        return {'doc_id':claim['doc_id'], 'file':dm.get(claim['doc_id'],{}).get('filename',claim['doc_id']),
+                'section':claim.get('clause',claim.get('location')), 'location':claim.get('location'), 'quote':claim['quote']}
+    for c in state['conflicts']:
+        a,b=cm.get(c.get('claim_a')),cm.get(c.get('claim_b'))
+        sa,sb=source(a),source(b)
+        support=[source(cm[cid]) for cid in c.get('supporting_claims',[]) if cid in cm and cid not in (c.get('claim_a'),c.get('claim_b'))]
+        result.append({'id':c['conflict_id'], 'doc_a':sa['file'] if sa else None,
+            'section_a':sa['section'] if sa else None, 'doc_b':sb['file'] if sb else None,
+            'section_b':sb['section'] if sb else None, 'quote_a':sa['quote'] if sa else None,
+            'quote_b':sb['quote'] if sb else None, 'object':(a or b or {}).get('entity',''),
+            'type':c['type'], 'rule_applied':c['rule_applied'], 'basis':c['explanation'],
+            'unification':c.get('proposal') or 'Требуется решение эксперта: недостаточно данных',
+            'expert_required':c.get('expert_required',False), 'source_a':sa, 'source_b':sb,
+            'supporting_sources':support})
+    return result
+
+
 def export_json(state: dict) -> dict:
+    state = privacy.public(state)
     docs = [{k: d.get(k) for k in ("doc_id", "title", "filename", "doc_type", "doc_type_label", "version_date",
                                     "text", "effective_date", "priority_level", "doc_code", "revision", "status", "in_force", "force_note",
                                     "source_url", "retrieved", "created_for_testing", "sha256")} for d in state["documents"]]
-    claims = [{k: c.get(k) for k in CLAIM_FIELDS} | {"value": c.get("value_num"), "unit": c.get("unit_label")}
+    claims = [{k: c.get(k) for k in CLAIM_FIELDS} | {"value": c.get("value_num"), "unit": c.get("unit_label"), "position_basis":"local_original"}
               for c in state["claims"]]
     conflicts = [{k: c.get(k) for k in ("conflict_id", "indicator_id", "claim_a", "claim_b", "type", "type_label",
                                          "severity", "rule_applied", "rule_label", "explanation", "proposal",
                                          "proposed_value", "confidence", "status", "expert_required", "ocr_suspect", "winner_claim",
                                          "target_claim", "source", "needs_confirmation", "llm_reason", "llm_quotes")} for c in state["conflicts"]]
     return {"generated_at": datetime.now().isoformat(timespec="seconds"), "disclaimer": DISCLAIMER,
+            "findings": findings(state), "privacy": (state.get("run") or {}).get("privacy"),
             "run": state.get("run"), "documents": docs, "indicators": state["indicators"], "claims": claims,
             "conflicts": conflicts, "compatible": state.get("notes", []), "decisions": state.get("decisions", []),
             "edits": state.get("edits", []), "metrics": state.get("metrics"), "dashboard": state.get("dashboard")}
@@ -46,6 +72,7 @@ def _mark(quote: str, value: str) -> str:
 
 
 def export_html(state: dict) -> str:
+    state = privacy.public(state)
     cm = {c["claim_id"]: c for c in state["claims"]}
     dm = {d["doc_id"]: d for d in state["documents"]}
     im = {i["indicator_id"]: i for i in state["indicators"]}
@@ -122,11 +149,17 @@ mark{{background:#fde68a}}.sev-critical{{color:#b91c1c;font-weight:600}}.sev-hig
                        f"<td>{_e(d.get('new_value') or d.get('value') or '')}</td><td>{_e(d.get('comment') or '')}</td></tr>")
         out.append("</table>")
     out.append("<h2>Правила выбора варианта</h2><ol>" + "".join(f"<li><b>{_e(v)}</b> ({_e(k)})</li>" for k, v in RULE_LABEL.items()) + "</ol>")
+    out.append("<h2>Правила и документы-основания</h2>")
+    for finding in findings(state):
+        out.append(f"<p><b>{_e(finding['id'])}: {_e(finding['rule_applied'])}</b> — {_e(finding['basis'])}</p>")
+        for source in finding['supporting_sources']:
+            out.append(f"<blockquote>{_e(source['file'])}, {_e(source['section'])}: «{_e(source['quote'])}»</blockquote>")
     out.append("</body></html>")
     return "\n".join(out)
 
 
 def export_docx(state: dict, path) -> None:
+    state = privacy.public(state)
     import docx
     from docx.shared import Pt, RGBColor
 
@@ -202,4 +235,9 @@ def export_docx(state: dict, path) -> None:
         for x in decs:
             d.add_paragraph(f"{x['ts']} · {x['conflict_id']} · {x['action']} · {x.get('new_value') or x.get('value') or ''} "
                             f"{x.get('comment') or ''}", style="List Bullet")
+    d.add_heading("Правила и документы-основания", 1)
+    for finding in findings(state):
+        d.add_paragraph(f"{finding['id']}: {finding['rule_applied']} — {finding['basis']}")
+        for source in finding['supporting_sources']:
+            d.add_paragraph(f"{source['file']}, {source['section']}: «{source['quote']}»")
     d.save(str(path))

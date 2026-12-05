@@ -10,6 +10,7 @@ import sqlite3
 import threading
 from datetime import datetime
 from pathlib import Path
+from . import privacy
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS verifications (id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL);
@@ -33,10 +34,43 @@ class Store:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
         self.conn = sqlite3.connect(str(self.path), check_same_thread=False)
+        self.conn.execute("PRAGMA secure_delete=ON")
         self.conn.executescript(SCHEMA)
         if "binding" not in {row[1] for row in self.conn.execute("PRAGMA table_info(decisions)")}:
             self.conn.execute("ALTER TABLE decisions ADD COLUMN binding TEXT")
         self.conn.commit()
+        self._sanitize_legacy_journal()
+
+    def _sanitize_legacy_journal(self):
+        with self.lock, self.conn:
+            for row in self.conn.execute("SELECT id, value, comment, user, target_doc, old_value, new_value, binding, fingerprint, conflict_id FROM decisions").fetchall():
+                ident,*values,old_fingerprint,conflict_id = row
+                from .pipeline import fingerprint as make_fingerprint
+                import re
+                current = self.get("conflicts", "conflict_id", conflict_id) if conflict_id else None
+                safe_fingerprint = old_fingerprint
+                if old_fingerprint and not re.fullmatch(r"[0-9a-f]{64}", old_fingerprint):
+                    cm = {c["claim_id"]:c for c in self.all("claims")}
+                    if current and current.get("fingerprint") == old_fingerprint and current.get("claim_a") in cm:
+                        safe_fingerprint = make_fingerprint(current, cm)
+                        current["fingerprint"] = safe_fingerprint
+                        self.conn.execute("UPDATE conflicts SET fingerprint=?, data=? WHERE conflict_id=?", (safe_fingerprint,_j(current),conflict_id))
+                    else:
+                        safe_fingerprint = privacy.local_digest(["legacy-fingerprint",old_fingerprint])
+                self.conn.execute("UPDATE decisions SET fingerprint=? WHERE id=?",(safe_fingerprint,ident))
+                fields = dict(zip(("value","comment","user","target_doc","old_value","new_value","binding"),values))
+                binding = json.loads(fields.pop("binding")) if fields.get("binding") else None
+                if binding and isinstance(binding.get("context"),list):
+                    binding["context"] = {"hmac":privacy.local_digest(binding["context"])}
+                safe = privacy.public(fields)
+                safe_binding = _j(privacy.public(binding)) if binding else None
+                self.conn.execute("UPDATE decisions SET value=?,comment=?,user=?,target_doc=?,old_value=?,new_value=?,binding=? WHERE id=?",
+                    (*[safe[k] for k in ("value","comment","user","target_doc","old_value","new_value")],safe_binding,ident))
+            for ident,data in self.conn.execute("SELECT id,data FROM edits").fetchall():
+                payload=json.loads(data)
+                safe=privacy.public(payload)
+                if payload.get("local_txt"): safe["local_txt"]=payload["local_txt"]
+                self.conn.execute("UPDATE edits SET data=? WHERE id=?",(_j(safe),ident))
 
     def save_verification(self, data: dict) -> None:
         with self.lock:
@@ -135,6 +169,10 @@ class Store:
                      target_doc: str | None, old_value: str | None, new_value: str | None,
                      span: dict | None = None) -> dict:
         with self.lock, self.conn:
+            safe = privacy.public({"value":value, "comment":comment, "user":user, "old_value":old_value,
+                                   "new_value":new_value, "target_doc":target_doc, "span":span})
+            value,comment,user,old_value,new_value,target_doc,span = (safe[k] for k in
+                ("value","comment","user","old_value","new_value","target_doc","span"))
             ts = _now()
             decision = {"action": action, "value": value, "comment": comment, "new_value": new_value,
                         "target_doc": target_doc, "ts": ts, "span": span}
@@ -177,7 +215,7 @@ class Store:
 
     def add_edit(self, doc_id: str, data: dict) -> None:
         with self.lock:
-            self.conn.execute("INSERT INTO edits (ts, doc_id, data) VALUES (?,?,?)", (_now(), doc_id, _j(data)))
+            self.conn.execute("INSERT INTO edits (ts, doc_id, data) VALUES (?,?,?)", (_now(), doc_id, _j(privacy.public(data) | ({"local_txt":data["local_txt"]} if data.get("local_txt") else {}))))
             self.conn.commit()
 
     def edits(self) -> list[dict]:
@@ -200,8 +238,8 @@ def _context(conflict, docs, claims):
     ]
     roles = [pair_ids.index(cid) if cid and cid in pair_ids else None
              for cid in (conflict.get("winner_claim"), conflict.get("target_claim"))]
-    return [sources, roles, conflict.get("rule_applied"), conflict.get("proposed_value"),
-            conflict.get("expert_required"), conflict.get("needs_confirmation")]
+    return {"hmac": privacy.local_digest([sources, roles, conflict.get("rule_applied"), conflict.get("proposed_value"),
+            conflict.get("expert_required"), conflict.get("needs_confirmation")])}
 
 
 def _bind(conflict, decision, docs, claims):

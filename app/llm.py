@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import urllib.request
 from pathlib import Path
+from . import privacy
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE_DIR = Path(os.environ.get("LLM_CACHE_DIR", ROOT / "cache" / "llm"))
@@ -135,7 +136,7 @@ def _parse_json(text: str) -> dict:
         raise
 
 
-def complete(backend: str, system: str, user: str, timeout: int = 600) -> str:
+def _complete(backend: str, system: str, user: str, timeout: int = 600) -> str:
     if backend == "anthropic":
         import anthropic
         client = anthropic.Anthropic()
@@ -187,17 +188,40 @@ def complete(backend: str, system: str, user: str, timeout: int = 600) -> str:
     raise LLMError(f"Бэкенд {backend} не поддерживает запросы")
 
 
+def complete(backend: str, system: str, user: str, timeout: int = 600) -> str:
+    g = privacy.guard()
+    safe_system, safe_user = g.redact(system), g.redact(user)
+    try:
+        return g.redact(_complete(backend, safe_system, safe_user, timeout))
+    except privacy.PrivacyError:
+        raise
+    except Exception as exc:
+        # Provider errors can echo request bodies or contacts. Never persist their raw text.
+        cause = exc.__cause__
+        code = getattr(exc, "status_code", None) or getattr(cause, "status_code", None) or getattr(cause, "code", None)
+        status = f"HTTP {code}" if isinstance(code, int) else type(exc).__name__
+        raise LLMError(f"Ошибка провайдера ({status}); содержимое скрыто") from None
+
+
 def cached_json(backend: str, kind: str, system: str, user: str, cache_key: str,
                 version: str | None = None) -> tuple[dict, bool]:
+    g = privacy.guard()
+    safe_system, safe_user = g.redact(system), g.redact(user)
+    safe_key = g.redact(cache_key)
+    model = ANTHROPIC_MODEL if backend == "anthropic" else CLI_MODEL if backend == "claude_cli" else os.environ.get("LLM_MODEL", "")
+    identity = json.dumps([safe_key, safe_system, safe_user, model, os.environ.get("LLM_BASE_URL", ""),
+                           hashlib.sha256(g.key).hexdigest()], ensure_ascii=False)
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    path = _cache_path(backend, kind, cache_key, version)
-    if path.exists():
-        return json.loads(path.read_text("utf-8"))["response"], True
-    text = complete(backend, system, user)
-    data = _parse_json(text)
-    path.write_text(json.dumps({"backend": backend, "kind": kind, "prompt_version": version or PROMPT_VERSION,
-                                "response": data}, ensure_ascii=False, indent=1), "utf-8")
-    return data, False
+    path = _cache_path(backend, kind, identity, 'privacy-v1:' + (version or PROMPT_VERSION))
+    hit = path.exists()
+    if hit:
+        data = g.public(json.loads(path.read_text("utf-8"))["response"])
+    else:
+        text = complete(backend, safe_system, safe_user)
+        data = g.public(_parse_json(text))
+        path.write_text(json.dumps({"backend":backend, "kind":kind, "prompt_version":version or PROMPT_VERSION,
+                                    "pseudonymized":True, "response":data}, ensure_ascii=False, indent=1), "utf-8")
+    return g.restore_response(data, user), hit
 
 
 def extract_with_llm(backend: str, doc) -> tuple[list[dict], dict]:

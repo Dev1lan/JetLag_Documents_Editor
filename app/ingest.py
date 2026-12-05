@@ -249,8 +249,45 @@ def load_document(path: Path, doc_id: str) -> Document:
         created_for_testing=str(hdr.get("created_for_testing", "")).lower() in ("true", "yes", "да", "1"),
         text=text, sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(), header=hdr, path=str(path),
     )
+    # Read embedded metadata locally before any model request; never silently skip a parser failure.
+    suffix = path.suffix.lower()
+    try:
+        metadata = {}
+        if suffix == '.docx':
+            import docx
+            props = docx.Document(path).core_properties
+            metadata = {name:getattr(props,name) for name in ('author','last_modified_by','title','subject','comments','keywords')}
+        elif suffix == '.pdf':
+            from pypdf import PdfReader
+            metadata = {str(k).lstrip('/').lower():str(v) for k,v in (PdfReader(path).metadata or {}).items()}
+        elif suffix == '.xlsx':
+            import openpyxl
+            book = openpyxl.load_workbook(path, read_only=True, data_only=True)
+            try:
+                metadata = {'author':book.properties.creator or '', 'last_modified_by':book.properties.lastModifiedBy or '',
+                            'title':book.properties.title or '', 'description':book.properties.description or ''}
+            finally:
+                book.close()
+        if metadata:
+            doc.header['file_metadata'] = metadata
+    except Exception:
+        from .privacy import PrivacyError
+        raise PrivacyError() from None
     doc.fragments = segment(doc, hdr_lines, pages)
     infer_identity(doc, lines[hdr_lines:])
+    if not doc.effective_date:
+        for fr in doc.fragments:
+            if fr.is_header:
+                continue
+            match = re.search(r"(?i)(?:вступа[ею]т\s+в\s+силу|вводится\s+в\s+действие)\s+(?:с\s+)?(\d{2}\.\d{2}\.\d{4}|\d{4}-\d{2}-\d{2})", fr.paragraph)
+            if match:
+                normalized = _norm_date(match.group(1))
+                try:
+                    date.fromisoformat(normalized)
+                except ValueError:
+                    continue
+                doc.effective_date = normalized
+                break
     return doc
 
 
@@ -470,7 +507,11 @@ def resolve_revisions(docs: list[Document], analysis_date: str | None = None) ->
     ad = analysis_date or date.today().isoformat()
     inactive_words = ("заменён", "заменен", "отменён", "отменен", "утратил", "недейств", "superseded", "cancel", "withdrawn")
     for d in docs:
-        if any(w in d.status.lower() for w in inactive_words):
+        successors = [n for n in docs if n is not d and (
+            (d.doc_code and _code_key(n.doc_code) == _code_key(d.doc_code) and _rev_num(n.revision) > _rev_num(d.revision))
+            or (n.supersedes and _code_key(n.supersedes) in (_code_key(d.doc_id), _code_key(f"{d.doc_code} ред. {d.revision}"))))]
+        future_replacement = any((n.effective_date or n.version_date) > ad for n in successors)
+        if any(w in d.status.lower() for w in inactive_words) and not future_replacement:
             d.in_force = False
             d.force_note = f"статус в шапке: «{d.status}»"
         if (d.effective_date or d.version_date) and (d.effective_date or d.version_date) > ad:

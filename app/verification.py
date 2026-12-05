@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from .edits import apply_edits
 from .ingest import load_document
 from .pipeline import run_pipeline
+from . import privacy
 
 
 def digest(text):
@@ -21,7 +22,9 @@ def signature(store, output):
     for edit in store.edits():
         name = edit.get('files', {}).get('txt')
         p = output / (name or '')
-        copies.append((name, digest(p.read_text('utf-8')) if name and p.is_file() else None))
+        local = Path(edit['local_txt']) if edit.get('local_txt') else p
+        copies.append((name, digest(p.read_text('utf-8')) if name and p.is_file() else None,
+                       digest(local.read_text('utf-8')) if local.is_file() else None))
     run = store.last_run() or {}
     payload = [3, docs, decisions, copies, run.get('backend'), run.get('analysis_date'), run.get('reference')]
     return digest(json.dumps(payload, sort_keys=True, ensure_ascii=False))
@@ -57,8 +60,10 @@ def verify(store, output):
                       and e.get('source_sha256') == doc['sha256']]
         if not candidates:
             raise ValueError('Сначала запишите принятые правки в копии документов')
-        p = output / candidates[-1]['files']['txt']
-        if not p.is_file() or p.read_text('utf-8') != expected:
+        public_path = output / candidates[-1]['files']['txt']
+        p = Path(candidates[-1]['local_txt']) if candidates[-1].get('local_txt') else public_path
+        if (not p.is_file() or p.read_text('utf-8') != expected or not public_path.is_file()
+                or public_path.read_text('utf-8') != privacy.guard().redact(expected)):
             raise ValueError('Копия не соответствует текущим решениям. Повторно примените правки')
         texts[doc['doc_id']] = expected
     backend = run.get('backend', 'rules')

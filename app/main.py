@@ -13,7 +13,7 @@ from fastapi import Body, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import llm
+from . import llm, privacy
 from .edits import edit_span, write_outputs
 from .export import export_docx, export_html, export_json
 from .metrics import evaluate
@@ -100,7 +100,7 @@ def analyze(payload: dict = Body(default={})):
     try:
         res = run_pipeline(paths, backend=payload.get("backend") or llm.resolve_backend(None),
                            analysis_date=payload.get("analysis_date") or None, log=lambda *_: None, reference=payload.get("reference"))
-    except (llm.LLMError, ValueError) as e:
+    except (llm.LLMError, ValueError, privacy.PrivacyError) as e:
         raise HTTPException(400, str(e)) from e
     res["run"]["corpus"] = corpus
     store.replace_analysis(res["documents"], res["claims"], res["indicators"], res["conflicts"], res["notes"], res["run"])
@@ -206,6 +206,11 @@ def _enrich(c: dict, cm: dict, dm: dict) -> dict:
             out[k + "_obj"] = {**x, "doc_title": d["title"], "priority_level": d["priority_level"],
                                "doc_type_label": d["doc_type_label"], "version_date": d["version_date"],
                                "doc_in_force": d["in_force"], "filename": d["filename"]}
+    out['supporting_sources'] = []
+    for cid in c.get('supporting_claims', []):
+        if cid in cm:
+            claim = cm[cid]
+            out['supporting_sources'].append({**claim, 'filename':dm[claim['doc_id']]['filename']})
     return out
 
 
@@ -297,9 +302,11 @@ def decide(cid: str, payload: dict = Body(...)):
             od = o.get("decision") or {}
             if o["conflict_id"] == cid or o["status"] != "open":
                 continue
-            if target["claim_id"] in (o["claim_a"], o["claim_b"]) and (
-                    o.get("target_claim") == target["claim_id"] or o.get("expert_required")) and (
-                    o.get("proposed_value") in (None, c.get("proposed_value"), new_value) or target["kind"] == "modality"):
+            if (target["claim_id"] in (o["claim_a"], o["claim_b"])
+                    and o.get("target_claim") == target["claim_id"]
+                    and not o.get("expert_required") and not o.get("needs_confirmation")
+                    and o.get("proposed_value") is not None
+                    and o.get("proposed_value") in (c.get("proposed_value"), new_value)) :
                 store.add_decision(o, action, payload.get("claim_id"), f"та же правка, что в {cid}", "авто",
                                    target["doc_id"], target["value_raw"], new_value, span)
                 siblings.append(o["conflict_id"])
@@ -343,11 +350,11 @@ def apply(payload: dict = Body(default={})):
             continue
         r = write_outputs(dm[doc_id], eds, OUTPUT)
         files = {k: Path(r[k]).name for k in ("txt", "diff", "docx")}
-        store.add_edit(doc_id, {"source_sha256": dm[doc_id].get("sha256"), "files": files, "applied": r["applied"]})
+        store.add_edit(doc_id, {"local_txt": r.get("local_txt"), "source_sha256": dm[doc_id].get("sha256"), "files": files, "applied": r["applied"]})
         results.append({"doc_id": doc_id, "files": files, "applied": r["applied"], "diff": r["diff_text"]})
     if not results:
         raise HTTPException(400, "Нет принятых решений с правками")
-    return {"results": results, "note": "Исходные файлы не изменены; правки записаны в копии (папка output/)."}
+    return privacy.public({"results": results, "note": "Исходные файлы не изменены; публичные копии обезличены (папка output/)."})
 
 
 @app.get("/api/output/{name}")
@@ -360,7 +367,7 @@ def output_file(name: str):
 
 @app.get("/api/journal")
 def journal():
-    return {"decisions": store.decisions(), "edits": store.edits()}
+    return privacy.public({"decisions": store.decisions(), "edits": store.edits()})
 
 
 @app.post("/api/journal/reset")
@@ -375,7 +382,7 @@ def journal_reset():
 def recheck():
     try:
         result = verify(store, OUTPUT)
-    except (ValueError, llm.LLMError) as e:
+    except (ValueError, llm.LLMError, privacy.PrivacyError) as e:
         raise HTTPException(409, str(e)) from e
     store.save_verification(result)
     return {"verification": result, "dashboard": dashboard()}
@@ -499,7 +506,7 @@ def export_journal_csv():
     import csv
     import io
     buf = io.StringIO()
-    rows = store.decisions()
+    rows = privacy.public(store.decisions())
     w = csv.DictWriter(buf, fieldnames=list(rows[0].keys()) if rows else ["id"])
     w.writeheader()
     for r in rows:

@@ -74,7 +74,8 @@ def occurrence(doc, spec, catalog_key, row, chunk_start, text):
             return None  # an ambiguous duplicate needs a valid offset
         offset = offsets[0]
     pos = chunk_start + offset
-    fr = next((f for f in doc.fragments if not f.is_header and f.start <= pos < f.end), None)
+    fr = next((f for f in doc.fragments if not f.is_header and f.start <= pos < f.end), None) or next(
+        (f for f in doc.fragments if not f.is_header and f.start <= pos + quote.find(value) < f.end), None)
     if fr is None:
         return None
     condition = row.get('condition', '')

@@ -33,13 +33,13 @@ def _code_key(s: str) -> str:
 
 
 def links_to(doc_a, doc_b) -> bool:
-    """Документ A явно опирается на документ B (поле basis или упоминание кода B в тексте A)."""
+    """Приоритет задаётся явным полем basis; простое упоминание номера не устанавливает иерархию."""
     if not doc_b.doc_code:
         return False
     kb = _code_key(doc_b.doc_code)
     if doc_a.basis and kb in _code_key(doc_a.basis):
         return True
-    return kb in _code_key(doc_a.text) and doc_a.doc_id != doc_b.doc_id
+    return False
 
 
 def pair_rule(ca, cb, docs: dict, support: dict | None = None) -> tuple[str, object | None, str]:
