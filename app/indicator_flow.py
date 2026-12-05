@@ -2,6 +2,7 @@
 from __future__ import annotations
 import hashlib
 import json
+import os
 import re
 from pydantic import BaseModel, Field, ValidationError
 from . import llm, nlp
@@ -38,6 +39,11 @@ condition_known=true только если область применения �
 Верни {"claims":[{"quote":"...","offset":0,"value_text":"...","condition":"",
 "condition_known":true}]}.
 Показатель:\n'''
+COLLECT_BATCH = COLLECT.replace(
+    'выбранного показателя', 'каждого из перечисленных показателей'
+).replace(
+    'Показатель:\n', 'В каждой записи claims укажи indicator_id из списка ниже.\nПоказатели:\n'
+)
 
 
 def chunks(text: str, limit: int = 12000):
@@ -136,38 +142,53 @@ def occurrence(doc, spec, catalog_key, row, chunk_start, text):
     return c
 
 
-def run(docs, backend):
+def run(docs, backend, collection_batch_size=None):
+    if collection_batch_size is None:
+        configured = os.environ.get("LLM_COLLECTION_BATCH_SIZE", "1")
+        collection_batch_size = int(configured) if configured in {"1", "2", "3", "4"} else 1
+    with llm.request_metrics() as transport:
+        claims, catalog, workflow = _run(docs, backend, max(1, collection_batch_size))
+    workflow["transport"] = transport
+    workflow["collection_batch_size"] = collection_batch_size
+    return claims, catalog, workflow
+
+
+def _run(docs, backend, batch_size):
     specs = {}
     errors = []
     discovery_calls = collection_calls = dropped = 0
+    stopped = False
+    fragments = [(doc, start, text) for doc in docs for start, text in chunks(doc.text)]
     # Finish discovery over the entire corpus BEFORE collecting any occurrences.
-    for doc in docs:
-        for start, text in chunks(doc.text):
-            discovery_calls += 1
-            try:
-                response, _ = llm.cached_json(backend, 'catalog-discover', SYSTEM, DISCOVER + text,
-                                             text, version='catalog-v1')
-                rows = response.get('indicators') if isinstance(response, dict) else None
-                if not isinstance(rows, list):
-                    raise ValueError('Ожидается список indicators')
-                for row in rows:
-                    try:
-                        spec = IndicatorSpec.model_validate(row)
-                        if spec.value_type not in ('numeric', 'enum'):
-                            raise ValueError('Неизвестный тип показателя')
-                        k = key(spec)
-                        if k in specs:
-                            old = specs[k]
-                            for field in ('units', 'aliases', 'enum_values'):
-                                setattr(old, field, sorted(set(getattr(old, field) + getattr(spec, field))))
-                        else:
-                            specs[k] = spec
-                    except (ValidationError, ValueError, TypeError):
-                        dropped += 1
-            except Exception as e:
-                errors.append({'stage':'discovery', 'doc_id':doc.doc_id, 'offset':start, 'error':str(e)[:200]})
+    for doc, start, text in fragments:
+        discovery_calls += 1
+        try:
+            response, _ = llm.cached_json(backend, 'catalog-discover', SYSTEM, DISCOVER + text,
+                                         text, version='catalog-v1')
+            rows = response.get('indicators') if isinstance(response, dict) else None
+            if not isinstance(rows, list):
+                raise ValueError('Ожидается список indicators')
+            for row in rows:
+                try:
+                    spec = IndicatorSpec.model_validate(row)
+                    if spec.value_type not in ('numeric', 'enum'):
+                        raise ValueError('Неизвестный тип показателя')
+                    k = key(spec)
+                    if k in specs:
+                        old = specs[k]
+                        for field in ('units', 'aliases', 'enum_values'):
+                            setattr(old, field, sorted(set(getattr(old, field) + getattr(spec, field))))
+                    else:
+                        specs[k] = spec
+                except (ValidationError, ValueError, TypeError):
+                    dropped += 1
+        except Exception as e:
+            errors.append({'stage':'discovery', 'doc_id':doc.doc_id, 'offset':start, 'error':str(e)[:200]})
+            if isinstance(e, llm.ProviderUnavailable):
+                stopped = True
+                break
     # Consolidate synonyms across discoveries only after all documents have been scanned.
-    if len(specs) > 1:
+    if len(specs) > 1 and not stopped:
         try:
             payload = json.dumps({k:s.model_dump() for k,s in specs.items()}, ensure_ascii=False)
             prompt = ("Объедини только синонимичные показатели ОДНОГО объекта с одной характеристикой и типом. "
@@ -194,30 +215,46 @@ def run(docs, backend):
             specs = merged
         except Exception as e:
             errors.append({'stage':'normalization','error':str(e)[:200]})
+            stopped = isinstance(e, llm.ProviderUnavailable)
     claims = []
     seen = set()
-    for k, spec in specs.items():
-        for doc in docs:
-            for start, text in chunks(doc.text):
-                collection_calls += 1
-                try:
-                    user = COLLECT + spec.model_dump_json() + '\nТекст:\n' + text
-                    response, _ = llm.cached_json(backend, 'catalog-collect', SYSTEM, user, user, version='catalog-v1')
-                    rows = response.get('claims') if isinstance(response, dict) else None
-                    if not isinstance(rows, list):
-                        raise ValueError('Ожидается список claims')
-                    for row in rows:
-                        c = occurrence(doc, spec, k, row, start, text)
-                        if c is None:
-                            dropped += 1
-                            continue
-                        identity = (c.doc_id, c.value_start, c.value_end, k)
-                        if identity not in seen:
-                            seen.add(identity)
-                            claims.append(c)
-                except Exception as e:
-                    errors.append({'stage':'collection','doc_id':doc.doc_id,'indicator':k,'offset':start,'error':str(e)[:200]})
+    keys = list(specs)
+    batches = [keys[i:i + batch_size] for i in range(0, len(keys), batch_size)]
+    jobs = ((doc, start, text, batch) for doc, start, text in fragments for batch in batches)
+    for doc, start, text, batch in jobs:
+        if stopped:
+            break
+        collection_calls += 1
+        try:
+            if len(batch) == 1:
+                prompt = COLLECT + specs[batch[0]].model_dump_json()
+                version = 'catalog-v1'
+            else:
+                prompt = COLLECT_BATCH + json.dumps({k: specs[k].model_dump() for k in batch}, ensure_ascii=False)
+                version = 'catalog-batch-v1'
+            user = prompt + '\nТекст:\n' + text
+            response, _ = llm.cached_json(backend, 'catalog-collect', SYSTEM, user, user, version=version)
+            rows = response.get('claims') if isinstance(response, dict) else None
+            if not isinstance(rows, list):
+                raise ValueError('Ожидается список claims')
+            for row in rows:
+                if not isinstance(row, dict):
+                    dropped += 1
+                    continue
+                k = batch[0] if len(batch) == 1 else row.get('indicator_id')
+                c = occurrence(doc, specs[k], k, row, start, text) if k in batch else None
+                if c is None:
+                    dropped += 1
+                    continue
+                identity = (c.doc_id, c.value_start, c.value_end, k)
+                if identity not in seen:
+                    seen.add(identity)
+                    claims.append(c)
+        except Exception as e:
+            errors.append({'stage':'collection','doc_id':doc.doc_id,'indicators':batch,'offset':start,'error':str(e)[:200]})
+            stopped = isinstance(e, llm.ProviderUnavailable)
     catalog = [{'catalog_key':k, **s.model_dump()} for k,s in specs.items()]
     return claims, catalog, {'discovery_calls':discovery_calls, 'collection_calls':collection_calls,
+                             'collection_calls_unbatched':len(fragments) * len(keys), 'provider_stopped':stopped,
                              'dropped':dropped, 'errors':errors, 'complete':not errors and dropped == 0,
                              'catalog_count':len(catalog), 'mentions':len(claims)}

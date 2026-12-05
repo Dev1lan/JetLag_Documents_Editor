@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from contextlib import nullcontext
 from datetime import date
 from pathlib import Path
 
@@ -111,9 +112,20 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
         c.claim_id = f"CLM-{n:04d}"
 
     enrich_scope(claims)
-    term_checker = llm.make_term_checker(backend)
-    pair_checker = pair_checker or llm.make_pair_checker(backend)
-    res = analyze(claims, {d.doc_id: d for d in docs}, registry, term_checker, pair_checker)
+    if workflow_stats.get("provider_stopped"):
+        term_checker = pair_checker = None
+    else:
+        term_checker = llm.make_term_checker(backend)
+        pair_checker = pair_checker or llm.make_pair_checker(backend)
+    transport = workflow_stats.get("transport")
+    with llm.request_metrics(transport) if transport is not None else nullcontext():
+        res = analyze(claims, {d.doc_id: d for d in docs}, registry, term_checker, pair_checker,
+                      pair_workers=1 if backend == "openai_compat" else 4)
+    if transport and transport["stopped"] and not workflow_stats["provider_stopped"]:
+        workflow_stats["provider_stopped"] = True
+        workflow_stats["complete"] = False
+        workflow_stats["errors"].append({"stage": transport["requests"][-1]["stage"] if transport["requests"] else "comparison",
+                                         "error": "Проверка остановлена после ошибки провайдера ИИ"})
     if reference:
         apply_reference(res, claims, {d.doc_id: d for d in docs}, reference)
     claims = claims + res["pair_claims"]

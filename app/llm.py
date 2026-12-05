@@ -22,7 +22,13 @@ import re
 import shutil
 import subprocess
 import urllib.request
+from contextlib import contextmanager
+from contextvars import ContextVar
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
+from time import monotonic, sleep
+from urllib.error import HTTPError, URLError
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE_DIR = Path(os.environ.get("LLM_CACHE_DIR", ROOT / "cache" / "llm"))
@@ -94,6 +100,37 @@ class LLMError(RuntimeError):
     pass
 
 
+class ProviderUnavailable(LLMError):
+    """The active analysis should stop making external calls."""
+
+
+_request_stats = ContextVar("llm_request_stats", default=None)
+
+
+@contextmanager
+def request_metrics(stats=None):
+    if stats is None:
+        stats = {"requests": [], "cache_hits": 0, "input_tokens": 0, "output_tokens": 0,
+                 "responses_with_usage": 0, "stopped": False}
+    token = _request_stats.set(stats)
+    try:
+        yield stats
+    finally:
+        _request_stats.reset(token)
+
+
+def _retry_delay(value):
+    if not value:
+        return 1.0
+    try:
+        return max(0.0, float(value))
+    except ValueError:
+        try:
+            return max(0.0, (parsedate_to_datetime(value) - datetime.now(timezone.utc)).total_seconds())
+        except (ValueError, TypeError, OverflowError):
+            return 1.0
+
+
 def available_backends() -> dict:
     return {
         "anthropic": bool(os.environ.get("ANTHROPIC_API_KEY")),
@@ -119,7 +156,12 @@ def resolve_backend(requested: str | None = None) -> str:
 
 
 def _cache_path(backend: str, kind: str, payload: str, version: str | None = None) -> Path:
-    h = hashlib.sha256(f"{version or PROMPT_VERSION}|{kind}|{payload}".encode()).hexdigest()[:24]
+    provider = {
+        "openai_compat": (os.environ.get("LLM_BASE_URL"), os.environ.get("LLM_MODEL")),
+        "anthropic": (ANTHROPIC_MODEL,),
+        "claude_cli": (CLI_MODEL,),
+    }.get(backend)
+    h = hashlib.sha256(json.dumps([version or PROMPT_VERSION, kind, provider, payload]).encode()).hexdigest()[:24]
     return CACHE_DIR / f"{kind}-{backend}-{h}.json"
 
 
@@ -178,22 +220,69 @@ def complete(backend: str, system: str, user: str, timeout: int = 600) -> str:
         if os.environ.get("LLM_API_KEY"):
             headers["Authorization"] = f"Bearer {os.environ['LLM_API_KEY']}"
         req = urllib.request.Request(url, data=body, headers=headers)
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                data = json.loads(r.read().decode())
-        except Exception as e:  # noqa: BLE001 — сеть/HTTP/JSON
-            raise LLMError(f"OpenAI-совместимый endpoint: {e}") from e
+        stats = _request_stats.get()
+        for attempt in range(2):
+            started = monotonic()
+            status, retry_after, req_id = None, None, None
+            elapsed = None
+            try:
+                with urllib.request.urlopen(req, timeout=min(timeout, 65)) as r:
+                    status = r.status
+                    req_id = r.headers.get("x-request-id")
+                    data = json.loads(r.read().decode())
+            except HTTPError as exc:
+                elapsed = monotonic() - started
+                status = exc.code
+                retry_after = (exc.headers or {}).get("Retry-After")
+                req_id = (exc.headers or {}).get("x-request-id")
+                delay = _retry_delay(retry_after)
+                exc.close()
+                if attempt == 0 and status == 429 and delay <= 2:
+                    sleep(delay)
+                    continue
+                raise ProviderUnavailable(f"Провайдер ИИ вернул HTTP {status}") from exc
+            except (TimeoutError, URLError, OSError) as exc:
+                raise ProviderUnavailable("Провайдер ИИ недоступен или превысил время ожидания") from exc
+            finally:
+                if stats is not None:
+                    stats["requests"].append({
+                        "status": status, "duration_s": round(elapsed if elapsed is not None else monotonic() - started, 3),
+                        "retry_after_s": _retry_delay(retry_after) if retry_after else None,
+                        "request_id": req_id if req_id and re.fullmatch(r"[a-zA-Z0-9_-]{1,120}", req_id) else None,
+                    })
+            break
+        if stats is not None and isinstance(data.get("usage"), dict):
+            usage = data["usage"]
+            if isinstance(usage.get("prompt_tokens"), int) and isinstance(usage.get("completion_tokens"), int):
+                stats["input_tokens"] += usage["prompt_tokens"]
+                stats["output_tokens"] += usage["completion_tokens"]
+                stats["responses_with_usage"] += 1
         return data["choices"][0]["message"]["content"]
     raise LLMError(f"Бэкенд {backend} не поддерживает запросы")
 
 
 def cached_json(backend: str, kind: str, system: str, user: str, cache_key: str,
                 version: str | None = None) -> tuple[dict, bool]:
+    stats = _request_stats.get()
+    if stats is not None and stats["stopped"]:
+        raise ProviderUnavailable("Запросы к ИИ остановлены после ошибки провайдера")
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     path = _cache_path(backend, kind, cache_key, version)
     if path.exists():
+        if stats is not None:
+            stats["cache_hits"] += 1
         return json.loads(path.read_text("utf-8"))["response"], True
-    text = complete(backend, system, user)
+    previous_requests = len(stats["requests"]) if stats is not None else 0
+    try:
+        text = complete(backend, system, user)
+    except ProviderUnavailable:
+        if stats is not None:
+            stats["stopped"] = True
+        raise
+    finally:
+        if stats is not None:
+            for entry in stats["requests"][previous_requests:]:
+                entry["stage"] = kind
     data = _parse_json(text)
     path.write_text(json.dumps({"backend": backend, "kind": kind, "prompt_version": version or PROMPT_VERSION,
                                 "response": data}, ensure_ascii=False, indent=1), "utf-8")

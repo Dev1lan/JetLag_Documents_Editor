@@ -340,7 +340,7 @@ def _num_text(c: Claim) -> str:
     return m.group(0).strip() if m else "0"
 
 
-def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, pair_checker=None) -> dict:
+def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, pair_checker=None, pair_workers=4) -> dict:
     """Построить каталог и все коллизии. term_checker(a_def, b_def) -> (bool conflict, str note) | None;
     pair_checker(payload) -> dict — вспомогательная проверка пар LLM (app/pairs.py), None — этап выключен."""
     indicators = build_catalog(claims, docs)
@@ -523,7 +523,7 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
 
     pair_claims, pair_log = _citation_stage(docs, registry, indicators, conflicts, len(claims)), []
     if pair_checker is not None:
-        more, pair_log = _pair_stage(claims + pair_claims, docs, indicators, conflicts, compatibles + consistent, pair_checker)
+        more, pair_log = _pair_stage(claims + pair_claims, docs, indicators, conflicts, compatibles + consistent, pair_checker, pair_workers)
         pair_claims += more
 
     # нумерация и ранжирование
@@ -573,14 +573,14 @@ def _citation_stage(docs: dict, registry: dict, indicators: list[dict], conflict
 
 
 def _pair_stage(claims: list[Claim], docs: dict, indicators: list[dict], conflicts: list[dict], notes: list[dict],
-                checker) -> tuple[list[Claim], list[dict]]:
+                checker, workers=4) -> tuple[list[Claim], list[dict]]:
     """Кандидаты пар (код) → LLM → проверка цитат и правило (код). Новые находки добавляются в conflicts."""
     from . import pairs
     frag = {c.claim_id: c.frag_id for c in claims}
     linked = {frozenset({frag.get(x["claim_a"]), frag.get(x["claim_b"])}) for x in conflicts + notes if x.get("claim_b")}
     stmts = pairs.statements(docs, claims)
     flagged = {frag.get(x[k]) for x in conflicts if not x.get("is_info") for k in ("claim_a", "claim_b") if x.get(k)}
-    checked = pairs.run_pair_checks(pairs.candidates(stmts, linked, flagged), docs, checker)
+    checked = pairs.run_pair_checks(pairs.candidates(stmts, linked, flagged), docs, checker, workers=workers)
     n_claim = [len(claims)]
 
     def new_id() -> str:

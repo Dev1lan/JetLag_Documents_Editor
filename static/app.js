@@ -101,6 +101,13 @@ $("#runBtn").addEventListener("click", async () => {
       (errs.length ? `<br><span class="bad-ic">Неполный анализ: ${errs.length} ошибок этапов LLM; сохранены результаты правил.</span>` : "");
     if (r.run.workflow?.mode === "llm_two_pass") {
       $("#runMsg").innerHTML += `<br>Каталог: ${r.run.workflow.catalog_count}; запросов поиска: ${r.run.workflow.discovery_calls}; сбора: ${r.run.workflow.collection_calls}; отклонено непроверенных записей: ${r.run.workflow.dropped}.`;
+      const {transport, provider_stopped: stopped} = r.run.workflow;
+      if (transport?.requests.length || stopped) {
+        const failures = transport?.requests.filter(item => item.status !== 200) || [];
+        const reasons = failures.map(item => `${item.status ? "HTTP " + item.status : "Сбой соединения"} · ${item.duration_s} с`);
+        const tokens = transport?.responses_with_usage ? `Вход: ${transport.input_tokens}; выход: ${transport.output_tokens} токенов по данным провайдера.` : "Провайдер не отчитался о токенах.";
+        $("#runMsg").innerHTML += `<details><summary>Диагностика ИИ</summary>${stopped ? "Запросы остановлены. " : ""}${esc(reasons.join(", "))}<br>${tokens}</details>`;
+      }
     }
     await loadStatus(); await loadDocs();
     toast(complete ? "Анализ завершён" : "Анализ неполный. Проверьте результаты");
