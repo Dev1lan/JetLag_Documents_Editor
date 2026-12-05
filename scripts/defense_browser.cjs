@@ -18,7 +18,8 @@ const luminance = rgb => {
     await page.goto(process.env.DEMO_URL || 'http://127.0.0.1:8767');
     await page.waitForSelector('#corpusSel option',{state:'attached'});
     for(const theme of ['light','dark']) {
-      await page.selectOption('#themeSelect',theme);
+      if(await page.locator('#themeSelect').count()) await page.selectOption('#themeSelect',theme);
+      else if(await page.getAttribute('html','data-theme')!==theme) await page.click('#themeToggle');
       await page.reload();await page.waitForSelector('#corpusSel option',{state:'attached'});
       assert.equal(await page.getAttribute('html','data-theme'),theme);
       const colors = await page.locator('body').evaluate(el=>({fg:getComputedStyle(el).color,bg:getComputedStyle(el).backgroundColor}));
@@ -26,7 +27,9 @@ const luminance = rgb => {
       assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,'Body contrast');
       await page.screenshot({path:path.join(output,theme+'.png'),fullPage:true});
     }
-    await page.emulateMedia({colorScheme:'light'});await page.selectOption('#themeSelect','system');
+    await page.emulateMedia({colorScheme:'light'});
+    if(await page.locator('#themeSelect').count()) await page.selectOption('#themeSelect','system');
+    else {await page.evaluate(()=>localStorage.removeItem('sborshchik.theme'));await page.reload();await page.waitForSelector('#corpusSel option',{state:'attached'});}
     assert.equal(await page.getAttribute('html','data-theme'),'light');
     await page.emulateMedia({colorScheme:'dark'});await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
     const files=fs.readdirSync(path.join(root,'fixtures/demo')).filter(n=>n.endsWith('.txt')).map(n=>path.join(root,'fixtures/demo',n));

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="216" viewBox="0 0 420 216">
+  <style>
+    svg {
+      --paper: #f7f9fb;
+      --edge: #9cabbc;
+      --fold: #eef3f8;
+      --line: #9aa8b8;
+      --red: #f7b3b1;
+      --green: #a5eeb8;
+      --red-line: #a56d70;
+      --green-line: #689777;
+      --blue: #33b9f4;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --paper: #1d2226;
+        --edge: #b7c5d2;
+        --fold: #95a4b3;
+        --line: #8393a2;
+        --red: #cd7d80;
+        --green: #84d18f;
+        --red-line: #8b535c;
+        --green-line: #547f63;
+        --blue: #4cd0ff;
+      }
+    }
+    .sheet { fill: var(--paper); stroke: var(--edge); }
+    .fold { fill: var(--fold); stroke: var(--edge); }
+    .lines { fill: none; stroke: var(--line); stroke-width: 3.5; stroke-linecap: round; }
+    .highlights rect { fill: var(--highlight); }
+    .highlights path { fill: none; stroke: var(--emphasis); stroke-width: 3.5; stroke-linecap: round; }
+    .dots { fill: none; stroke: var(--blue); stroke-width: 2; stroke-dasharray: 0 5; stroke-linecap: round; }
+  </style>
+  <defs>
+    <g id="paper" stroke-width="1.7" stroke-linejoin="round">
+      <path class="sheet" d="M8 0H147l22 22v162a8 8 0 0 1-8 8H8a8 8 0 0 1-8-8V8a8 8 0 0 1 8-8Z"/>
+      <path class="fold" d="M147 0v18a4 4 0 0 0 4 4h18Z"/>
+      <path class="lines" d="M18 31h114m-48 23h67M18 77h109M18 100h47m-47 23h112m-62 23h83m-133 23h124"/>
+    </g>
+    <g id="marks" class="highlights">
+      <rect x="13" y="48.5" width="59" height="11" rx="4"/>
+      <rect x="75" y="94.5" width="78" height="11" rx="4"/>
+      <rect x="13" y="140.5" width="46" height="11" rx="4"/>
+      <path d="M18 54h48m15 46h65M18 146h35"/>
+    </g>
+  </defs>
+  <path class="dots" d="M185 66h47m-47 46h47"/>
+  <use href="#paper" x="14" y="12"/>
+  <use href="#paper" x="237" y="12"/>
+  <use href="#marks" x="14" y="12" style="--highlight: var(--red); --emphasis: var(--red-line)"/>
+  <use href="#marks" x="237" y="12" style="--highlight: var(--green); --emphasis: var(--green-line)"/>
+</svg>

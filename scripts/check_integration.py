@@ -22,6 +22,10 @@ INTEGRATED_FILES={
     'app/coverage.py':'Independent lexical observation of unsupported and malformed measurements.',
     'app/indicator_flow.py':'Reject truncated model values and preserve literal conditions and strict boundaries.',
     'app/ingest.py':'Preserve XLSX cell positions and explicit parameter/value/unit headers.',
+    'static/index.html':'Integrate handoff controls and illustration while retaining ontology markup and scripts.',
+    'static/theme.js':'Use the handoff theme button with persisted preference and accessible state.',
+    'scripts/defense_browser.cjs':'Adapt theme checks to the new button while retaining system-theme and review/copy/recheck acceptance.',
+    'scripts/ontology_browser.cjs':'Adapt theme checks to the new button while retaining ontology source/edit/search/reset acceptance.',
 }
 
 

@@ -4,20 +4,25 @@
   const allowed = ['light', 'dark', 'system'];
   const media = window.matchMedia('(prefers-color-scheme: dark)');
   let selected = 'system';
+  let toggle;
   try { const saved = localStorage.getItem(key); if (allowed.includes(saved)) selected = saved; } catch (_) {}
   const apply = () => {
     const resolved = selected === 'system' ? (media.matches ? 'dark' : 'light') : selected;
     document.documentElement.dataset.theme = resolved;
     document.documentElement.style.colorScheme = resolved;
+    if (toggle) {
+      toggle.setAttribute('aria-pressed', String(resolved === 'dark'));
+      toggle.title = resolved === 'dark' ? 'Переключить на светлую тему' : 'Переключить на тёмную тему';
+      toggle.setAttribute('aria-label', toggle.title);
+    }
   };
   apply();
   media.addEventListener('change', apply);
   document.addEventListener('DOMContentLoaded', () => {
-    const select = document.getElementById('themeSelect');
-    select.value = selected;
-    select.addEventListener('change', () => {
-      if (!allowed.includes(select.value)) return;
-      selected = select.value;
+    toggle = document.getElementById('themeToggle');
+    apply();
+    toggle.addEventListener('click', () => {
+      selected = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
       try { localStorage.setItem(key, selected); } catch (_) {}
       apply();
     });
