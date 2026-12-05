@@ -32,6 +32,10 @@ BOUND_MAX_RE = re.compile(r"(?<![А-Яа-яЁё])(?:не\s+(?:\w+\s+){0,2}(?:б�
 TARGET_RE = re.compile(r"(?:довести|доводить|доведено|дозаправить|заправить|зарядить|подкачать|накачать|затянуть|"
                        r"нагреть|охладить|поднять|снизить|установить)(?:\s+[\w«»№-]+){0,5}\s+до\s*$", re.I)
 BOUND_MIN_RE = re.compile(r"(?<![А-Яа-яЁё])(?:не\s+(?:\w+\s+){0,2}(?:менее|меньше|ниже)|не\s+менее|не\s+ниже|не\s+меньше|минимум|мин\.|(?<![А-Яа-яЁё])от|свыше|(?<!не\s)более|(?<!не\s)(?:выше|больше|превыша\w*)|не\s+чаще(?:\s+\S+){0,3}\s+раз\w*\s+в|≥|>=?)\s*$", re.I)
+# Preserve source offsets while recognising English bounds and ranges.
+BOUND_MAX_RE = re.compile(BOUND_MAX_RE.pattern + r"|\b(?:no\s+(?:more|greater|higher)\s+than|not\s+(?:more|greater|higher)\s+than|not\s+exceed(?:ing)?|not\s+exceed\s+|at\s+most|within|up\s+to|maximum(?:\s+of)?|less\s+than|below)\s*$", re.I)
+BOUND_MIN_RE = re.compile(BOUND_MIN_RE.pattern + r"|\b(?:no\s+(?:less|lower)\s+than|not\s+(?:less|lower)\s+than|at\s+least|minimum(?:\s+of)?|more\s+than|above)\s*$", re.I)
+RANGE_SEP_RE = re.compile(r"\s*(?:\.\.\.|…|–|-|—|до|to\b|and\b)\s*", re.I)
 SUPERSESSION_RE = re.compile(r"замен\w*|взамен|отмен\w*|утрат\w*\s+сил|вместо|предыдущ\w+\s+редакц", re.I)
 
 
@@ -155,6 +159,9 @@ def _modality_match(text: str):
 
 
 def detect_modality(text: str) -> str:
+    from .english import is_english, modality
+    if is_english(text):
+        return modality(text)
     for name, rx in MODALITY_PATTERNS:
         if rx.search(text):
             return name
@@ -515,11 +522,17 @@ PERIOD_PREFIX_RE = re.compile(r"(?:(?:(?:один|одного|1)\s+)?раз(?:�
 
 def _numbers(sent: str) -> list[_Num]:
     found = []
-    for m in NUM_RE.finditer(sent):
+    from .english import is_english
+    english_numbers = is_english(sent)
+    number_re = re.compile(r"(?<![\w.,/\-])([+−-]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?))(?![\w.,])") if english_numbers else NUM_RE
+    for m in number_re.finditer(sent):
         pm = PERIOD_PREFIX_RE.search(sent[max(0, m.start() - 30):m.start()])
         prefix = m.start() - (len(sent[max(0, m.start() - 30):m.start()]) - pm.start()) if pm else None
-        found.append(_Num(m.start(), m.end(), m.group(1), prefix=prefix))
-    for m in SIGNED_RE.finditer(sent):
+        number = m.group(1)
+        if english_numbers and re.fullmatch(r"[+−-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?", number):
+            number = number.replace(',', '')
+        found.append(_Num(m.start(), m.end(), number, prefix=prefix))
+    for m in ([] if english_numbers else SIGNED_RE.finditer(sent)):
         found.append(_Num(m.start(), m.end(), m.group(1)))
     for m in WORD_NUM_RE.finditer(sent):
         u = units.match_unit(sent[m.end():].lstrip())
@@ -602,7 +615,7 @@ def find_values(sent: str) -> list[dict]:
             uend = post.end()
         elif num2 is not None:
             bound = "range"
-            fm = re.search(r"(?:от)\s*$", left)
+            fm = re.search(r"(?:от|from|between)\s*$", left)
             if fm:
                 bstart = a - (len(left) - fm.start())
         elif bm and (not bn or bm.start() <= bn.start()) and not TARGET_RE.search(left):
@@ -774,6 +787,10 @@ def extract_fragment(doc: Document, fr: Fragment, registry: dict) -> list[Claim]
                              condition="упоминание в контексте замены/отмены редакции" if supersession else "",
                              condition_key=["__supersession__"] if supersession else [],
                              confidence=round(0.85 * best[0], 2), **common))
+
+    from .english import extract_english, is_english
+    if is_english(s):
+        return out + extract_english(doc, fr)
 
     # 3) числовые параметры
     cspans = condition_spans(s)

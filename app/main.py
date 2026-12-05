@@ -33,7 +33,8 @@ WORK = Path(os.environ.get("SBORSHCHIK_WORKSPACE", ROOT / "workspace"))
 OUTPUT = WORK / "output"
 UPLOADS = WORK / "uploads"
 GT_PATH = ROOT / "data" / "ground_truth.json"
-CORPORA = {"synthetic": ROOT / "data" / "synthetic", "open": ROOT / "data" / "open"}
+CORPORA = {"synthetic": ROOT / "data" / "synthetic", "open": ROOT / "data" / "open",
+           "English-demo": ROOT / "data" / "english" / "demo", "EASA-ATR72": ROOT / "data" / "english" / "easa"}
 UPLOAD_METADATA = ".corpus.json"
 UPLOAD_TIMEZONE = timezone(timedelta(hours=3), "MSK")
 CORPUS_NAME_LIMIT = 120
@@ -358,6 +359,10 @@ def conflicts(type: str | None = None, severity: str | None = None, status: str 
 # ------------------------------------------------------------------ решения и правки
 
 def _value_text(w: dict, l: dict) -> str:
+    from .english import numeric_replacement, enum_replacement
+    rendered = numeric_replacement(w, l) or enum_replacement(w, l)
+    if rendered is not None:
+        return rendered
     if w["kind"] != "numeric":
         return w["value_raw"]
     q = w["quote"]
@@ -408,6 +413,10 @@ def _decide(cid, payload):
         target = cm.get(other)
         if target is None or target.get("source") in ("registry", "reference-bank"):
             raise HTTPException(400, "Это утверждение нельзя править (запись реестра)")
+        from .english import language, enum_replacement
+        if winner["kind"] in ("modality", "term", "enum") and language(winner["quote"]) != language(target["quote"]):
+            if winner["kind"] != "enum" or enum_replacement(winner,target) is None:
+                raise HTTPException(400, "Для разных языков укажите правку на языке документа через «Изменить»")
         new_value = winner["quote"] if target["kind"] == "modality" else _value_text(winner, target)
     elif action == "edit":
         new_value = (payload.get("value") or "").strip()

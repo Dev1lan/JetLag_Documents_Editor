@@ -1039,6 +1039,13 @@ def _mk_conflict(a: Claim, b: Claim | None, ctype: str, group: str, docs: dict, 
         conf = min(0.95, conf + 0.15)
     if "LLM: нет противоречия" in note:
         conf *= 0.7
+    # Cross-language prose/unknown enums require human wording, even when the source has priority.
+    if winner is not None and loser is not None and winner.kind in ("modality", "term", "enum"):
+        from .english import language, enum_replacement
+        if language(winner.quote) != language(loser.quote) and (
+                winner.kind != "enum" or enum_replacement(winner, loser) is None):
+            rule, winner, loser = "expert_required", None, None
+            explanation += " Для правки между языками требуется согласовать формулировку на языке документа."
     proposal, new_value = "", None
     ocr = ctype in ("numeric", "date_term", "unit", "internal") and ocr_suspect(a, b)
     if ocr:
@@ -1134,6 +1141,10 @@ def _comparison_text(a: Claim, b: Claim | None, ctype: str, note: str = "") -> s
 
 def winner_value_text(w: Claim, l: Claim) -> str:
     """Текст замены для проигравшего утверждения: значение победителя (с ограничением, если оно есть)."""
+    from .english import numeric_replacement, enum_replacement
+    rendered = numeric_replacement(w, l) or enum_replacement(w, l)
+    if rendered is not None:
+        return rendered
     if w.kind != "numeric":
         return w.value_raw
     import re

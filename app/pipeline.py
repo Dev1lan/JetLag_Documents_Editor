@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 import os
 import re
 import time
@@ -144,9 +145,8 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
     claims = claims + link_claims
     lang = {}
     for d in docs:
-        letters = re.findall(r"[A-Za-zА-Яа-яЁё]", d.text)
-        cyr = sum(1 for ch in letters if re.match(r"[А-Яа-яЁё]", ch))
-        lang[d.doc_id] = "ru" if not letters or cyr / len(letters) >= 0.5 else "en"
+        from .english import language
+        lang[d.doc_id] = language('\n'.join(f.text for f in d.fragments if not f.is_header))
         for c in claims:
             if c.doc_id == d.doc_id:
                 c.in_force = d.in_force
@@ -223,10 +223,12 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
         m["retrieved"] = d.header.get("retrieved", "")
         m["n_claims"] = sum(1 for c in claims if c.doc_id == d.doc_id)
         m["language"] = lang.get(d.doc_id, "ru")
+        m["fragment_languages"] = dict(Counter(
+            language(f.text) for f in d.fragments if not f.is_header))
         m["needs_manual_review"] = d.doc_id in review_reasons
         m["warning"] = review_reasons.get(d.doc_id) or (
-            "Документ не на русском языке: детерминированные правила извлекают из него только номера "
-                   "документов; для показателей используйте LLM-бэкенд." if m["language"] != "ru" else "")
+            "Английский или смешанный текст: проверьте полноту извлечения, условия и применимость требований."
+            if m["language"] in ("en", "mixed") else "")
         doc_dicts.append(m)
     for n in res["compatible"]:
         n["kind"] = "compatible"
