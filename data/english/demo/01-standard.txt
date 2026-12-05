@@ -1,0 +1,7 @@
+title: Pump P-1 standard
+doc_type: standard
+created_for_testing: true
+
+1.1 Operating pressure of pump P-1 modification A shall not exceed 5 MPa.
+1.2 Inspection interval of pump P-1 modification A is 12 months.
+1.3 Mass of pump P-1 is 1 kg.

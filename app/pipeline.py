@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
+import os
 import re
 import time
 from contextlib import nullcontext
@@ -10,7 +12,8 @@ from pathlib import Path
 
 from . import llm, privacy
 from . import indicator_flow
-from .reference import enrich_scope, apply_reference
+from .coverage import observed_coverage, review_tasks
+from .reference import enrich_scope, apply_reference, attach_bank
 from .detect import analyze
 from .extract import build_registry, extract_document
 from .extract import Claim
@@ -60,7 +63,8 @@ def fingerprint(c: dict, claims: dict) -> str:
 
 def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str | None = None,
                  registry_extra: list[dict] | None = None, log=print, pair_checker=None, reference: dict | None = None,
-                 documents_override: list[Document] | None = None, unreadable_files: list[dict] | None = None) -> dict:
+                 documents_override: list[Document] | None = None, unreadable_files: list[dict] | None = None,
+                 confirmed_references: list[dict] | None = None, additional_review: list[dict] | None = None) -> dict:
     """pair_checker — подмена проверки пар LLM (для тестов); по умолчанию берётся из бэкенда."""
     t0 = time.time()
     analysis_date = analysis_date or date.today().isoformat()
@@ -107,8 +111,8 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
         covered = {(c.doc_id, c.value_start, c.value_end) for c in got}
         claims = [c for c in rule_claims if (c.doc_id, c.value_start, c.value_end) not in covered] + got
         llm_stats = {"workflow": workflow_stats}
-    manual_review = unreadable + [
-        {"doc_id": d.doc_id, "filename": d.filename,
+    manual_review = unreadable + list(additional_review or []) + [
+        {"doc_id": d.doc_id, "filename": d.filename, "location": "Все страницы" if Path(d.filename).suffix.lower() == ".pdf" else "",
          "reason": "В PDF не извлечён текст. Нужна копия с текстовым слоем или ручная сверка."
                    if Path(d.filename).suffix.lower() == ".pdf"
                    else "В документе не извлечён текст. Проверьте исходный файл вручную."}
@@ -142,17 +146,17 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
     claims = claims + link_claims
     lang = {}
     for d in docs:
-        letters = re.findall(r"[A-Za-zА-Яа-яЁё]", d.text)
-        cyr = sum(1 for ch in letters if re.match(r"[А-Яа-яЁё]", ch))
-        lang[d.doc_id] = "ru" if not letters or cyr / len(letters) >= 0.5 else "en"
+        from .english import language
+        lang[d.doc_id] = language('\n'.join(f.text for f in d.fragments if not f.is_header))
         for c in claims:
             if c.doc_id == d.doc_id:
                 c.in_force = d.in_force
+    enrich_scope(claims)
+    bank = attach_bank(docs, claims, confirmed_references or [], analysis_date) if not reference else []
     claims.sort(key=lambda c: (c.doc_id, c.quote_start, c.value_start))
     for n, c in enumerate(claims, 1):
         c.claim_id = f"CLM-{n:04d}"
 
-    enrich_scope(claims)
     if workflow_stats.get("provider_stopped"):
         term_checker = pair_checker = None
     else:
@@ -169,7 +173,11 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
                                          "error": "Проверка остановлена после ошибки провайдера ИИ"})
     if reference:
         apply_reference(res, claims, {d.doc_id: d for d in docs}, reference)
+    for selected in bank:
+        apply_reference(res, claims, {d.doc_id: d for d in docs}, selected)
     claims = claims + res["pair_claims"]
+    workflow_stats["coverage"] = observed_coverage(docs, claims)
+    manual_review.extend(review_tasks(workflow_stats["coverage"]))
     covered_docs = {c.doc_id for c in claims if c.in_force}
     manual_review.extend(
         {"doc_id": d.doc_id, "filename": d.filename,
@@ -195,8 +203,10 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
                 "max_severity":None, "warning":"Упоминания не подтверждены; требуется проверка"})
     workflow_stats = privacy.public(workflow_stats)
     run = {
+        "model": os.environ.get("LLM_MODEL") if backend == "openai_compat" else None,
         "privacy": privacy_report,
-        "reference": reference, "backend": backend, "requested_backend": requested_backend,
+        "reference": reference, "bank_reference_ids": [entry["id"] for entry in confirmed_references or []],
+        "backend": backend, "requested_backend": requested_backend,
         "analysis_date": analysis_date, "n_docs": len(docs), "n_claims": len(claims),
         "n_indicators": len(res["indicators"]), "n_conflicts": len(res["conflicts"]),
         "workflow": workflow_stats, "discovered_catalog": discovered_catalog, "llm_stats": llm_stats, "llm_pairs": res["pair_checks"], "duration_s": round(time.time() - t0, 2),
@@ -210,14 +220,18 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
         m["title"] = g.redact(m["title"])
         m["text"] = d.text
         m["path"] = d.path
+        m["reference_only"] = any(c.source == "reference-bank" and c.doc_id == d.doc_id for c in claims)
+        m["revision_end"] = d.revision_end
         m["_file_metadata"] = d.header.get("file_metadata", {})
         m["retrieved"] = d.header.get("retrieved", "")
         m["n_claims"] = sum(1 for c in claims if c.doc_id == d.doc_id)
-        m["language"] = lang[d.doc_id]
+        m["language"] = lang.get(d.doc_id, "ru")
+        m["fragment_languages"] = dict(Counter(
+            language(f.text) for f in d.fragments if not f.is_header))
         m["needs_manual_review"] = d.doc_id in review_reasons
         m["warning"] = review_reasons.get(d.doc_id) or (
-            "Документ не на русском языке: детерминированные правила извлекают из него только номера "
-            "документов; для показателей используйте LLM-бэкенд." if lang[d.doc_id] != "ru" else "")
+            "Английский или смешанный текст: проверьте полноту извлечения, условия и применимость требований."
+            if m["language"] in ("en", "mixed") else "")
         doc_dicts.append(m)
     for n in res["compatible"]:
         n["kind"] = "compatible"

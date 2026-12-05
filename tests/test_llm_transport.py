@@ -100,7 +100,7 @@ def test_batched_collection_matches_single_indicator_requests(tmp_path, monkeypa
         if kind == "catalog-normalize":
             return {"groups": [[key] for key in json.loads(user.partition("\n")[2])]}, False
         prompt, text = user.split("\nТекст:\n", 1)
-        if version == "catalog-batch-v1":
+        if version == indicator_flow.COLLECT_BATCH_VERSION:
             specs = json.loads(prompt.rsplit("Показатели:\n", 1)[1])
         else:
             specs = {"single": json.loads(prompt.rsplit("Показатель:\n", 1)[1])}
