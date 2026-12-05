@@ -1,0 +1,6822 @@
+{
+  "values": [
+    {
+      "id": "values-06-control",
+      "indicator": "Температура",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.1",
+          "text": "Температура жидкости в баке КВ-06Б — 55 °C."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.1",
+          "text": "Температура жидкости в баке КВ-06Б — 55 °C."
+        }
+      ]
+    },
+    {
+      "id": "values-05-conflict",
+      "indicator": "Давление",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.2",
+          "text": "Давление газа в ресивере КВ-05А — 6 МПа."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.2",
+          "text": "Давление газа в ресивере КВ-05А — 7 МПа."
+        }
+      ]
+    },
+    {
+      "id": "values-19-control",
+      "indicator": "Интервал контроля",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.3",
+          "text": "Интервал контроля узла КВ-19Б — 48 месяцев."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.3",
+          "text": "Интервал контроля узла КВ-19Б — 48 месяцев."
+        }
+      ]
+    },
+    {
+      "id": "values-04-control",
+      "indicator": "Масса",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.4",
+          "text": "Масса насоса КВ-04Б — 13 кг."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.4",
+          "text": "Масса насоса КВ-04Б — 13 кг."
+        }
+      ]
+    },
+    {
+      "id": "values-07-control",
+      "indicator": "Объём",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.5",
+          "text": "Объём резервуара КВ-07Б — 16 л."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.5",
+          "text": "Объём резервуара КВ-07Б — 16 л."
+        }
+      ]
+    },
+    {
+      "id": "values-01-conflict",
+      "indicator": "Радиальный зазор",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.6",
+          "text": "Радиальный зазор ротора КВ-01А — 0,5 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.6",
+          "text": "Радиальный зазор ротора КВ-01А — 0,7 мм."
+        }
+      ]
+    },
+    {
+      "id": "values-18-control",
+      "indicator": "Длительность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.7",
+          "text": "Продолжительность прогрева нагревателя КВ-18Б — 14 мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.7",
+          "text": "Продолжительность прогрева нагревателя КВ-18Б — 14 мин."
+        }
+      ]
+    },
+    {
+      "id": "values-03-control",
+      "indicator": "Длина",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.8",
+          "text": "Длина трубки КВ-03Б — 1400 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.8",
+          "text": "Длина трубки КВ-03Б — 1400 мм."
+        }
+      ]
+    },
+    {
+      "id": "values-04-conflict",
+      "indicator": "Масса",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.9",
+          "text": "Масса насоса КВ-04А — 9 кг."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.9",
+          "text": "Масса насоса КВ-04А — 11 кг."
+        }
+      ]
+    },
+    {
+      "id": "values-17-control",
+      "indicator": "Угол",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.10",
+          "text": "Угол поворота рукоятки КВ-17Б — 30 °."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.10",
+          "text": "Угол поворота рукоятки КВ-17Б — 30 °."
+        }
+      ]
+    },
+    {
+      "id": "values-10-control",
+      "indicator": "Усилие",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.11",
+          "text": "Усилие сжатия пружины КВ-10Б — 700 Н."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.11",
+          "text": "Усилие сжатия пружины КВ-10Б — 700 Н."
+        }
+      ]
+    },
+    {
+      "id": "values-15-conflict",
+      "indicator": "Сила тока",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.12",
+          "text": "Сила тока модуля КВ-15А — 5 А."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.12",
+          "text": "Сила тока модуля КВ-15А — 6 А."
+        }
+      ]
+    },
+    {
+      "id": "values-02-conflict",
+      "indicator": "Диаметр",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.13",
+          "text": "Диаметр штока КВ-02А — 40 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.13",
+          "text": "Диаметр штока КВ-02А — 45 мм."
+        }
+      ]
+    },
+    {
+      "id": "values-13-control",
+      "indicator": "Частота вращения",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.14",
+          "text": "Частота вращения ротора КВ-13Б — 1100 об/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.14",
+          "text": "Частота вращения ротора КВ-13Б — 1100 об/мин."
+        }
+      ]
+    },
+    {
+      "id": "values-02-control",
+      "indicator": "Диаметр",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.15",
+          "text": "Диаметр штока КВ-02Б — 50 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.15",
+          "text": "Диаметр штока КВ-02Б — 50 мм."
+        }
+      ]
+    },
+    {
+      "id": "values-10-conflict",
+      "indicator": "Усилие",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.16",
+          "text": "Усилие сжатия пружины КВ-10А — 500 Н."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.16",
+          "text": "Усилие сжатия пружины КВ-10А — 600 Н."
+        }
+      ]
+    },
+    {
+      "id": "values-14-control",
+      "indicator": "Напряжение",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.17",
+          "text": "Напряжение питания блока КВ-14Б — 36 В."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.17",
+          "text": "Напряжение питания блока КВ-14Б — 36 В."
+        }
+      ]
+    },
+    {
+      "id": "values-09-conflict",
+      "indicator": "Мощность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.18",
+          "text": "Мощность двигателя КВ-09А — 4 кВт."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.18",
+          "text": "Мощность двигателя КВ-09А — 5 кВт."
+        }
+      ]
+    },
+    {
+      "id": "values-07-conflict",
+      "indicator": "Объём",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.19",
+          "text": "Объём резервуара КВ-07А — 12 л."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.19",
+          "text": "Объём резервуара КВ-07А — 14 л."
+        }
+      ]
+    },
+    {
+      "id": "values-20-control",
+      "indicator": "Число циклов",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.20",
+          "text": "Число циклов привода КВ-20Б — 340 циклов."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.20",
+          "text": "Число циклов привода КВ-20Б — 340 циклов."
+        }
+      ]
+    },
+    {
+      "id": "values-11-control",
+      "indicator": "Момент затяжки",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.21",
+          "text": "Момент затяжки болта КВ-11Б — 35 Н·м."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.21",
+          "text": "Момент затяжки болта КВ-11Б — 35 Н·м."
+        }
+      ]
+    },
+    {
+      "id": "values-12-control",
+      "indicator": "Скорость",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.22",
+          "text": "Скорость перемещения каретки КВ-12Б — 25,2 км/ч."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.22",
+          "text": "Скорость перемещения каретки КВ-12Б — 25,2 км/ч."
+        }
+      ]
+    },
+    {
+      "id": "values-06-conflict",
+      "indicator": "Температура",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.23",
+          "text": "Температура жидкости в баке КВ-06А — 45 °C."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.23",
+          "text": "Температура жидкости в баке КВ-06А — 50 °C."
+        }
+      ]
+    },
+    {
+      "id": "values-15-control",
+      "indicator": "Сила тока",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.24",
+          "text": "Сила тока модуля КВ-15Б — 7 А."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.24",
+          "text": "Сила тока модуля КВ-15Б — 7 А."
+        }
+      ]
+    },
+    {
+      "id": "values-17-conflict",
+      "indicator": "Угол",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.25",
+          "text": "Угол поворота рукоятки КВ-17А — 20 °."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.25",
+          "text": "Угол поворота рукоятки КВ-17А — 25 °."
+        }
+      ]
+    },
+    {
+      "id": "values-16-conflict",
+      "indicator": "Доля примеси",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.26",
+          "text": "Доля примеси в смеси КВ-16А — 0,02 %."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.26",
+          "text": "Доля примеси в смеси КВ-16А — 0,03 %."
+        }
+      ]
+    },
+    {
+      "id": "values-16-control",
+      "indicator": "Доля примеси",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.27",
+          "text": "Доля примеси в смеси КВ-16Б — 0,04 %."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.27",
+          "text": "Доля примеси в смеси КВ-16Б — 0,04 %."
+        }
+      ]
+    },
+    {
+      "id": "values-05-control",
+      "indicator": "Давление",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.28",
+          "text": "Давление газа в ресивере КВ-05Б — 8 МПа."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.28",
+          "text": "Давление газа в ресивере КВ-05Б — 8 МПа."
+        }
+      ]
+    },
+    {
+      "id": "values-14-conflict",
+      "indicator": "Напряжение",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.29",
+          "text": "Напряжение питания блока КВ-14А — 28 В."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.29",
+          "text": "Напряжение питания блока КВ-14А — 32 В."
+        }
+      ]
+    },
+    {
+      "id": "values-19-conflict",
+      "indicator": "Интервал контроля",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.30",
+          "text": "Интервал контроля узла КВ-19А — 24 месяцев."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.30",
+          "text": "Интервал контроля узла КВ-19А — 36 месяцев."
+        }
+      ]
+    },
+    {
+      "id": "values-08-conflict",
+      "indicator": "Расход",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.31",
+          "text": "Расход масла насоса КВ-08А — 3 л/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.31",
+          "text": "Расход масла насоса КВ-08А — 4 л/мин."
+        }
+      ]
+    },
+    {
+      "id": "values-01-control",
+      "indicator": "Радиальный зазор",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.32",
+          "text": "Радиальный зазор ротора КВ-01Б — 0,9 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.32",
+          "text": "Радиальный зазор ротора КВ-01Б — 0,9 мм."
+        }
+      ]
+    },
+    {
+      "id": "values-08-control",
+      "indicator": "Расход",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.33",
+          "text": "Расход масла насоса КВ-08Б — 5 л/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.33",
+          "text": "Расход масла насоса КВ-08Б — 5 л/мин."
+        }
+      ]
+    },
+    {
+      "id": "values-13-conflict",
+      "indicator": "Частота вращения",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.34",
+          "text": "Частота вращения ротора КВ-13А — 900 об/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.34",
+          "text": "Частота вращения ротора КВ-13А — 1000 об/мин."
+        }
+      ]
+    },
+    {
+      "id": "values-12-conflict",
+      "indicator": "Скорость",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.35",
+          "text": "Скорость перемещения каретки КВ-12А — 18 км/ч."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.35",
+          "text": "Скорость перемещения каретки КВ-12А — 21,6 км/ч."
+        }
+      ]
+    },
+    {
+      "id": "values-18-conflict",
+      "indicator": "Длительность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.36",
+          "text": "Продолжительность прогрева нагревателя КВ-18А — 10 мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.36",
+          "text": "Продолжительность прогрева нагревателя КВ-18А — 12 мин."
+        }
+      ]
+    },
+    {
+      "id": "values-11-conflict",
+      "indicator": "Момент затяжки",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.37",
+          "text": "Момент затяжки болта КВ-11А — 25 Н·м."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.37",
+          "text": "Момент затяжки болта КВ-11А — 30 Н·м."
+        }
+      ]
+    },
+    {
+      "id": "values-09-control",
+      "indicator": "Мощность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.38",
+          "text": "Мощность двигателя КВ-09Б — 6 кВт."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.38",
+          "text": "Мощность двигателя КВ-09Б — 6 кВт."
+        }
+      ]
+    },
+    {
+      "id": "values-03-conflict",
+      "indicator": "Длина",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.39",
+          "text": "Длина трубки КВ-03А — 1200 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.39",
+          "text": "Длина трубки КВ-03А — 1300 мм."
+        }
+      ]
+    },
+    {
+      "id": "values-20-conflict",
+      "indicator": "Число циклов",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.40",
+          "text": "Число циклов привода КВ-20А — 300 циклов."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.40",
+          "text": "Число циклов привода КВ-20А — 320 циклов."
+        }
+      ]
+    }
+  ],
+  "decimals": [
+    {
+      "id": "decimals-15-control",
+      "indicator": "Сила тока",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.1",
+          "text": "Сила тока модуля КВ-15Б — 7,1 А."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.1",
+          "text": "Сила тока модуля КВ-15Б — 7.1 А."
+        }
+      ]
+    },
+    {
+      "id": "decimals-08-control",
+      "indicator": "Расход",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.2",
+          "text": "Расход масла насоса КВ-08Б — 5,1 л/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.2",
+          "text": "Расход масла насоса КВ-08Б — 5.1 л/мин."
+        }
+      ]
+    },
+    {
+      "id": "decimals-17-conflict",
+      "indicator": "Угол",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.3",
+          "text": "Угол поворота рукоятки КВ-17А — 20,5 °."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.3",
+          "text": "Угол поворота рукоятки КВ-17А — 21 °."
+        }
+      ]
+    },
+    {
+      "id": "decimals-06-control",
+      "indicator": "Температура",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.4",
+          "text": "Температура жидкости в баке КВ-06Б — 55,5 °C."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.4",
+          "text": "Температура жидкости в баке КВ-06Б — 55.5 °C."
+        }
+      ]
+    },
+    {
+      "id": "decimals-16-control",
+      "indicator": "Доля примеси",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.5",
+          "text": "Доля примеси в смеси КВ-16Б — 0,041 %."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.5",
+          "text": "Доля примеси в смеси КВ-16Б — 0.041 %."
+        }
+      ]
+    },
+    {
+      "id": "decimals-12-conflict",
+      "indicator": "Скорость",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.6",
+          "text": "Скорость перемещения каретки КВ-12А — 18,36 км/ч."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.6",
+          "text": "Скорость перемещения каретки КВ-12А — 18.72 км/ч."
+        }
+      ]
+    },
+    {
+      "id": "decimals-16-conflict",
+      "indicator": "Доля примеси",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.7",
+          "text": "Доля примеси в смеси КВ-16А — 0,021 %."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.7",
+          "text": "Доля примеси в смеси КВ-16А — 0.022 %."
+        }
+      ]
+    },
+    {
+      "id": "decimals-05-conflict",
+      "indicator": "Давление",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.8",
+          "text": "Давление газа в ресивере КВ-05А — 6,1 МПа."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.8",
+          "text": "Давление газа в ресивере КВ-05А — 6.2 МПа."
+        }
+      ]
+    },
+    {
+      "id": "decimals-18-control",
+      "indicator": "Длительность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.9",
+          "text": "Продолжительность прогрева нагревателя КВ-18Б — 14,2 мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.9",
+          "text": "Продолжительность прогрева нагревателя КВ-18Б — 14.2 мин."
+        }
+      ]
+    },
+    {
+      "id": "decimals-14-conflict",
+      "indicator": "Напряжение",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.10",
+          "text": "Напряжение питания блока КВ-14А — 28,4 В."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.10",
+          "text": "Напряжение питания блока КВ-14А — 28.8 В."
+        }
+      ]
+    },
+    {
+      "id": "decimals-19-conflict",
+      "indicator": "Интервал контроля",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.11",
+          "text": "Интервал контроля узла КВ-19А — 25,2 месяцев."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.11",
+          "text": "Интервал контроля узла КВ-19А — 26.4 месяцев."
+        }
+      ]
+    },
+    {
+      "id": "decimals-15-conflict",
+      "indicator": "Сила тока",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.12",
+          "text": "Сила тока модуля КВ-15А — 5,1 А."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.12",
+          "text": "Сила тока модуля КВ-15А — 5.2 А."
+        }
+      ]
+    },
+    {
+      "id": "decimals-09-conflict",
+      "indicator": "Мощность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.13",
+          "text": "Мощность двигателя КВ-09А — 4,1 кВт."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.13",
+          "text": "Мощность двигателя КВ-09А — 4.2 кВт."
+        }
+      ]
+    },
+    {
+      "id": "decimals-08-conflict",
+      "indicator": "Расход",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.14",
+          "text": "Расход масла насоса КВ-08А — 3,1 л/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.14",
+          "text": "Расход масла насоса КВ-08А — 3.2 л/мин."
+        }
+      ]
+    },
+    {
+      "id": "decimals-02-control",
+      "indicator": "Диаметр",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.15",
+          "text": "Диаметр штока КВ-02Б — 50,5 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.15",
+          "text": "Диаметр штока КВ-02Б — 50.5 мм."
+        }
+      ]
+    },
+    {
+      "id": "decimals-13-conflict",
+      "indicator": "Частота вращения",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.16",
+          "text": "Частота вращения ротора КВ-13А — 910 об/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.16",
+          "text": "Частота вращения ротора КВ-13А — 920 об/мин."
+        }
+      ]
+    },
+    {
+      "id": "decimals-07-control",
+      "indicator": "Объём",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.17",
+          "text": "Объём резервуара КВ-07Б — 16,2 л."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.17",
+          "text": "Объём резервуара КВ-07Б — 16.2 л."
+        }
+      ]
+    },
+    {
+      "id": "decimals-07-conflict",
+      "indicator": "Объём",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.18",
+          "text": "Объём резервуара КВ-07А — 12,2 л."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.18",
+          "text": "Объём резервуара КВ-07А — 12.4 л."
+        }
+      ]
+    },
+    {
+      "id": "decimals-20-conflict",
+      "indicator": "Число циклов",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.19",
+          "text": "Число циклов привода КВ-20А — 300 циклов."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.19",
+          "text": "Число циклов привода КВ-20А — 301 циклов."
+        }
+      ]
+    },
+    {
+      "id": "decimals-01-conflict",
+      "indicator": "Радиальный зазор",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.20",
+          "text": "Радиальный зазор ротора КВ-01А — 0,52 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.20",
+          "text": "Радиальный зазор ротора КВ-01А — 0.54 мм."
+        }
+      ]
+    },
+    {
+      "id": "decimals-04-control",
+      "indicator": "Масса",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.21",
+          "text": "Масса насоса КВ-04Б — 13,2 кг."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.21",
+          "text": "Масса насоса КВ-04Б — 13.2 кг."
+        }
+      ]
+    },
+    {
+      "id": "decimals-14-control",
+      "indicator": "Напряжение",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.22",
+          "text": "Напряжение питания блока КВ-14Б — 36,4 В."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.22",
+          "text": "Напряжение питания блока КВ-14Б — 36.4 В."
+        }
+      ]
+    },
+    {
+      "id": "decimals-12-control",
+      "indicator": "Скорость",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.23",
+          "text": "Скорость перемещения каретки КВ-12Б — 25,56 км/ч."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.23",
+          "text": "Скорость перемещения каретки КВ-12Б — 25.56 км/ч."
+        }
+      ]
+    },
+    {
+      "id": "decimals-09-control",
+      "indicator": "Мощность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.24",
+          "text": "Мощность двигателя КВ-09Б — 6,1 кВт."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.24",
+          "text": "Мощность двигателя КВ-09Б — 6.1 кВт."
+        }
+      ]
+    },
+    {
+      "id": "decimals-03-conflict",
+      "indicator": "Длина",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.25",
+          "text": "Длина трубки КВ-03А — 1210 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.25",
+          "text": "Длина трубки КВ-03А — 1220 мм."
+        }
+      ]
+    },
+    {
+      "id": "decimals-11-conflict",
+      "indicator": "Момент затяжки",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.26",
+          "text": "Момент затяжки болта КВ-11А — 25,5 Н·м."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.26",
+          "text": "Момент затяжки болта КВ-11А — 26 Н·м."
+        }
+      ]
+    },
+    {
+      "id": "decimals-06-conflict",
+      "indicator": "Температура",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.27",
+          "text": "Температура жидкости в баке КВ-06А — 45,5 °C."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.27",
+          "text": "Температура жидкости в баке КВ-06А — 46 °C."
+        }
+      ]
+    },
+    {
+      "id": "decimals-13-control",
+      "indicator": "Частота вращения",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.28",
+          "text": "Частота вращения ротора КВ-13Б — 1110 об/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.28",
+          "text": "Частота вращения ротора КВ-13Б — 1110 об/мин."
+        }
+      ]
+    },
+    {
+      "id": "decimals-10-conflict",
+      "indicator": "Усилие",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.29",
+          "text": "Усилие сжатия пружины КВ-10А — 510 Н."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.29",
+          "text": "Усилие сжатия пружины КВ-10А — 520 Н."
+        }
+      ]
+    },
+    {
+      "id": "decimals-17-control",
+      "indicator": "Угол",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.30",
+          "text": "Угол поворота рукоятки КВ-17Б — 30,5 °."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.30",
+          "text": "Угол поворота рукоятки КВ-17Б — 30.5 °."
+        }
+      ]
+    },
+    {
+      "id": "decimals-02-conflict",
+      "indicator": "Диаметр",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.31",
+          "text": "Диаметр штока КВ-02А — 40,5 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.31",
+          "text": "Диаметр штока КВ-02А — 41 мм."
+        }
+      ]
+    },
+    {
+      "id": "decimals-01-control",
+      "indicator": "Радиальный зазор",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.32",
+          "text": "Радиальный зазор ротора КВ-01Б — 0,92 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.32",
+          "text": "Радиальный зазор ротора КВ-01Б — 0.92 мм."
+        }
+      ]
+    },
+    {
+      "id": "decimals-03-control",
+      "indicator": "Длина",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.33",
+          "text": "Длина трубки КВ-03Б — 1410 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.33",
+          "text": "Длина трубки КВ-03Б — 1410 мм."
+        }
+      ]
+    },
+    {
+      "id": "decimals-18-conflict",
+      "indicator": "Длительность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.34",
+          "text": "Продолжительность прогрева нагревателя КВ-18А — 10,2 мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.34",
+          "text": "Продолжительность прогрева нагревателя КВ-18А — 10.4 мин."
+        }
+      ]
+    },
+    {
+      "id": "decimals-10-control",
+      "indicator": "Усилие",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.35",
+          "text": "Усилие сжатия пружины КВ-10Б — 710 Н."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.35",
+          "text": "Усилие сжатия пружины КВ-10Б — 710 Н."
+        }
+      ]
+    },
+    {
+      "id": "decimals-11-control",
+      "indicator": "Момент затяжки",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.36",
+          "text": "Момент затяжки болта КВ-11Б — 35,5 Н·м."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.36",
+          "text": "Момент затяжки болта КВ-11Б — 35.5 Н·м."
+        }
+      ]
+    },
+    {
+      "id": "decimals-19-control",
+      "indicator": "Интервал контроля",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.37",
+          "text": "Интервал контроля узла КВ-19Б — 49,2 месяцев."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.37",
+          "text": "Интервал контроля узла КВ-19Б — 49.2 месяцев."
+        }
+      ]
+    },
+    {
+      "id": "decimals-20-control",
+      "indicator": "Число циклов",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.38",
+          "text": "Число циклов привода КВ-20Б — 340 циклов."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.38",
+          "text": "Число циклов привода КВ-20Б — 340 циклов."
+        }
+      ]
+    },
+    {
+      "id": "decimals-04-conflict",
+      "indicator": "Масса",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.39",
+          "text": "Масса насоса КВ-04А — 9,2 кг."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.39",
+          "text": "Масса насоса КВ-04А — 9.4 кг."
+        }
+      ]
+    },
+    {
+      "id": "decimals-05-control",
+      "indicator": "Давление",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.40",
+          "text": "Давление газа в ресивере КВ-05Б — 8,1 МПа."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.40",
+          "text": "Давление газа в ресивере КВ-05Б — 8.1 МПа."
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "id": "units-08-control",
+      "indicator": "Расход",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.1",
+          "text": "Расход масла насоса КВ-08Б — 5 л/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.1",
+          "text": "Расход масла насоса КВ-08Б — 5000 мл/мин."
+        }
+      ]
+    },
+    {
+      "id": "units-07-control",
+      "indicator": "Объём",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.2",
+          "text": "Объём резервуара КВ-07Б — 16 л."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.2",
+          "text": "Объём резервуара КВ-07Б — 16000 мл."
+        }
+      ]
+    },
+    {
+      "id": "units-02-control",
+      "indicator": "Диаметр",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.3",
+          "text": "Диаметр штока КВ-02Б — 50 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.3",
+          "text": "Диаметр штока КВ-02Б — 5 см."
+        }
+      ]
+    },
+    {
+      "id": "units-01-conflict",
+      "indicator": "Радиальный зазор",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.4",
+          "text": "Радиальный зазор ротора КВ-01А — 0,5 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.4",
+          "text": "Радиальный зазор ротора КВ-01А — 0,07 см."
+        }
+      ]
+    },
+    {
+      "id": "units-05-control",
+      "indicator": "Давление",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.5",
+          "text": "Давление газа в ресивере КВ-05Б — 8 МПа."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.5",
+          "text": "Давление газа в ресивере КВ-05Б — 8000 кПа."
+        }
+      ]
+    },
+    {
+      "id": "units-18-control",
+      "indicator": "Длительность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.6",
+          "text": "Продолжительность прогрева нагревателя КВ-18Б — 14 мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.6",
+          "text": "Продолжительность прогрева нагревателя КВ-18Б — 840 секунд."
+        }
+      ]
+    },
+    {
+      "id": "units-03-conflict",
+      "indicator": "Длина",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.7",
+          "text": "Длина трубки КВ-03А — 1200 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.7",
+          "text": "Длина трубки КВ-03А — 1,3 м."
+        }
+      ]
+    },
+    {
+      "id": "units-13-conflict",
+      "indicator": "Частота вращения",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.8",
+          "text": "Частота вращения ротора КВ-13А — 900 об/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.8",
+          "text": "Частота вращения ротора КВ-13А — 1000 об / мин."
+        }
+      ]
+    },
+    {
+      "id": "units-11-control",
+      "indicator": "Момент затяжки",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.9",
+          "text": "Момент затяжки болта КВ-11Б — 35 Н·м."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.9",
+          "text": "Момент затяжки болта КВ-11Б — 35 Нм."
+        }
+      ]
+    },
+    {
+      "id": "units-20-conflict",
+      "indicator": "Число циклов",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.10",
+          "text": "Число циклов привода КВ-20А — 300 циклов."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.10",
+          "text": "Число циклов привода КВ-20А — 320 циклов."
+        }
+      ]
+    },
+    {
+      "id": "units-20-control",
+      "indicator": "Число циклов",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.11",
+          "text": "Число циклов привода КВ-20Б — 340 циклов."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.11",
+          "text": "Число циклов привода КВ-20Б — 340 циклов."
+        }
+      ]
+    },
+    {
+      "id": "units-03-control",
+      "indicator": "Длина",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.12",
+          "text": "Длина трубки КВ-03Б — 1400 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.12",
+          "text": "Длина трубки КВ-03Б — 1,4 м."
+        }
+      ]
+    },
+    {
+      "id": "units-13-control",
+      "indicator": "Частота вращения",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.13",
+          "text": "Частота вращения ротора КВ-13Б — 1100 об/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.13",
+          "text": "Частота вращения ротора КВ-13Б — 1100 об / мин."
+        }
+      ]
+    },
+    {
+      "id": "units-09-control",
+      "indicator": "Мощность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.14",
+          "text": "Мощность двигателя КВ-09Б — 6 кВт."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.14",
+          "text": "Мощность двигателя КВ-09Б — 6000 Вт."
+        }
+      ]
+    },
+    {
+      "id": "units-17-control",
+      "indicator": "Угол",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.15",
+          "text": "Угол поворота рукоятки КВ-17Б — 30 °."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.15",
+          "text": "Угол поворота рукоятки КВ-17Б — 30 градусов."
+        }
+      ]
+    },
+    {
+      "id": "units-04-conflict",
+      "indicator": "Масса",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.16",
+          "text": "Масса насоса КВ-04А — 9 кг."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.16",
+          "text": "Масса насоса КВ-04А — 11000 г."
+        }
+      ]
+    },
+    {
+      "id": "units-01-control",
+      "indicator": "Радиальный зазор",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.17",
+          "text": "Радиальный зазор ротора КВ-01Б — 0,9 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.17",
+          "text": "Радиальный зазор ротора КВ-01Б — 0,09 см."
+        }
+      ]
+    },
+    {
+      "id": "units-19-control",
+      "indicator": "Интервал контроля",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.18",
+          "text": "Интервал контроля узла КВ-19Б — 48 месяцев."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.18",
+          "text": "Интервал контроля узла КВ-19Б — 4 лет."
+        }
+      ]
+    },
+    {
+      "id": "units-06-control",
+      "indicator": "Температура",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.19",
+          "text": "Температура жидкости в баке КВ-06Б — 55 °C."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.19",
+          "text": "Температура жидкости в баке КВ-06Б — 131 °F."
+        }
+      ]
+    },
+    {
+      "id": "units-07-conflict",
+      "indicator": "Объём",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.20",
+          "text": "Объём резервуара КВ-07А — 12 л."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.20",
+          "text": "Объём резервуара КВ-07А — 14000 мл."
+        }
+      ]
+    },
+    {
+      "id": "units-12-conflict",
+      "indicator": "Скорость",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.21",
+          "text": "Скорость перемещения каретки КВ-12А — 18 км/ч."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.21",
+          "text": "Скорость перемещения каретки КВ-12А — 6 м/с."
+        }
+      ]
+    },
+    {
+      "id": "units-16-control",
+      "indicator": "Доля примеси",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.22",
+          "text": "Доля примеси в смеси КВ-16Б — 0,04 %."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.22",
+          "text": "Доля примеси в смеси КВ-16Б — 400 ppm."
+        }
+      ]
+    },
+    {
+      "id": "units-10-conflict",
+      "indicator": "Усилие",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.23",
+          "text": "Усилие сжатия пружины КВ-10А — 500 Н."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.23",
+          "text": "Усилие сжатия пружины КВ-10А — 0,6 кН."
+        }
+      ]
+    },
+    {
+      "id": "units-05-conflict",
+      "indicator": "Давление",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.24",
+          "text": "Давление газа в ресивере КВ-05А — 6 МПа."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.24",
+          "text": "Давление газа в ресивере КВ-05А — 7000 кПа."
+        }
+      ]
+    },
+    {
+      "id": "units-14-control",
+      "indicator": "Напряжение",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.25",
+          "text": "Напряжение питания блока КВ-14Б — 36 В."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.25",
+          "text": "Напряжение питания блока КВ-14Б — 36 В."
+        }
+      ]
+    },
+    {
+      "id": "units-14-conflict",
+      "indicator": "Напряжение",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.26",
+          "text": "Напряжение питания блока КВ-14А — 28 В."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.26",
+          "text": "Напряжение питания блока КВ-14А — 32 В."
+        }
+      ]
+    },
+    {
+      "id": "units-19-conflict",
+      "indicator": "Интервал контроля",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.27",
+          "text": "Интервал контроля узла КВ-19А — 24 месяцев."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.27",
+          "text": "Интервал контроля узла КВ-19А — 3 лет."
+        }
+      ]
+    },
+    {
+      "id": "units-16-conflict",
+      "indicator": "Доля примеси",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.28",
+          "text": "Доля примеси в смеси КВ-16А — 0,02 %."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.28",
+          "text": "Доля примеси в смеси КВ-16А — 300 ppm."
+        }
+      ]
+    },
+    {
+      "id": "units-15-control",
+      "indicator": "Сила тока",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.29",
+          "text": "Сила тока модуля КВ-15Б — 7 А."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.29",
+          "text": "Сила тока модуля КВ-15Б — 7 А."
+        }
+      ]
+    },
+    {
+      "id": "units-09-conflict",
+      "indicator": "Мощность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.30",
+          "text": "Мощность двигателя КВ-09А — 4 кВт."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.30",
+          "text": "Мощность двигателя КВ-09А — 5000 Вт."
+        }
+      ]
+    },
+    {
+      "id": "units-10-control",
+      "indicator": "Усилие",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.31",
+          "text": "Усилие сжатия пружины КВ-10Б — 700 Н."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.31",
+          "text": "Усилие сжатия пружины КВ-10Б — 0,7 кН."
+        }
+      ]
+    },
+    {
+      "id": "units-08-conflict",
+      "indicator": "Расход",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.32",
+          "text": "Расход масла насоса КВ-08А — 3 л/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.32",
+          "text": "Расход масла насоса КВ-08А — 4000 мл/мин."
+        }
+      ]
+    },
+    {
+      "id": "units-15-conflict",
+      "indicator": "Сила тока",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.33",
+          "text": "Сила тока модуля КВ-15А — 5 А."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.33",
+          "text": "Сила тока модуля КВ-15А — 6 А."
+        }
+      ]
+    },
+    {
+      "id": "units-04-control",
+      "indicator": "Масса",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.34",
+          "text": "Масса насоса КВ-04Б — 13 кг."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.34",
+          "text": "Масса насоса КВ-04Б — 13000 г."
+        }
+      ]
+    },
+    {
+      "id": "units-11-conflict",
+      "indicator": "Момент затяжки",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.35",
+          "text": "Момент затяжки болта КВ-11А — 25 Н·м."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.35",
+          "text": "Момент затяжки болта КВ-11А — 30 Нм."
+        }
+      ]
+    },
+    {
+      "id": "units-12-control",
+      "indicator": "Скорость",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.36",
+          "text": "Скорость перемещения каретки КВ-12Б — 25,2 км/ч."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.36",
+          "text": "Скорость перемещения каретки КВ-12Б — 7 м/с."
+        }
+      ]
+    },
+    {
+      "id": "units-18-conflict",
+      "indicator": "Длительность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.37",
+          "text": "Продолжительность прогрева нагревателя КВ-18А — 10 мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.37",
+          "text": "Продолжительность прогрева нагревателя КВ-18А — 720 секунд."
+        }
+      ]
+    },
+    {
+      "id": "units-02-conflict",
+      "indicator": "Диаметр",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.38",
+          "text": "Диаметр штока КВ-02А — 40 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.38",
+          "text": "Диаметр штока КВ-02А — 4,5 см."
+        }
+      ]
+    },
+    {
+      "id": "units-06-conflict",
+      "indicator": "Температура",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.39",
+          "text": "Температура жидкости в баке КВ-06А — 45 °C."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.39",
+          "text": "Температура жидкости в баке КВ-06А — 122 °F."
+        }
+      ]
+    },
+    {
+      "id": "units-17-conflict",
+      "indicator": "Угол",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.40",
+          "text": "Угол поворота рукоятки КВ-17А — 20 °."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.40",
+          "text": "Угол поворота рукоятки КВ-17А — 25 градусов."
+        }
+      ]
+    }
+  ],
+  "limits": [
+    {
+      "id": "limits-13-conflict",
+      "indicator": "Частота вращения",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.1",
+          "text": "Частота вращения ротора КВ-13А — не более 900 об/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.1",
+          "text": "Частота вращения ротора КВ-13А — не менее 1000 об/мин."
+        }
+      ]
+    },
+    {
+      "id": "limits-09-conflict",
+      "indicator": "Мощность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.2",
+          "text": "Мощность двигателя КВ-09А — не более 4 кВт."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.2",
+          "text": "Мощность двигателя КВ-09А — не менее 5 кВт."
+        }
+      ]
+    },
+    {
+      "id": "limits-06-control",
+      "indicator": "Температура",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.3",
+          "text": "Температура жидкости в баке КВ-06Б — не более 55 °C."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.3",
+          "text": "Температура жидкости в баке КВ-06Б — 50 °C."
+        }
+      ]
+    },
+    {
+      "id": "limits-05-control",
+      "indicator": "Давление",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.4",
+          "text": "Давление газа в ресивере КВ-05Б — не более 8 МПа."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.4",
+          "text": "Давление газа в ресивере КВ-05Б — 7 МПа."
+        }
+      ]
+    },
+    {
+      "id": "limits-18-control",
+      "indicator": "Длительность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.5",
+          "text": "Продолжительность прогрева нагревателя КВ-18Б — не более 14 мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.5",
+          "text": "Продолжительность прогрева нагревателя КВ-18Б — 12 мин."
+        }
+      ]
+    },
+    {
+      "id": "limits-17-conflict",
+      "indicator": "Угол",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.6",
+          "text": "Угол поворота рукоятки КВ-17А — не более 20 °."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.6",
+          "text": "Угол поворота рукоятки КВ-17А — не менее 25 °."
+        }
+      ]
+    },
+    {
+      "id": "limits-01-conflict",
+      "indicator": "Радиальный зазор",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.7",
+          "text": "Радиальный зазор ротора КВ-01А — не более 0,5 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.7",
+          "text": "Радиальный зазор ротора КВ-01А — не менее 0,7 мм."
+        }
+      ]
+    },
+    {
+      "id": "limits-19-conflict",
+      "indicator": "Интервал контроля",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.8",
+          "text": "Интервал контроля узла КВ-19А — не более 24 месяцев."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.8",
+          "text": "Интервал контроля узла КВ-19А — не менее 36 месяцев."
+        }
+      ]
+    },
+    {
+      "id": "limits-14-control",
+      "indicator": "Напряжение",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.9",
+          "text": "Напряжение питания блока КВ-14Б — не более 36 В."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.9",
+          "text": "Напряжение питания блока КВ-14Б — 32 В."
+        }
+      ]
+    },
+    {
+      "id": "limits-02-conflict",
+      "indicator": "Диаметр",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.10",
+          "text": "Диаметр штока КВ-02А — не более 40 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.10",
+          "text": "Диаметр штока КВ-02А — не менее 45 мм."
+        }
+      ]
+    },
+    {
+      "id": "limits-06-conflict",
+      "indicator": "Температура",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.11",
+          "text": "Температура жидкости в баке КВ-06А — не более 45 °C."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.11",
+          "text": "Температура жидкости в баке КВ-06А — не менее 50 °C."
+        }
+      ]
+    },
+    {
+      "id": "limits-08-conflict",
+      "indicator": "Расход",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.12",
+          "text": "Расход масла насоса КВ-08А — не более 3 л/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.12",
+          "text": "Расход масла насоса КВ-08А — не менее 4 л/мин."
+        }
+      ]
+    },
+    {
+      "id": "limits-02-control",
+      "indicator": "Диаметр",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.13",
+          "text": "Диаметр штока КВ-02Б — не более 50 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.13",
+          "text": "Диаметр штока КВ-02Б — 45 мм."
+        }
+      ]
+    },
+    {
+      "id": "limits-03-conflict",
+      "indicator": "Длина",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.14",
+          "text": "Длина трубки КВ-03А — не более 1200 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.14",
+          "text": "Длина трубки КВ-03А — не менее 1300 мм."
+        }
+      ]
+    },
+    {
+      "id": "limits-15-control",
+      "indicator": "Сила тока",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.15",
+          "text": "Сила тока модуля КВ-15Б — не более 7 А."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.15",
+          "text": "Сила тока модуля КВ-15Б — 6 А."
+        }
+      ]
+    },
+    {
+      "id": "limits-10-control",
+      "indicator": "Усилие",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.16",
+          "text": "Усилие сжатия пружины КВ-10Б — не более 700 Н."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.16",
+          "text": "Усилие сжатия пружины КВ-10Б — 600 Н."
+        }
+      ]
+    },
+    {
+      "id": "limits-12-conflict",
+      "indicator": "Скорость",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.17",
+          "text": "Скорость перемещения каретки КВ-12А — не более 18 км/ч."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.17",
+          "text": "Скорость перемещения каретки КВ-12А — не менее 21,6 км/ч."
+        }
+      ]
+    },
+    {
+      "id": "limits-16-control",
+      "indicator": "Доля примеси",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.18",
+          "text": "Доля примеси в смеси КВ-16Б — не более 0,04 %."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.18",
+          "text": "Доля примеси в смеси КВ-16Б — 0,03 %."
+        }
+      ]
+    },
+    {
+      "id": "limits-20-control",
+      "indicator": "Число циклов",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.19",
+          "text": "Число циклов привода КВ-20Б — не более 340 циклов."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.19",
+          "text": "Число циклов привода КВ-20Б — 320 циклов."
+        }
+      ]
+    },
+    {
+      "id": "limits-13-control",
+      "indicator": "Частота вращения",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.20",
+          "text": "Частота вращения ротора КВ-13Б — не более 1100 об/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.20",
+          "text": "Частота вращения ротора КВ-13Б — 1000 об/мин."
+        }
+      ]
+    },
+    {
+      "id": "limits-17-control",
+      "indicator": "Угол",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.21",
+          "text": "Угол поворота рукоятки КВ-17Б — не более 30 °."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.21",
+          "text": "Угол поворота рукоятки КВ-17Б — 25 °."
+        }
+      ]
+    },
+    {
+      "id": "limits-11-conflict",
+      "indicator": "Момент затяжки",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.22",
+          "text": "Момент затяжки болта КВ-11А — не более 25 Н·м."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.22",
+          "text": "Момент затяжки болта КВ-11А — не менее 30 Н·м."
+        }
+      ]
+    },
+    {
+      "id": "limits-07-control",
+      "indicator": "Объём",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.23",
+          "text": "Объём резервуара КВ-07Б — не более 16 л."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.23",
+          "text": "Объём резервуара КВ-07Б — 14 л."
+        }
+      ]
+    },
+    {
+      "id": "limits-16-conflict",
+      "indicator": "Доля примеси",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.24",
+          "text": "Доля примеси в смеси КВ-16А — не более 0,02 %."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.24",
+          "text": "Доля примеси в смеси КВ-16А — не менее 0,03 %."
+        }
+      ]
+    },
+    {
+      "id": "limits-19-control",
+      "indicator": "Интервал контроля",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.25",
+          "text": "Интервал контроля узла КВ-19Б — не более 48 месяцев."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.25",
+          "text": "Интервал контроля узла КВ-19Б — 36 месяцев."
+        }
+      ]
+    },
+    {
+      "id": "limits-05-conflict",
+      "indicator": "Давление",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.26",
+          "text": "Давление газа в ресивере КВ-05А — не более 6 МПа."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.26",
+          "text": "Давление газа в ресивере КВ-05А — не менее 7 МПа."
+        }
+      ]
+    },
+    {
+      "id": "limits-03-control",
+      "indicator": "Длина",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.27",
+          "text": "Длина трубки КВ-03Б — не более 1400 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.27",
+          "text": "Длина трубки КВ-03Б — 1300 мм."
+        }
+      ]
+    },
+    {
+      "id": "limits-15-conflict",
+      "indicator": "Сила тока",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.28",
+          "text": "Сила тока модуля КВ-15А — не более 5 А."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.28",
+          "text": "Сила тока модуля КВ-15А — не менее 6 А."
+        }
+      ]
+    },
+    {
+      "id": "limits-04-control",
+      "indicator": "Масса",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.29",
+          "text": "Масса насоса КВ-04Б — не более 13 кг."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.29",
+          "text": "Масса насоса КВ-04Б — 11 кг."
+        }
+      ]
+    },
+    {
+      "id": "limits-04-conflict",
+      "indicator": "Масса",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.30",
+          "text": "Масса насоса КВ-04А — не более 9 кг."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.30",
+          "text": "Масса насоса КВ-04А — не менее 11 кг."
+        }
+      ]
+    },
+    {
+      "id": "limits-20-conflict",
+      "indicator": "Число циклов",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.31",
+          "text": "Число циклов привода КВ-20А — не более 300 циклов."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.31",
+          "text": "Число циклов привода КВ-20А — не менее 320 циклов."
+        }
+      ]
+    },
+    {
+      "id": "limits-07-conflict",
+      "indicator": "Объём",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.32",
+          "text": "Объём резервуара КВ-07А — не более 12 л."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.32",
+          "text": "Объём резервуара КВ-07А — не менее 14 л."
+        }
+      ]
+    },
+    {
+      "id": "limits-08-control",
+      "indicator": "Расход",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.33",
+          "text": "Расход масла насоса КВ-08Б — не более 5 л/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.33",
+          "text": "Расход масла насоса КВ-08Б — 4 л/мин."
+        }
+      ]
+    },
+    {
+      "id": "limits-01-control",
+      "indicator": "Радиальный зазор",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.34",
+          "text": "Радиальный зазор ротора КВ-01Б — не более 0,9 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.34",
+          "text": "Радиальный зазор ротора КВ-01Б — 0,7 мм."
+        }
+      ]
+    },
+    {
+      "id": "limits-11-control",
+      "indicator": "Момент затяжки",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.35",
+          "text": "Момент затяжки болта КВ-11Б — не более 35 Н·м."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.35",
+          "text": "Момент затяжки болта КВ-11Б — 30 Н·м."
+        }
+      ]
+    },
+    {
+      "id": "limits-09-control",
+      "indicator": "Мощность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.36",
+          "text": "Мощность двигателя КВ-09Б — не более 6 кВт."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.36",
+          "text": "Мощность двигателя КВ-09Б — 5 кВт."
+        }
+      ]
+    },
+    {
+      "id": "limits-18-conflict",
+      "indicator": "Длительность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.37",
+          "text": "Продолжительность прогрева нагревателя КВ-18А — не более 10 мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.37",
+          "text": "Продолжительность прогрева нагревателя КВ-18А — не менее 12 мин."
+        }
+      ]
+    },
+    {
+      "id": "limits-14-conflict",
+      "indicator": "Напряжение",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.38",
+          "text": "Напряжение питания блока КВ-14А — не более 28 В."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.38",
+          "text": "Напряжение питания блока КВ-14А — не менее 32 В."
+        }
+      ]
+    },
+    {
+      "id": "limits-12-control",
+      "indicator": "Скорость",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.39",
+          "text": "Скорость перемещения каретки КВ-12Б — не более 25,2 км/ч."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.39",
+          "text": "Скорость перемещения каретки КВ-12Б — 21,6 км/ч."
+        }
+      ]
+    },
+    {
+      "id": "limits-10-conflict",
+      "indicator": "Усилие",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.40",
+          "text": "Усилие сжатия пружины КВ-10А — не более 500 Н."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.40",
+          "text": "Усилие сжатия пружины КВ-10А — не менее 600 Н."
+        }
+      ]
+    }
+  ],
+  "point_range": [
+    {
+      "id": "point_range-05-conflict",
+      "indicator": "Давление",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.1",
+          "text": "Давление газа в ресивере КВ-05А — от 6 до 8 МПа."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.1",
+          "text": "Давление газа в ресивере КВ-05А — 9 МПа."
+        }
+      ]
+    },
+    {
+      "id": "point_range-18-conflict",
+      "indicator": "Длительность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.2",
+          "text": "Продолжительность прогрева нагревателя КВ-18А — от 10 до 14 мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.2",
+          "text": "Продолжительность прогрева нагревателя КВ-18А — 16 мин."
+        }
+      ]
+    },
+    {
+      "id": "point_range-07-conflict",
+      "indicator": "Объём",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.3",
+          "text": "Объём резервуара КВ-07А — от 12 до 16 л."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.3",
+          "text": "Объём резервуара КВ-07А — 18 л."
+        }
+      ]
+    },
+    {
+      "id": "point_range-15-conflict",
+      "indicator": "Сила тока",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.4",
+          "text": "Сила тока модуля КВ-15А — от 5 до 7 А."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.4",
+          "text": "Сила тока модуля КВ-15А — 8 А."
+        }
+      ]
+    },
+    {
+      "id": "point_range-20-control",
+      "indicator": "Число циклов",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.5",
+          "text": "Число циклов привода КВ-20Б — от 340 до 380 циклов."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.5",
+          "text": "Число циклов привода КВ-20Б — 360 циклов."
+        }
+      ]
+    },
+    {
+      "id": "point_range-13-conflict",
+      "indicator": "Частота вращения",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.6",
+          "text": "Частота вращения ротора КВ-13А — от 900 до 1100 об/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.6",
+          "text": "Частота вращения ротора КВ-13А — 1200 об/мин."
+        }
+      ]
+    },
+    {
+      "id": "point_range-15-control",
+      "indicator": "Сила тока",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.7",
+          "text": "Сила тока модуля КВ-15Б — от 7 до 9 А."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.7",
+          "text": "Сила тока модуля КВ-15Б — 8 А."
+        }
+      ]
+    },
+    {
+      "id": "point_range-06-conflict",
+      "indicator": "Температура",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.8",
+          "text": "Температура жидкости в баке КВ-06А — от 45 до 55 °C."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.8",
+          "text": "Температура жидкости в баке КВ-06А — 60 °C."
+        }
+      ]
+    },
+    {
+      "id": "point_range-01-conflict",
+      "indicator": "Радиальный зазор",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.9",
+          "text": "Радиальный зазор ротора КВ-01А — от 0,5 до 0,9 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.9",
+          "text": "Радиальный зазор ротора КВ-01А — 1,1 мм."
+        }
+      ]
+    },
+    {
+      "id": "point_range-07-control",
+      "indicator": "Объём",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.10",
+          "text": "Объём резервуара КВ-07Б — от 16 до 20 л."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.10",
+          "text": "Объём резервуара КВ-07Б — 18 л."
+        }
+      ]
+    },
+    {
+      "id": "point_range-04-conflict",
+      "indicator": "Масса",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.11",
+          "text": "Масса насоса КВ-04А — от 9 до 13 кг."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.11",
+          "text": "Масса насоса КВ-04А — 15 кг."
+        }
+      ]
+    },
+    {
+      "id": "point_range-12-control",
+      "indicator": "Скорость",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.12",
+          "text": "Скорость перемещения каретки КВ-12Б — от 25,2 до 32,4 км/ч."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.12",
+          "text": "Скорость перемещения каретки КВ-12Б — 28,8 км/ч."
+        }
+      ]
+    },
+    {
+      "id": "point_range-17-conflict",
+      "indicator": "Угол",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.13",
+          "text": "Угол поворота рукоятки КВ-17А — от 20 до 30 °."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.13",
+          "text": "Угол поворота рукоятки КВ-17А — 35 °."
+        }
+      ]
+    },
+    {
+      "id": "point_range-04-control",
+      "indicator": "Масса",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.14",
+          "text": "Масса насоса КВ-04Б — от 13 до 17 кг."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.14",
+          "text": "Масса насоса КВ-04Б — 15 кг."
+        }
+      ]
+    },
+    {
+      "id": "point_range-19-conflict",
+      "indicator": "Интервал контроля",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.15",
+          "text": "Интервал контроля узла КВ-19А — от 24 до 48 месяцев."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.15",
+          "text": "Интервал контроля узла КВ-19А — 60 месяцев."
+        }
+      ]
+    },
+    {
+      "id": "point_range-02-conflict",
+      "indicator": "Диаметр",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.16",
+          "text": "Диаметр штока КВ-02А — от 40 до 50 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.16",
+          "text": "Диаметр штока КВ-02А — 55 мм."
+        }
+      ]
+    },
+    {
+      "id": "point_range-09-conflict",
+      "indicator": "Мощность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.17",
+          "text": "Мощность двигателя КВ-09А — от 4 до 6 кВт."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.17",
+          "text": "Мощность двигателя КВ-09А — 7 кВт."
+        }
+      ]
+    },
+    {
+      "id": "point_range-01-control",
+      "indicator": "Радиальный зазор",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.18",
+          "text": "Радиальный зазор ротора КВ-01Б — от 0,9 до 1,3 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.18",
+          "text": "Радиальный зазор ротора КВ-01Б — 1,1 мм."
+        }
+      ]
+    },
+    {
+      "id": "point_range-16-control",
+      "indicator": "Доля примеси",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.19",
+          "text": "Доля примеси в смеси КВ-16Б — от 0,04 до 0,06 %."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.19",
+          "text": "Доля примеси в смеси КВ-16Б — 0,05 %."
+        }
+      ]
+    },
+    {
+      "id": "point_range-14-control",
+      "indicator": "Напряжение",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.20",
+          "text": "Напряжение питания блока КВ-14Б — от 36 до 44 В."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.20",
+          "text": "Напряжение питания блока КВ-14Б — 40 В."
+        }
+      ]
+    },
+    {
+      "id": "point_range-08-conflict",
+      "indicator": "Расход",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.21",
+          "text": "Расход масла насоса КВ-08А — от 3 до 5 л/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.21",
+          "text": "Расход масла насоса КВ-08А — 6 л/мин."
+        }
+      ]
+    },
+    {
+      "id": "point_range-03-control",
+      "indicator": "Длина",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.22",
+          "text": "Длина трубки КВ-03Б — от 1400 до 1600 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.22",
+          "text": "Длина трубки КВ-03Б — 1500 мм."
+        }
+      ]
+    },
+    {
+      "id": "point_range-17-control",
+      "indicator": "Угол",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.23",
+          "text": "Угол поворота рукоятки КВ-17Б — от 30 до 40 °."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.23",
+          "text": "Угол поворота рукоятки КВ-17Б — 35 °."
+        }
+      ]
+    },
+    {
+      "id": "point_range-11-control",
+      "indicator": "Момент затяжки",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.24",
+          "text": "Момент затяжки болта КВ-11Б — от 35 до 45 Н·м."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.24",
+          "text": "Момент затяжки болта КВ-11Б — 40 Н·м."
+        }
+      ]
+    },
+    {
+      "id": "point_range-11-conflict",
+      "indicator": "Момент затяжки",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.25",
+          "text": "Момент затяжки болта КВ-11А — от 25 до 35 Н·м."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.25",
+          "text": "Момент затяжки болта КВ-11А — 40 Н·м."
+        }
+      ]
+    },
+    {
+      "id": "point_range-03-conflict",
+      "indicator": "Длина",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.26",
+          "text": "Длина трубки КВ-03А — от 1200 до 1400 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.26",
+          "text": "Длина трубки КВ-03А — 1500 мм."
+        }
+      ]
+    },
+    {
+      "id": "point_range-12-conflict",
+      "indicator": "Скорость",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.27",
+          "text": "Скорость перемещения каретки КВ-12А — от 18 до 25,2 км/ч."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.27",
+          "text": "Скорость перемещения каретки КВ-12А — 28,8 км/ч."
+        }
+      ]
+    },
+    {
+      "id": "point_range-09-control",
+      "indicator": "Мощность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.28",
+          "text": "Мощность двигателя КВ-09Б — от 6 до 8 кВт."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.28",
+          "text": "Мощность двигателя КВ-09Б — 7 кВт."
+        }
+      ]
+    },
+    {
+      "id": "point_range-06-control",
+      "indicator": "Температура",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.29",
+          "text": "Температура жидкости в баке КВ-06Б — от 55 до 65 °C."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.29",
+          "text": "Температура жидкости в баке КВ-06Б — 60 °C."
+        }
+      ]
+    },
+    {
+      "id": "point_range-13-control",
+      "indicator": "Частота вращения",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.30",
+          "text": "Частота вращения ротора КВ-13Б — от 1100 до 1300 об/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.30",
+          "text": "Частота вращения ротора КВ-13Б — 1200 об/мин."
+        }
+      ]
+    },
+    {
+      "id": "point_range-02-control",
+      "indicator": "Диаметр",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.31",
+          "text": "Диаметр штока КВ-02Б — от 50 до 60 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.31",
+          "text": "Диаметр штока КВ-02Б — 55 мм."
+        }
+      ]
+    },
+    {
+      "id": "point_range-10-conflict",
+      "indicator": "Усилие",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.32",
+          "text": "Усилие сжатия пружины КВ-10А — от 500 до 700 Н."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.32",
+          "text": "Усилие сжатия пружины КВ-10А — 800 Н."
+        }
+      ]
+    },
+    {
+      "id": "point_range-20-conflict",
+      "indicator": "Число циклов",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.33",
+          "text": "Число циклов привода КВ-20А — от 300 до 340 циклов."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.33",
+          "text": "Число циклов привода КВ-20А — 360 циклов."
+        }
+      ]
+    },
+    {
+      "id": "point_range-14-conflict",
+      "indicator": "Напряжение",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.34",
+          "text": "Напряжение питания блока КВ-14А — от 28 до 36 В."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.34",
+          "text": "Напряжение питания блока КВ-14А — 40 В."
+        }
+      ]
+    },
+    {
+      "id": "point_range-05-control",
+      "indicator": "Давление",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.35",
+          "text": "Давление газа в ресивере КВ-05Б — от 8 до 10 МПа."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.35",
+          "text": "Давление газа в ресивере КВ-05Б — 9 МПа."
+        }
+      ]
+    },
+    {
+      "id": "point_range-08-control",
+      "indicator": "Расход",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.36",
+          "text": "Расход масла насоса КВ-08Б — от 5 до 7 л/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.36",
+          "text": "Расход масла насоса КВ-08Б — 6 л/мин."
+        }
+      ]
+    },
+    {
+      "id": "point_range-19-control",
+      "indicator": "Интервал контроля",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.37",
+          "text": "Интервал контроля узла КВ-19Б — от 48 до 72 месяцев."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.37",
+          "text": "Интервал контроля узла КВ-19Б — 60 месяцев."
+        }
+      ]
+    },
+    {
+      "id": "point_range-16-conflict",
+      "indicator": "Доля примеси",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.38",
+          "text": "Доля примеси в смеси КВ-16А — от 0,02 до 0,04 %."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.38",
+          "text": "Доля примеси в смеси КВ-16А — 0,05 %."
+        }
+      ]
+    },
+    {
+      "id": "point_range-10-control",
+      "indicator": "Усилие",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.39",
+          "text": "Усилие сжатия пружины КВ-10Б — от 700 до 900 Н."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.39",
+          "text": "Усилие сжатия пружины КВ-10Б — 800 Н."
+        }
+      ]
+    },
+    {
+      "id": "point_range-18-control",
+      "indicator": "Длительность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.40",
+          "text": "Продолжительность прогрева нагревателя КВ-18Б — от 14 до 18 мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.40",
+          "text": "Продолжительность прогрева нагревателя КВ-18Б — 16 мин."
+        }
+      ]
+    }
+  ],
+  "ranges": [
+    {
+      "id": "ranges-02-control",
+      "indicator": "Диаметр",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.1",
+          "text": "Диаметр штока КВ-02Б — от 50 до 55 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.1",
+          "text": "Диаметр штока КВ-02Б — от 50 до 55 мм."
+        }
+      ]
+    },
+    {
+      "id": "ranges-13-conflict",
+      "indicator": "Частота вращения",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.2",
+          "text": "Частота вращения ротора КВ-13А — от 900 до 1000 об/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.2",
+          "text": "Частота вращения ротора КВ-13А — от 1100 до 1200 об/мин."
+        }
+      ]
+    },
+    {
+      "id": "ranges-09-control",
+      "indicator": "Мощность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.3",
+          "text": "Мощность двигателя КВ-09Б — от 6 до 7 кВт."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.3",
+          "text": "Мощность двигателя КВ-09Б — от 6 до 7 кВт."
+        }
+      ]
+    },
+    {
+      "id": "ranges-04-control",
+      "indicator": "Масса",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.4",
+          "text": "Масса насоса КВ-04Б — от 13 до 15 кг."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.4",
+          "text": "Масса насоса КВ-04Б — от 13 до 15 кг."
+        }
+      ]
+    },
+    {
+      "id": "ranges-15-conflict",
+      "indicator": "Сила тока",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.5",
+          "text": "Сила тока модуля КВ-15А — от 5 до 6 А."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.5",
+          "text": "Сила тока модуля КВ-15А — от 7 до 8 А."
+        }
+      ]
+    },
+    {
+      "id": "ranges-01-control",
+      "indicator": "Радиальный зазор",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.6",
+          "text": "Радиальный зазор ротора КВ-01Б — от 0,9 до 1,1 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.6",
+          "text": "Радиальный зазор ротора КВ-01Б — от 0,9 до 1,1 мм."
+        }
+      ]
+    },
+    {
+      "id": "ranges-09-conflict",
+      "indicator": "Мощность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.7",
+          "text": "Мощность двигателя КВ-09А — от 4 до 5 кВт."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.7",
+          "text": "Мощность двигателя КВ-09А — от 6 до 7 кВт."
+        }
+      ]
+    },
+    {
+      "id": "ranges-11-conflict",
+      "indicator": "Момент затяжки",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.8",
+          "text": "Момент затяжки болта КВ-11А — от 25 до 30 Н·м."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.8",
+          "text": "Момент затяжки болта КВ-11А — от 35 до 40 Н·м."
+        }
+      ]
+    },
+    {
+      "id": "ranges-15-control",
+      "indicator": "Сила тока",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.9",
+          "text": "Сила тока модуля КВ-15Б — от 7 до 8 А."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.9",
+          "text": "Сила тока модуля КВ-15Б — от 7 до 8 А."
+        }
+      ]
+    },
+    {
+      "id": "ranges-20-control",
+      "indicator": "Число циклов",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.10",
+          "text": "Число циклов привода КВ-20Б — от 340 до 360 циклов."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.10",
+          "text": "Число циклов привода КВ-20Б — от 340 до 360 циклов."
+        }
+      ]
+    },
+    {
+      "id": "ranges-01-conflict",
+      "indicator": "Радиальный зазор",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.11",
+          "text": "Радиальный зазор ротора КВ-01А — от 0,5 до 0,7 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.11",
+          "text": "Радиальный зазор ротора КВ-01А — от 0,9 до 1,1 мм."
+        }
+      ]
+    },
+    {
+      "id": "ranges-18-control",
+      "indicator": "Длительность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.12",
+          "text": "Продолжительность прогрева нагревателя КВ-18Б — от 14 до 16 мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.12",
+          "text": "Продолжительность прогрева нагревателя КВ-18Б — от 14 до 16 мин."
+        }
+      ]
+    },
+    {
+      "id": "ranges-03-control",
+      "indicator": "Длина",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.13",
+          "text": "Длина трубки КВ-03Б — от 1400 до 1500 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.13",
+          "text": "Длина трубки КВ-03Б — от 1400 до 1500 мм."
+        }
+      ]
+    },
+    {
+      "id": "ranges-07-conflict",
+      "indicator": "Объём",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.14",
+          "text": "Объём резервуара КВ-07А — от 12 до 14 л."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.14",
+          "text": "Объём резервуара КВ-07А — от 16 до 18 л."
+        }
+      ]
+    },
+    {
+      "id": "ranges-08-conflict",
+      "indicator": "Расход",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.15",
+          "text": "Расход масла насоса КВ-08А — от 3 до 4 л/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.15",
+          "text": "Расход масла насоса КВ-08А — от 5 до 6 л/мин."
+        }
+      ]
+    },
+    {
+      "id": "ranges-17-conflict",
+      "indicator": "Угол",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.16",
+          "text": "Угол поворота рукоятки КВ-17А — от 20 до 25 °."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.16",
+          "text": "Угол поворота рукоятки КВ-17А — от 30 до 35 °."
+        }
+      ]
+    },
+    {
+      "id": "ranges-20-conflict",
+      "indicator": "Число циклов",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.17",
+          "text": "Число циклов привода КВ-20А — от 300 до 320 циклов."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.17",
+          "text": "Число циклов привода КВ-20А — от 340 до 360 циклов."
+        }
+      ]
+    },
+    {
+      "id": "ranges-02-conflict",
+      "indicator": "Диаметр",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.18",
+          "text": "Диаметр штока КВ-02А — от 40 до 45 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.18",
+          "text": "Диаметр штока КВ-02А — от 50 до 55 мм."
+        }
+      ]
+    },
+    {
+      "id": "ranges-11-control",
+      "indicator": "Момент затяжки",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.19",
+          "text": "Момент затяжки болта КВ-11Б — от 35 до 40 Н·м."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.19",
+          "text": "Момент затяжки болта КВ-11Б — от 35 до 40 Н·м."
+        }
+      ]
+    },
+    {
+      "id": "ranges-06-control",
+      "indicator": "Температура",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.20",
+          "text": "Температура жидкости в баке КВ-06Б — от 55 до 60 °C."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.20",
+          "text": "Температура жидкости в баке КВ-06Б — от 55 до 60 °C."
+        }
+      ]
+    },
+    {
+      "id": "ranges-17-control",
+      "indicator": "Угол",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.21",
+          "text": "Угол поворота рукоятки КВ-17Б — от 30 до 35 °."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.21",
+          "text": "Угол поворота рукоятки КВ-17Б — от 30 до 35 °."
+        }
+      ]
+    },
+    {
+      "id": "ranges-03-conflict",
+      "indicator": "Длина",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.22",
+          "text": "Длина трубки КВ-03А — от 1200 до 1300 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.22",
+          "text": "Длина трубки КВ-03А — от 1400 до 1500 мм."
+        }
+      ]
+    },
+    {
+      "id": "ranges-06-conflict",
+      "indicator": "Температура",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.23",
+          "text": "Температура жидкости в баке КВ-06А — от 45 до 50 °C."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.23",
+          "text": "Температура жидкости в баке КВ-06А — от 55 до 60 °C."
+        }
+      ]
+    },
+    {
+      "id": "ranges-12-conflict",
+      "indicator": "Скорость",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.24",
+          "text": "Скорость перемещения каретки КВ-12А — от 18 до 21,6 км/ч."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.24",
+          "text": "Скорость перемещения каретки КВ-12А — от 25,2 до 28,8 км/ч."
+        }
+      ]
+    },
+    {
+      "id": "ranges-12-control",
+      "indicator": "Скорость",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.25",
+          "text": "Скорость перемещения каретки КВ-12Б — от 25,2 до 28,8 км/ч."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.25",
+          "text": "Скорость перемещения каретки КВ-12Б — от 25,2 до 28,8 км/ч."
+        }
+      ]
+    },
+    {
+      "id": "ranges-14-control",
+      "indicator": "Напряжение",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.26",
+          "text": "Напряжение питания блока КВ-14Б — от 36 до 40 В."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.26",
+          "text": "Напряжение питания блока КВ-14Б — от 36 до 40 В."
+        }
+      ]
+    },
+    {
+      "id": "ranges-08-control",
+      "indicator": "Расход",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.27",
+          "text": "Расход масла насоса КВ-08Б — от 5 до 6 л/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.27",
+          "text": "Расход масла насоса КВ-08Б — от 5 до 6 л/мин."
+        }
+      ]
+    },
+    {
+      "id": "ranges-19-control",
+      "indicator": "Интервал контроля",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.28",
+          "text": "Интервал контроля узла КВ-19Б — от 48 до 60 месяцев."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.28",
+          "text": "Интервал контроля узла КВ-19Б — от 48 до 60 месяцев."
+        }
+      ]
+    },
+    {
+      "id": "ranges-18-conflict",
+      "indicator": "Длительность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.29",
+          "text": "Продолжительность прогрева нагревателя КВ-18А — от 10 до 12 мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.29",
+          "text": "Продолжительность прогрева нагревателя КВ-18А — от 14 до 16 мин."
+        }
+      ]
+    },
+    {
+      "id": "ranges-10-control",
+      "indicator": "Усилие",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.30",
+          "text": "Усилие сжатия пружины КВ-10Б — от 700 до 800 Н."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.30",
+          "text": "Усилие сжатия пружины КВ-10Б — от 700 до 800 Н."
+        }
+      ]
+    },
+    {
+      "id": "ranges-16-control",
+      "indicator": "Доля примеси",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.31",
+          "text": "Доля примеси в смеси КВ-16Б — от 0,04 до 0,05 %."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.31",
+          "text": "Доля примеси в смеси КВ-16Б — от 0,04 до 0,05 %."
+        }
+      ]
+    },
+    {
+      "id": "ranges-07-control",
+      "indicator": "Объём",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.32",
+          "text": "Объём резервуара КВ-07Б — от 16 до 18 л."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.32",
+          "text": "Объём резервуара КВ-07Б — от 16 до 18 л."
+        }
+      ]
+    },
+    {
+      "id": "ranges-05-conflict",
+      "indicator": "Давление",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.33",
+          "text": "Давление газа в ресивере КВ-05А — от 6 до 7 МПа."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.33",
+          "text": "Давление газа в ресивере КВ-05А — от 8 до 9 МПа."
+        }
+      ]
+    },
+    {
+      "id": "ranges-14-conflict",
+      "indicator": "Напряжение",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.34",
+          "text": "Напряжение питания блока КВ-14А — от 28 до 32 В."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.34",
+          "text": "Напряжение питания блока КВ-14А — от 36 до 40 В."
+        }
+      ]
+    },
+    {
+      "id": "ranges-13-control",
+      "indicator": "Частота вращения",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.35",
+          "text": "Частота вращения ротора КВ-13Б — от 1100 до 1200 об/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.35",
+          "text": "Частота вращения ротора КВ-13Б — от 1100 до 1200 об/мин."
+        }
+      ]
+    },
+    {
+      "id": "ranges-19-conflict",
+      "indicator": "Интервал контроля",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.36",
+          "text": "Интервал контроля узла КВ-19А — от 24 до 36 месяцев."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.36",
+          "text": "Интервал контроля узла КВ-19А — от 48 до 60 месяцев."
+        }
+      ]
+    },
+    {
+      "id": "ranges-10-conflict",
+      "indicator": "Усилие",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.37",
+          "text": "Усилие сжатия пружины КВ-10А — от 500 до 600 Н."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.37",
+          "text": "Усилие сжатия пружины КВ-10А — от 700 до 800 Н."
+        }
+      ]
+    },
+    {
+      "id": "ranges-04-conflict",
+      "indicator": "Масса",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.38",
+          "text": "Масса насоса КВ-04А — от 9 до 11 кг."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.38",
+          "text": "Масса насоса КВ-04А — от 13 до 15 кг."
+        }
+      ]
+    },
+    {
+      "id": "ranges-05-control",
+      "indicator": "Давление",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.39",
+          "text": "Давление газа в ресивере КВ-05Б — от 8 до 9 МПа."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.39",
+          "text": "Давление газа в ресивере КВ-05Б — от 8 до 9 МПа."
+        }
+      ]
+    },
+    {
+      "id": "ranges-16-conflict",
+      "indicator": "Доля примеси",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.40",
+          "text": "Доля примеси в смеси КВ-16А — от 0,02 до 0,03 %."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.40",
+          "text": "Доля примеси в смеси КВ-16А — от 0,04 до 0,05 %."
+        }
+      ]
+    }
+  ],
+  "modifications": [
+    {
+      "id": "modifications-13-conflict",
+      "indicator": "Частота вращения",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.1",
+          "text": "Частота вращения ротора КВ-13А модификации А — 900 об/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.1",
+          "text": "Частота вращения ротора КВ-13А модификации А — 1000 об/мин."
+        }
+      ]
+    },
+    {
+      "id": "modifications-15-conflict",
+      "indicator": "Сила тока",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.2",
+          "text": "Сила тока модуля КВ-15А модификации А — 5 А."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.2",
+          "text": "Сила тока модуля КВ-15А модификации А — 6 А."
+        }
+      ]
+    },
+    {
+      "id": "modifications-19-conflict",
+      "indicator": "Интервал контроля",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.3",
+          "text": "Интервал контроля узла КВ-19А модификации А — 24 месяцев."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.3",
+          "text": "Интервал контроля узла КВ-19А модификации А — 36 месяцев."
+        }
+      ]
+    },
+    {
+      "id": "modifications-16-conflict",
+      "indicator": "Доля примеси",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.4",
+          "text": "Доля примеси в смеси КВ-16А модификации А — 0,02 %."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.4",
+          "text": "Доля примеси в смеси КВ-16А модификации А — 0,03 %."
+        }
+      ]
+    },
+    {
+      "id": "modifications-11-control",
+      "indicator": "Момент затяжки",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.5",
+          "text": "Момент затяжки болта КВ-11Б модификации А — 35 Н·м."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.5",
+          "text": "Момент затяжки болта КВ-11Б модификации Б — 40 Н·м."
+        }
+      ]
+    },
+    {
+      "id": "modifications-14-control",
+      "indicator": "Напряжение",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.6",
+          "text": "Напряжение питания блока КВ-14Б модификации А — 36 В."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.6",
+          "text": "Напряжение питания блока КВ-14Б модификации Б — 40 В."
+        }
+      ]
+    },
+    {
+      "id": "modifications-17-control",
+      "indicator": "Угол",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.7",
+          "text": "Угол поворота рукоятки КВ-17Б модификации А — 30 °."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.7",
+          "text": "Угол поворота рукоятки КВ-17Б модификации Б — 35 °."
+        }
+      ]
+    },
+    {
+      "id": "modifications-02-conflict",
+      "indicator": "Диаметр",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.8",
+          "text": "Диаметр штока КВ-02А модификации А — 40 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.8",
+          "text": "Диаметр штока КВ-02А модификации А — 45 мм."
+        }
+      ]
+    },
+    {
+      "id": "modifications-12-conflict",
+      "indicator": "Скорость",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.9",
+          "text": "Скорость перемещения каретки КВ-12А модификации А — 18 км/ч."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.9",
+          "text": "Скорость перемещения каретки КВ-12А модификации А — 21,6 км/ч."
+        }
+      ]
+    },
+    {
+      "id": "modifications-18-control",
+      "indicator": "Длительность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.10",
+          "text": "Продолжительность прогрева нагревателя КВ-18Б модификации А — 14 мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.10",
+          "text": "Продолжительность прогрева нагревателя КВ-18Б модификации Б — 16 мин."
+        }
+      ]
+    },
+    {
+      "id": "modifications-01-control",
+      "indicator": "Радиальный зазор",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.11",
+          "text": "Радиальный зазор ротора КВ-01Б модификации А — 0,9 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.11",
+          "text": "Радиальный зазор ротора КВ-01Б модификации Б — 1,1 мм."
+        }
+      ]
+    },
+    {
+      "id": "modifications-14-conflict",
+      "indicator": "Напряжение",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.12",
+          "text": "Напряжение питания блока КВ-14А модификации А — 28 В."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.12",
+          "text": "Напряжение питания блока КВ-14А модификации А — 32 В."
+        }
+      ]
+    },
+    {
+      "id": "modifications-03-conflict",
+      "indicator": "Длина",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.13",
+          "text": "Длина трубки КВ-03А модификации А — 1200 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.13",
+          "text": "Длина трубки КВ-03А модификации А — 1300 мм."
+        }
+      ]
+    },
+    {
+      "id": "modifications-17-conflict",
+      "indicator": "Угол",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.14",
+          "text": "Угол поворота рукоятки КВ-17А модификации А — 20 °."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.14",
+          "text": "Угол поворота рукоятки КВ-17А модификации А — 25 °."
+        }
+      ]
+    },
+    {
+      "id": "modifications-11-conflict",
+      "indicator": "Момент затяжки",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.15",
+          "text": "Момент затяжки болта КВ-11А модификации А — 25 Н·м."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.15",
+          "text": "Момент затяжки болта КВ-11А модификации А — 30 Н·м."
+        }
+      ]
+    },
+    {
+      "id": "modifications-18-conflict",
+      "indicator": "Длительность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.16",
+          "text": "Продолжительность прогрева нагревателя КВ-18А модификации А — 10 мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.16",
+          "text": "Продолжительность прогрева нагревателя КВ-18А модификации А — 12 мин."
+        }
+      ]
+    },
+    {
+      "id": "modifications-20-conflict",
+      "indicator": "Число циклов",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.17",
+          "text": "Число циклов привода КВ-20А модификации А — 300 циклов."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.17",
+          "text": "Число циклов привода КВ-20А модификации А — 320 циклов."
+        }
+      ]
+    },
+    {
+      "id": "modifications-13-control",
+      "indicator": "Частота вращения",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.18",
+          "text": "Частота вращения ротора КВ-13Б модификации А — 1100 об/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.18",
+          "text": "Частота вращения ротора КВ-13Б модификации Б — 1200 об/мин."
+        }
+      ]
+    },
+    {
+      "id": "modifications-20-control",
+      "indicator": "Число циклов",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.19",
+          "text": "Число циклов привода КВ-20Б модификации А — 340 циклов."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.19",
+          "text": "Число циклов привода КВ-20Б модификации Б — 360 циклов."
+        }
+      ]
+    },
+    {
+      "id": "modifications-07-control",
+      "indicator": "Объём",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.20",
+          "text": "Объём резервуара КВ-07Б модификации А — 16 л."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.20",
+          "text": "Объём резервуара КВ-07Б модификации Б — 18 л."
+        }
+      ]
+    },
+    {
+      "id": "modifications-09-conflict",
+      "indicator": "Мощность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.21",
+          "text": "Мощность двигателя КВ-09А модификации А — 4 кВт."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.21",
+          "text": "Мощность двигателя КВ-09А модификации А — 5 кВт."
+        }
+      ]
+    },
+    {
+      "id": "modifications-02-control",
+      "indicator": "Диаметр",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.22",
+          "text": "Диаметр штока КВ-02Б модификации А — 50 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.22",
+          "text": "Диаметр штока КВ-02Б модификации Б — 55 мм."
+        }
+      ]
+    },
+    {
+      "id": "modifications-19-control",
+      "indicator": "Интервал контроля",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.23",
+          "text": "Интервал контроля узла КВ-19Б модификации А — 48 месяцев."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.23",
+          "text": "Интервал контроля узла КВ-19Б модификации Б — 60 месяцев."
+        }
+      ]
+    },
+    {
+      "id": "modifications-05-control",
+      "indicator": "Давление",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.24",
+          "text": "Давление газа в ресивере КВ-05Б модификации А — 8 МПа."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.24",
+          "text": "Давление газа в ресивере КВ-05Б модификации Б — 9 МПа."
+        }
+      ]
+    },
+    {
+      "id": "modifications-07-conflict",
+      "indicator": "Объём",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.25",
+          "text": "Объём резервуара КВ-07А модификации А — 12 л."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.25",
+          "text": "Объём резервуара КВ-07А модификации А — 14 л."
+        }
+      ]
+    },
+    {
+      "id": "modifications-08-control",
+      "indicator": "Расход",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.26",
+          "text": "Расход масла насоса КВ-08Б модификации А — 5 л/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.26",
+          "text": "Расход масла насоса КВ-08Б модификации Б — 6 л/мин."
+        }
+      ]
+    },
+    {
+      "id": "modifications-15-control",
+      "indicator": "Сила тока",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.27",
+          "text": "Сила тока модуля КВ-15Б модификации А — 7 А."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.27",
+          "text": "Сила тока модуля КВ-15Б модификации Б — 8 А."
+        }
+      ]
+    },
+    {
+      "id": "modifications-04-control",
+      "indicator": "Масса",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.28",
+          "text": "Масса насоса КВ-04Б модификации А — 13 кг."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.28",
+          "text": "Масса насоса КВ-04Б модификации Б — 15 кг."
+        }
+      ]
+    },
+    {
+      "id": "modifications-08-conflict",
+      "indicator": "Расход",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.29",
+          "text": "Расход масла насоса КВ-08А модификации А — 3 л/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.29",
+          "text": "Расход масла насоса КВ-08А модификации А — 4 л/мин."
+        }
+      ]
+    },
+    {
+      "id": "modifications-12-control",
+      "indicator": "Скорость",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.30",
+          "text": "Скорость перемещения каретки КВ-12Б модификации А — 25,2 км/ч."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.30",
+          "text": "Скорость перемещения каретки КВ-12Б модификации Б — 28,8 км/ч."
+        }
+      ]
+    },
+    {
+      "id": "modifications-06-control",
+      "indicator": "Температура",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.31",
+          "text": "Температура жидкости в баке КВ-06Б модификации А — 55 °C."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.31",
+          "text": "Температура жидкости в баке КВ-06Б модификации Б — 60 °C."
+        }
+      ]
+    },
+    {
+      "id": "modifications-05-conflict",
+      "indicator": "Давление",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.32",
+          "text": "Давление газа в ресивере КВ-05А модификации А — 6 МПа."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.32",
+          "text": "Давление газа в ресивере КВ-05А модификации А — 7 МПа."
+        }
+      ]
+    },
+    {
+      "id": "modifications-03-control",
+      "indicator": "Длина",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.33",
+          "text": "Длина трубки КВ-03Б модификации А — 1400 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.33",
+          "text": "Длина трубки КВ-03Б модификации Б — 1500 мм."
+        }
+      ]
+    },
+    {
+      "id": "modifications-01-conflict",
+      "indicator": "Радиальный зазор",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.34",
+          "text": "Радиальный зазор ротора КВ-01А модификации А — 0,5 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.34",
+          "text": "Радиальный зазор ротора КВ-01А модификации А — 0,7 мм."
+        }
+      ]
+    },
+    {
+      "id": "modifications-16-control",
+      "indicator": "Доля примеси",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.35",
+          "text": "Доля примеси в смеси КВ-16Б модификации А — 0,04 %."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.35",
+          "text": "Доля примеси в смеси КВ-16Б модификации Б — 0,05 %."
+        }
+      ]
+    },
+    {
+      "id": "modifications-06-conflict",
+      "indicator": "Температура",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.36",
+          "text": "Температура жидкости в баке КВ-06А модификации А — 45 °C."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.36",
+          "text": "Температура жидкости в баке КВ-06А модификации А — 50 °C."
+        }
+      ]
+    },
+    {
+      "id": "modifications-04-conflict",
+      "indicator": "Масса",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.37",
+          "text": "Масса насоса КВ-04А модификации А — 9 кг."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.37",
+          "text": "Масса насоса КВ-04А модификации А — 11 кг."
+        }
+      ]
+    },
+    {
+      "id": "modifications-10-conflict",
+      "indicator": "Усилие",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.38",
+          "text": "Усилие сжатия пружины КВ-10А модификации А — 500 Н."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.38",
+          "text": "Усилие сжатия пружины КВ-10А модификации А — 600 Н."
+        }
+      ]
+    },
+    {
+      "id": "modifications-10-control",
+      "indicator": "Усилие",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.39",
+          "text": "Усилие сжатия пружины КВ-10Б модификации А — 700 Н."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.39",
+          "text": "Усилие сжатия пружины КВ-10Б модификации Б — 800 Н."
+        }
+      ]
+    },
+    {
+      "id": "modifications-09-control",
+      "indicator": "Мощность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.40",
+          "text": "Мощность двигателя КВ-09Б модификации А — 6 кВт."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.40",
+          "text": "Мощность двигателя КВ-09Б модификации Б — 7 кВт."
+        }
+      ]
+    }
+  ],
+  "wording": [
+    {
+      "id": "wording-08-conflict",
+      "indicator": "Расход",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.1",
+          "text": "Расход масла насоса КВ-08А — 3 л/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.1",
+          "text": "Значение показателя «расход масла насоса КВ-08А»: 4 л/мин."
+        }
+      ]
+    },
+    {
+      "id": "wording-03-conflict",
+      "indicator": "Длина",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.2",
+          "text": "Длина трубки КВ-03А — 1200 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.2",
+          "text": "Значение показателя «длина трубки КВ-03А»: 1300 мм."
+        }
+      ]
+    },
+    {
+      "id": "wording-11-control",
+      "indicator": "Момент затяжки",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.3",
+          "text": "Момент затяжки болта КВ-11Б — 35 Н·м."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.3",
+          "text": "Значение показателя «момент затяжки болта КВ-11Б»: 35 Н·м."
+        }
+      ]
+    },
+    {
+      "id": "wording-15-conflict",
+      "indicator": "Сила тока",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.4",
+          "text": "Сила тока модуля КВ-15А — 5 А."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.4",
+          "text": "Значение показателя «сила тока модуля КВ-15А»: 6 А."
+        }
+      ]
+    },
+    {
+      "id": "wording-07-conflict",
+      "indicator": "Объём",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.5",
+          "text": "Объём резервуара КВ-07А — 12 л."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.5",
+          "text": "Значение показателя «объём резервуара КВ-07А»: 14 л."
+        }
+      ]
+    },
+    {
+      "id": "wording-07-control",
+      "indicator": "Объём",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.6",
+          "text": "Объём резервуара КВ-07Б — 16 л."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.6",
+          "text": "Значение показателя «объём резервуара КВ-07Б»: 16 л."
+        }
+      ]
+    },
+    {
+      "id": "wording-19-conflict",
+      "indicator": "Интервал контроля",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.7",
+          "text": "Интервал контроля узла КВ-19А — 24 месяцев."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.7",
+          "text": "Значение показателя «интервал контроля узла КВ-19А»: 36 месяцев."
+        }
+      ]
+    },
+    {
+      "id": "wording-10-control",
+      "indicator": "Усилие",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.8",
+          "text": "Усилие сжатия пружины КВ-10Б — 700 Н."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.8",
+          "text": "Значение показателя «усилие сжатия пружины КВ-10Б»: 700 Н."
+        }
+      ]
+    },
+    {
+      "id": "wording-03-control",
+      "indicator": "Длина",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.9",
+          "text": "Длина трубки КВ-03Б — 1400 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.9",
+          "text": "Значение показателя «длина трубки КВ-03Б»: 1400 мм."
+        }
+      ]
+    },
+    {
+      "id": "wording-09-control",
+      "indicator": "Мощность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.10",
+          "text": "Мощность двигателя КВ-09Б — 6 кВт."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.10",
+          "text": "Значение показателя «мощность двигателя КВ-09Б»: 6 кВт."
+        }
+      ]
+    },
+    {
+      "id": "wording-11-conflict",
+      "indicator": "Момент затяжки",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.11",
+          "text": "Момент затяжки болта КВ-11А — 25 Н·м."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.11",
+          "text": "Значение показателя «момент затяжки болта КВ-11А»: 30 Н·м."
+        }
+      ]
+    },
+    {
+      "id": "wording-05-control",
+      "indicator": "Давление",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.12",
+          "text": "Давление газа в ресивере КВ-05Б — 8 МПа."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.12",
+          "text": "Значение показателя «давление газа в ресивере КВ-05Б»: 8 МПа."
+        }
+      ]
+    },
+    {
+      "id": "wording-14-conflict",
+      "indicator": "Напряжение",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.13",
+          "text": "Напряжение питания блока КВ-14А — 28 В."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.13",
+          "text": "Значение показателя «напряжение питания блока КВ-14А»: 32 В."
+        }
+      ]
+    },
+    {
+      "id": "wording-12-control",
+      "indicator": "Скорость",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.14",
+          "text": "Скорость перемещения каретки КВ-12Б — 25,2 км/ч."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.14",
+          "text": "Значение показателя «скорость перемещения каретки КВ-12Б»: 25,2 км/ч."
+        }
+      ]
+    },
+    {
+      "id": "wording-08-control",
+      "indicator": "Расход",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.15",
+          "text": "Расход масла насоса КВ-08Б — 5 л/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.15",
+          "text": "Значение показателя «расход масла насоса КВ-08Б»: 5 л/мин."
+        }
+      ]
+    },
+    {
+      "id": "wording-02-conflict",
+      "indicator": "Диаметр",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.16",
+          "text": "Диаметр штока КВ-02А — 40 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.16",
+          "text": "Значение показателя «диаметр штока КВ-02А»: 45 мм."
+        }
+      ]
+    },
+    {
+      "id": "wording-05-conflict",
+      "indicator": "Давление",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.17",
+          "text": "Давление газа в ресивере КВ-05А — 6 МПа."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.17",
+          "text": "Значение показателя «давление газа в ресивере КВ-05А»: 7 МПа."
+        }
+      ]
+    },
+    {
+      "id": "wording-16-control",
+      "indicator": "Доля примеси",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.18",
+          "text": "Доля примеси в смеси КВ-16Б — 0,04 %."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.18",
+          "text": "Значение показателя «доля примеси в смеси КВ-16Б»: 0,04 %."
+        }
+      ]
+    },
+    {
+      "id": "wording-09-conflict",
+      "indicator": "Мощность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.19",
+          "text": "Мощность двигателя КВ-09А — 4 кВт."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.19",
+          "text": "Значение показателя «мощность двигателя КВ-09А»: 5 кВт."
+        }
+      ]
+    },
+    {
+      "id": "wording-06-control",
+      "indicator": "Температура",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.20",
+          "text": "Температура жидкости в баке КВ-06Б — 55 °C."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.20",
+          "text": "Значение показателя «температура жидкости в баке КВ-06Б»: 55 °C."
+        }
+      ]
+    },
+    {
+      "id": "wording-18-conflict",
+      "indicator": "Длительность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.21",
+          "text": "Продолжительность прогрева нагревателя КВ-18А — 10 мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.21",
+          "text": "Значение показателя «продолжительность прогрева нагревателя КВ-18А»: 12 мин."
+        }
+      ]
+    },
+    {
+      "id": "wording-14-control",
+      "indicator": "Напряжение",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.22",
+          "text": "Напряжение питания блока КВ-14Б — 36 В."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.22",
+          "text": "Значение показателя «напряжение питания блока КВ-14Б»: 36 В."
+        }
+      ]
+    },
+    {
+      "id": "wording-13-conflict",
+      "indicator": "Частота вращения",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.23",
+          "text": "Частота вращения ротора КВ-13А — 900 об/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.23",
+          "text": "Значение показателя «частота вращения ротора КВ-13А»: 1000 об/мин."
+        }
+      ]
+    },
+    {
+      "id": "wording-01-conflict",
+      "indicator": "Радиальный зазор",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.24",
+          "text": "Радиальный зазор ротора КВ-01А — 0,5 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.24",
+          "text": "Значение показателя «радиальный зазор ротора КВ-01А»: 0,7 мм."
+        }
+      ]
+    },
+    {
+      "id": "wording-17-conflict",
+      "indicator": "Угол",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.25",
+          "text": "Угол поворота рукоятки КВ-17А — 20 °."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.25",
+          "text": "Значение показателя «угол поворота рукоятки КВ-17А»: 25 °."
+        }
+      ]
+    },
+    {
+      "id": "wording-02-control",
+      "indicator": "Диаметр",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.26",
+          "text": "Диаметр штока КВ-02Б — 50 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.26",
+          "text": "Значение показателя «диаметр штока КВ-02Б»: 50 мм."
+        }
+      ]
+    },
+    {
+      "id": "wording-19-control",
+      "indicator": "Интервал контроля",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.27",
+          "text": "Интервал контроля узла КВ-19Б — 48 месяцев."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.27",
+          "text": "Значение показателя «интервал контроля узла КВ-19Б»: 48 месяцев."
+        }
+      ]
+    },
+    {
+      "id": "wording-13-control",
+      "indicator": "Частота вращения",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.28",
+          "text": "Частота вращения ротора КВ-13Б — 1100 об/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.28",
+          "text": "Значение показателя «частота вращения ротора КВ-13Б»: 1100 об/мин."
+        }
+      ]
+    },
+    {
+      "id": "wording-06-conflict",
+      "indicator": "Температура",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.29",
+          "text": "Температура жидкости в баке КВ-06А — 45 °C."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.29",
+          "text": "Значение показателя «температура жидкости в баке КВ-06А»: 50 °C."
+        }
+      ]
+    },
+    {
+      "id": "wording-04-conflict",
+      "indicator": "Масса",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.30",
+          "text": "Масса насоса КВ-04А — 9 кг."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.30",
+          "text": "Значение показателя «масса насоса КВ-04А»: 11 кг."
+        }
+      ]
+    },
+    {
+      "id": "wording-18-control",
+      "indicator": "Длительность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.31",
+          "text": "Продолжительность прогрева нагревателя КВ-18Б — 14 мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.31",
+          "text": "Значение показателя «продолжительность прогрева нагревателя КВ-18Б»: 14 мин."
+        }
+      ]
+    },
+    {
+      "id": "wording-20-conflict",
+      "indicator": "Число циклов",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.32",
+          "text": "Число циклов привода КВ-20А — 300 циклов."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.32",
+          "text": "Значение показателя «число циклов привода КВ-20А»: 320 циклов."
+        }
+      ]
+    },
+    {
+      "id": "wording-01-control",
+      "indicator": "Радиальный зазор",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.33",
+          "text": "Радиальный зазор ротора КВ-01Б — 0,9 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.33",
+          "text": "Значение показателя «радиальный зазор ротора КВ-01Б»: 0,9 мм."
+        }
+      ]
+    },
+    {
+      "id": "wording-04-control",
+      "indicator": "Масса",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.34",
+          "text": "Масса насоса КВ-04Б — 13 кг."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.34",
+          "text": "Значение показателя «масса насоса КВ-04Б»: 13 кг."
+        }
+      ]
+    },
+    {
+      "id": "wording-15-control",
+      "indicator": "Сила тока",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.35",
+          "text": "Сила тока модуля КВ-15Б — 7 А."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.35",
+          "text": "Значение показателя «сила тока модуля КВ-15Б»: 7 А."
+        }
+      ]
+    },
+    {
+      "id": "wording-16-conflict",
+      "indicator": "Доля примеси",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.36",
+          "text": "Доля примеси в смеси КВ-16А — 0,02 %."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.36",
+          "text": "Значение показателя «доля примеси в смеси КВ-16А»: 0,03 %."
+        }
+      ]
+    },
+    {
+      "id": "wording-17-control",
+      "indicator": "Угол",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.37",
+          "text": "Угол поворота рукоятки КВ-17Б — 30 °."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.37",
+          "text": "Значение показателя «угол поворота рукоятки КВ-17Б»: 30 °."
+        }
+      ]
+    },
+    {
+      "id": "wording-20-control",
+      "indicator": "Число циклов",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.38",
+          "text": "Число циклов привода КВ-20Б — 340 циклов."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.38",
+          "text": "Значение показателя «число циклов привода КВ-20Б»: 340 циклов."
+        }
+      ]
+    },
+    {
+      "id": "wording-12-conflict",
+      "indicator": "Скорость",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.39",
+          "text": "Скорость перемещения каретки КВ-12А — 18 км/ч."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.39",
+          "text": "Значение показателя «скорость перемещения каретки КВ-12А»: 21,6 км/ч."
+        }
+      ]
+    },
+    {
+      "id": "wording-10-conflict",
+      "indicator": "Усилие",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.40",
+          "text": "Усилие сжатия пружины КВ-10А — 500 Н."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.40",
+          "text": "Значение показателя «усилие сжатия пружины КВ-10А»: 600 Н."
+        }
+      ]
+    }
+  ],
+  "conditions": [
+    {
+      "id": "conditions-04-control",
+      "indicator": "Масса",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.1",
+          "text": "Масса насоса КВ-04Б при запуске — 13 кг."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.1",
+          "text": "Масса насоса КВ-04Б при остановке — 15 кг."
+        }
+      ]
+    },
+    {
+      "id": "conditions-07-conflict",
+      "indicator": "Объём",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.2",
+          "text": "Объём резервуара КВ-07А при запуске — 12 л."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.2",
+          "text": "Объём резервуара КВ-07А при запуске — 14 л."
+        }
+      ]
+    },
+    {
+      "id": "conditions-04-conflict",
+      "indicator": "Масса",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.3",
+          "text": "Масса насоса КВ-04А при запуске — 9 кг."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.3",
+          "text": "Масса насоса КВ-04А при запуске — 11 кг."
+        }
+      ]
+    },
+    {
+      "id": "conditions-05-control",
+      "indicator": "Давление",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.4",
+          "text": "Давление газа в ресивере КВ-05Б при запуске — 8 МПа."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.4",
+          "text": "Давление газа в ресивере КВ-05Б при остановке — 9 МПа."
+        }
+      ]
+    },
+    {
+      "id": "conditions-19-conflict",
+      "indicator": "Интервал контроля",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.5",
+          "text": "Интервал контроля узла КВ-19А при запуске — 24 месяцев."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.5",
+          "text": "Интервал контроля узла КВ-19А при запуске — 36 месяцев."
+        }
+      ]
+    },
+    {
+      "id": "conditions-16-conflict",
+      "indicator": "Доля примеси",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.6",
+          "text": "Доля примеси в смеси КВ-16А при запуске — 0,02 %."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.6",
+          "text": "Доля примеси в смеси КВ-16А при запуске — 0,03 %."
+        }
+      ]
+    },
+    {
+      "id": "conditions-14-control",
+      "indicator": "Напряжение",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.7",
+          "text": "Напряжение питания блока КВ-14Б при запуске — 36 В."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.7",
+          "text": "Напряжение питания блока КВ-14Б при остановке — 40 В."
+        }
+      ]
+    },
+    {
+      "id": "conditions-12-control",
+      "indicator": "Скорость",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.8",
+          "text": "Скорость перемещения каретки КВ-12Б при запуске — 25,2 км/ч."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.8",
+          "text": "Скорость перемещения каретки КВ-12Б при остановке — 28,8 км/ч."
+        }
+      ]
+    },
+    {
+      "id": "conditions-06-control",
+      "indicator": "Температура",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.9",
+          "text": "Температура жидкости в баке КВ-06Б при запуске — 55 °C."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.9",
+          "text": "Температура жидкости в баке КВ-06Б при остановке — 60 °C."
+        }
+      ]
+    },
+    {
+      "id": "conditions-05-conflict",
+      "indicator": "Давление",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.10",
+          "text": "Давление газа в ресивере КВ-05А при запуске — 6 МПа."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.10",
+          "text": "Давление газа в ресивере КВ-05А при запуске — 7 МПа."
+        }
+      ]
+    },
+    {
+      "id": "conditions-17-control",
+      "indicator": "Угол",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.11",
+          "text": "Угол поворота рукоятки КВ-17Б при запуске — 30 °."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.11",
+          "text": "Угол поворота рукоятки КВ-17Б при остановке — 35 °."
+        }
+      ]
+    },
+    {
+      "id": "conditions-13-control",
+      "indicator": "Частота вращения",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.12",
+          "text": "Частота вращения ротора КВ-13Б при запуске — 1100 об/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.12",
+          "text": "Частота вращения ротора КВ-13Б при остановке — 1200 об/мин."
+        }
+      ]
+    },
+    {
+      "id": "conditions-08-conflict",
+      "indicator": "Расход",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.13",
+          "text": "Расход масла насоса КВ-08А при запуске — 3 л/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.13",
+          "text": "Расход масла насоса КВ-08А при запуске — 4 л/мин."
+        }
+      ]
+    },
+    {
+      "id": "conditions-19-control",
+      "indicator": "Интервал контроля",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.14",
+          "text": "Интервал контроля узла КВ-19Б при запуске — 48 месяцев."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.14",
+          "text": "Интервал контроля узла КВ-19Б при остановке — 60 месяцев."
+        }
+      ]
+    },
+    {
+      "id": "conditions-18-conflict",
+      "indicator": "Длительность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.15",
+          "text": "Продолжительность прогрева нагревателя КВ-18А при запуске — 10 мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.15",
+          "text": "Продолжительность прогрева нагревателя КВ-18А при запуске — 12 мин."
+        }
+      ]
+    },
+    {
+      "id": "conditions-18-control",
+      "indicator": "Длительность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.16",
+          "text": "Продолжительность прогрева нагревателя КВ-18Б при запуске — 14 мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.16",
+          "text": "Продолжительность прогрева нагревателя КВ-18Б при остановке — 16 мин."
+        }
+      ]
+    },
+    {
+      "id": "conditions-17-conflict",
+      "indicator": "Угол",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.17",
+          "text": "Угол поворота рукоятки КВ-17А при запуске — 20 °."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.17",
+          "text": "Угол поворота рукоятки КВ-17А при запуске — 25 °."
+        }
+      ]
+    },
+    {
+      "id": "conditions-07-control",
+      "indicator": "Объём",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.18",
+          "text": "Объём резервуара КВ-07Б при запуске — 16 л."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.18",
+          "text": "Объём резервуара КВ-07Б при остановке — 18 л."
+        }
+      ]
+    },
+    {
+      "id": "conditions-09-conflict",
+      "indicator": "Мощность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.19",
+          "text": "Мощность двигателя КВ-09А при запуске — 4 кВт."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.19",
+          "text": "Мощность двигателя КВ-09А при запуске — 5 кВт."
+        }
+      ]
+    },
+    {
+      "id": "conditions-15-conflict",
+      "indicator": "Сила тока",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.20",
+          "text": "Сила тока модуля КВ-15А при запуске — 5 А."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.20",
+          "text": "Сила тока модуля КВ-15А при запуске — 6 А."
+        }
+      ]
+    },
+    {
+      "id": "conditions-10-conflict",
+      "indicator": "Усилие",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.21",
+          "text": "Усилие сжатия пружины КВ-10А при запуске — 500 Н."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.21",
+          "text": "Усилие сжатия пружины КВ-10А при запуске — 600 Н."
+        }
+      ]
+    },
+    {
+      "id": "conditions-12-conflict",
+      "indicator": "Скорость",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.22",
+          "text": "Скорость перемещения каретки КВ-12А при запуске — 18 км/ч."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.22",
+          "text": "Скорость перемещения каретки КВ-12А при запуске — 21,6 км/ч."
+        }
+      ]
+    },
+    {
+      "id": "conditions-16-control",
+      "indicator": "Доля примеси",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.23",
+          "text": "Доля примеси в смеси КВ-16Б при запуске — 0,04 %."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.23",
+          "text": "Доля примеси в смеси КВ-16Б при остановке — 0,05 %."
+        }
+      ]
+    },
+    {
+      "id": "conditions-13-conflict",
+      "indicator": "Частота вращения",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.24",
+          "text": "Частота вращения ротора КВ-13А при запуске — 900 об/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.24",
+          "text": "Частота вращения ротора КВ-13А при запуске — 1000 об/мин."
+        }
+      ]
+    },
+    {
+      "id": "conditions-02-control",
+      "indicator": "Диаметр",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.25",
+          "text": "Диаметр штока КВ-02Б при запуске — 50 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.25",
+          "text": "Диаметр штока КВ-02Б при остановке — 55 мм."
+        }
+      ]
+    },
+    {
+      "id": "conditions-01-conflict",
+      "indicator": "Радиальный зазор",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.26",
+          "text": "Радиальный зазор ротора КВ-01А при запуске — 0,5 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.26",
+          "text": "Радиальный зазор ротора КВ-01А при запуске — 0,7 мм."
+        }
+      ]
+    },
+    {
+      "id": "conditions-15-control",
+      "indicator": "Сила тока",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.27",
+          "text": "Сила тока модуля КВ-15Б при запуске — 7 А."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.27",
+          "text": "Сила тока модуля КВ-15Б при остановке — 8 А."
+        }
+      ]
+    },
+    {
+      "id": "conditions-11-conflict",
+      "indicator": "Момент затяжки",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.28",
+          "text": "Момент затяжки болта КВ-11А при запуске — 25 Н·м."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.28",
+          "text": "Момент затяжки болта КВ-11А при запуске — 30 Н·м."
+        }
+      ]
+    },
+    {
+      "id": "conditions-01-control",
+      "indicator": "Радиальный зазор",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.29",
+          "text": "Радиальный зазор ротора КВ-01Б при запуске — 0,9 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.29",
+          "text": "Радиальный зазор ротора КВ-01Б при остановке — 1,1 мм."
+        }
+      ]
+    },
+    {
+      "id": "conditions-09-control",
+      "indicator": "Мощность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.30",
+          "text": "Мощность двигателя КВ-09Б при запуске — 6 кВт."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.30",
+          "text": "Мощность двигателя КВ-09Б при остановке — 7 кВт."
+        }
+      ]
+    },
+    {
+      "id": "conditions-14-conflict",
+      "indicator": "Напряжение",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.31",
+          "text": "Напряжение питания блока КВ-14А при запуске — 28 В."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.31",
+          "text": "Напряжение питания блока КВ-14А при запуске — 32 В."
+        }
+      ]
+    },
+    {
+      "id": "conditions-20-conflict",
+      "indicator": "Число циклов",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.32",
+          "text": "Число циклов привода КВ-20А при запуске — 300 циклов."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.32",
+          "text": "Число циклов привода КВ-20А при запуске — 320 циклов."
+        }
+      ]
+    },
+    {
+      "id": "conditions-20-control",
+      "indicator": "Число циклов",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.33",
+          "text": "Число циклов привода КВ-20Б при запуске — 340 циклов."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.33",
+          "text": "Число циклов привода КВ-20Б при остановке — 360 циклов."
+        }
+      ]
+    },
+    {
+      "id": "conditions-06-conflict",
+      "indicator": "Температура",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.34",
+          "text": "Температура жидкости в баке КВ-06А при запуске — 45 °C."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.34",
+          "text": "Температура жидкости в баке КВ-06А при запуске — 50 °C."
+        }
+      ]
+    },
+    {
+      "id": "conditions-08-control",
+      "indicator": "Расход",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.35",
+          "text": "Расход масла насоса КВ-08Б при запуске — 5 л/мин."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.35",
+          "text": "Расход масла насоса КВ-08Б при остановке — 6 л/мин."
+        }
+      ]
+    },
+    {
+      "id": "conditions-02-conflict",
+      "indicator": "Диаметр",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.36",
+          "text": "Диаметр штока КВ-02А при запуске — 40 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.36",
+          "text": "Диаметр штока КВ-02А при запуске — 45 мм."
+        }
+      ]
+    },
+    {
+      "id": "conditions-03-conflict",
+      "indicator": "Длина",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.37",
+          "text": "Длина трубки КВ-03А при запуске — 1200 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.37",
+          "text": "Длина трубки КВ-03А при запуске — 1300 мм."
+        }
+      ]
+    },
+    {
+      "id": "conditions-11-control",
+      "indicator": "Момент затяжки",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.38",
+          "text": "Момент затяжки болта КВ-11Б при запуске — 35 Н·м."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.38",
+          "text": "Момент затяжки болта КВ-11Б при остановке — 40 Н·м."
+        }
+      ]
+    },
+    {
+      "id": "conditions-10-control",
+      "indicator": "Усилие",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.39",
+          "text": "Усилие сжатия пружины КВ-10Б при запуске — 700 Н."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.39",
+          "text": "Усилие сжатия пружины КВ-10Б при остановке — 800 Н."
+        }
+      ]
+    },
+    {
+      "id": "conditions-03-control",
+      "indicator": "Длина",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.40",
+          "text": "Длина трубки КВ-03Б при запуске — 1400 мм."
+        },
+        {
+          "file": "02-instruction.txt",
+          "clause": "6.40",
+          "text": "Длина трубки КВ-03Б при остановке — 1500 мм."
+        }
+      ]
+    }
+  ],
+  "internal": [
+    {
+      "id": "internal-06-conflict",
+      "indicator": "Температура",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.1",
+          "text": "Температура жидкости в баке КВ-06А — 45 °C."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.1",
+          "text": "Температура жидкости в баке КВ-06А — 50 °C."
+        }
+      ]
+    },
+    {
+      "id": "internal-13-conflict",
+      "indicator": "Частота вращения",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.2",
+          "text": "Частота вращения ротора КВ-13А — 900 об/мин."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.2",
+          "text": "Частота вращения ротора КВ-13А — 1000 об/мин."
+        }
+      ]
+    },
+    {
+      "id": "internal-04-conflict",
+      "indicator": "Масса",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.3",
+          "text": "Масса насоса КВ-04А — 9 кг."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.3",
+          "text": "Масса насоса КВ-04А — 11 кг."
+        }
+      ]
+    },
+    {
+      "id": "internal-06-control",
+      "indicator": "Температура",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.4",
+          "text": "Температура жидкости в баке КВ-06Б — 55 °C."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.4",
+          "text": "Температура жидкости в баке КВ-06Б — 55 °C."
+        }
+      ]
+    },
+    {
+      "id": "internal-19-control",
+      "indicator": "Интервал контроля",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.5",
+          "text": "Интервал контроля узла КВ-19Б — 48 месяцев."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.5",
+          "text": "Интервал контроля узла КВ-19Б — 48 месяцев."
+        }
+      ]
+    },
+    {
+      "id": "internal-18-conflict",
+      "indicator": "Длительность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.6",
+          "text": "Продолжительность прогрева нагревателя КВ-18А — 10 мин."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.6",
+          "text": "Продолжительность прогрева нагревателя КВ-18А — 12 мин."
+        }
+      ]
+    },
+    {
+      "id": "internal-16-conflict",
+      "indicator": "Доля примеси",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.7",
+          "text": "Доля примеси в смеси КВ-16А — 0,02 %."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.7",
+          "text": "Доля примеси в смеси КВ-16А — 0,03 %."
+        }
+      ]
+    },
+    {
+      "id": "internal-11-conflict",
+      "indicator": "Момент затяжки",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.8",
+          "text": "Момент затяжки болта КВ-11А — 25 Н·м."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.8",
+          "text": "Момент затяжки болта КВ-11А — 30 Н·м."
+        }
+      ]
+    },
+    {
+      "id": "internal-01-conflict",
+      "indicator": "Радиальный зазор",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.9",
+          "text": "Радиальный зазор ротора КВ-01А — 0,5 мм."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.9",
+          "text": "Радиальный зазор ротора КВ-01А — 0,7 мм."
+        }
+      ]
+    },
+    {
+      "id": "internal-14-control",
+      "indicator": "Напряжение",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.10",
+          "text": "Напряжение питания блока КВ-14Б — 36 В."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.10",
+          "text": "Напряжение питания блока КВ-14Б — 36 В."
+        }
+      ]
+    },
+    {
+      "id": "internal-12-control",
+      "indicator": "Скорость",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.11",
+          "text": "Скорость перемещения каретки КВ-12Б — 25,2 км/ч."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.11",
+          "text": "Скорость перемещения каретки КВ-12Б — 25,2 км/ч."
+        }
+      ]
+    },
+    {
+      "id": "internal-10-control",
+      "indicator": "Усилие",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.12",
+          "text": "Усилие сжатия пружины КВ-10Б — 700 Н."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.12",
+          "text": "Усилие сжатия пружины КВ-10Б — 700 Н."
+        }
+      ]
+    },
+    {
+      "id": "internal-07-conflict",
+      "indicator": "Объём",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.13",
+          "text": "Объём резервуара КВ-07А — 12 л."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.13",
+          "text": "Объём резервуара КВ-07А — 14 л."
+        }
+      ]
+    },
+    {
+      "id": "internal-03-control",
+      "indicator": "Длина",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.14",
+          "text": "Длина трубки КВ-03Б — 1400 мм."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.14",
+          "text": "Длина трубки КВ-03Б — 1400 мм."
+        }
+      ]
+    },
+    {
+      "id": "internal-20-control",
+      "indicator": "Число циклов",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.15",
+          "text": "Число циклов привода КВ-20Б — 340 циклов."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.15",
+          "text": "Число циклов привода КВ-20Б — 340 циклов."
+        }
+      ]
+    },
+    {
+      "id": "internal-03-conflict",
+      "indicator": "Длина",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.16",
+          "text": "Длина трубки КВ-03А — 1200 мм."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.16",
+          "text": "Длина трубки КВ-03А — 1300 мм."
+        }
+      ]
+    },
+    {
+      "id": "internal-08-control",
+      "indicator": "Расход",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.17",
+          "text": "Расход масла насоса КВ-08Б — 5 л/мин."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.17",
+          "text": "Расход масла насоса КВ-08Б — 5 л/мин."
+        }
+      ]
+    },
+    {
+      "id": "internal-07-control",
+      "indicator": "Объём",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.18",
+          "text": "Объём резервуара КВ-07Б — 16 л."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.18",
+          "text": "Объём резервуара КВ-07Б — 16 л."
+        }
+      ]
+    },
+    {
+      "id": "internal-10-conflict",
+      "indicator": "Усилие",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.19",
+          "text": "Усилие сжатия пружины КВ-10А — 500 Н."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.19",
+          "text": "Усилие сжатия пружины КВ-10А — 600 Н."
+        }
+      ]
+    },
+    {
+      "id": "internal-09-conflict",
+      "indicator": "Мощность",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.20",
+          "text": "Мощность двигателя КВ-09А — 4 кВт."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.20",
+          "text": "Мощность двигателя КВ-09А — 5 кВт."
+        }
+      ]
+    },
+    {
+      "id": "internal-02-control",
+      "indicator": "Диаметр",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.21",
+          "text": "Диаметр штока КВ-02Б — 50 мм."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.21",
+          "text": "Диаметр штока КВ-02Б — 50 мм."
+        }
+      ]
+    },
+    {
+      "id": "internal-13-control",
+      "indicator": "Частота вращения",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.22",
+          "text": "Частота вращения ротора КВ-13Б — 1100 об/мин."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.22",
+          "text": "Частота вращения ротора КВ-13Б — 1100 об/мин."
+        }
+      ]
+    },
+    {
+      "id": "internal-20-conflict",
+      "indicator": "Число циклов",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.23",
+          "text": "Число циклов привода КВ-20А — 300 циклов."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.23",
+          "text": "Число циклов привода КВ-20А — 320 циклов."
+        }
+      ]
+    },
+    {
+      "id": "internal-01-control",
+      "indicator": "Радиальный зазор",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.24",
+          "text": "Радиальный зазор ротора КВ-01Б — 0,9 мм."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.24",
+          "text": "Радиальный зазор ротора КВ-01Б — 0,9 мм."
+        }
+      ]
+    },
+    {
+      "id": "internal-05-control",
+      "indicator": "Давление",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.25",
+          "text": "Давление газа в ресивере КВ-05Б — 8 МПа."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.25",
+          "text": "Давление газа в ресивере КВ-05Б — 8 МПа."
+        }
+      ]
+    },
+    {
+      "id": "internal-15-conflict",
+      "indicator": "Сила тока",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.26",
+          "text": "Сила тока модуля КВ-15А — 5 А."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.26",
+          "text": "Сила тока модуля КВ-15А — 6 А."
+        }
+      ]
+    },
+    {
+      "id": "internal-15-control",
+      "indicator": "Сила тока",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.27",
+          "text": "Сила тока модуля КВ-15Б — 7 А."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.27",
+          "text": "Сила тока модуля КВ-15Б — 7 А."
+        }
+      ]
+    },
+    {
+      "id": "internal-18-control",
+      "indicator": "Длительность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.28",
+          "text": "Продолжительность прогрева нагревателя КВ-18Б — 14 мин."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.28",
+          "text": "Продолжительность прогрева нагревателя КВ-18Б — 14 мин."
+        }
+      ]
+    },
+    {
+      "id": "internal-19-conflict",
+      "indicator": "Интервал контроля",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.29",
+          "text": "Интервал контроля узла КВ-19А — 24 месяцев."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.29",
+          "text": "Интервал контроля узла КВ-19А — 36 месяцев."
+        }
+      ]
+    },
+    {
+      "id": "internal-02-conflict",
+      "indicator": "Диаметр",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.30",
+          "text": "Диаметр штока КВ-02А — 40 мм."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.30",
+          "text": "Диаметр штока КВ-02А — 45 мм."
+        }
+      ]
+    },
+    {
+      "id": "internal-14-conflict",
+      "indicator": "Напряжение",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.31",
+          "text": "Напряжение питания блока КВ-14А — 28 В."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.31",
+          "text": "Напряжение питания блока КВ-14А — 32 В."
+        }
+      ]
+    },
+    {
+      "id": "internal-08-conflict",
+      "indicator": "Расход",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.32",
+          "text": "Расход масла насоса КВ-08А — 3 л/мин."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.32",
+          "text": "Расход масла насоса КВ-08А — 4 л/мин."
+        }
+      ]
+    },
+    {
+      "id": "internal-05-conflict",
+      "indicator": "Давление",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.33",
+          "text": "Давление газа в ресивере КВ-05А — 6 МПа."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.33",
+          "text": "Давление газа в ресивере КВ-05А — 7 МПа."
+        }
+      ]
+    },
+    {
+      "id": "internal-11-control",
+      "indicator": "Момент затяжки",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.34",
+          "text": "Момент затяжки болта КВ-11Б — 35 Н·м."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.34",
+          "text": "Момент затяжки болта КВ-11Б — 35 Н·м."
+        }
+      ]
+    },
+    {
+      "id": "internal-17-control",
+      "indicator": "Угол",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.35",
+          "text": "Угол поворота рукоятки КВ-17Б — 30 °."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.35",
+          "text": "Угол поворота рукоятки КВ-17Б — 30 °."
+        }
+      ]
+    },
+    {
+      "id": "internal-17-conflict",
+      "indicator": "Угол",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.36",
+          "text": "Угол поворота рукоятки КВ-17А — 20 °."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.36",
+          "text": "Угол поворота рукоятки КВ-17А — 25 °."
+        }
+      ]
+    },
+    {
+      "id": "internal-09-control",
+      "indicator": "Мощность",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.37",
+          "text": "Мощность двигателя КВ-09Б — 6 кВт."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.37",
+          "text": "Мощность двигателя КВ-09Б — 6 кВт."
+        }
+      ]
+    },
+    {
+      "id": "internal-16-control",
+      "indicator": "Доля примеси",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.38",
+          "text": "Доля примеси в смеси КВ-16Б — 0,04 %."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.38",
+          "text": "Доля примеси в смеси КВ-16Б — 0,04 %."
+        }
+      ]
+    },
+    {
+      "id": "internal-04-control",
+      "indicator": "Масса",
+      "label": "control",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.39",
+          "text": "Масса насоса КВ-04Б — 13 кг."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.39",
+          "text": "Масса насоса КВ-04Б — 13 кг."
+        }
+      ]
+    },
+    {
+      "id": "internal-12-conflict",
+      "indicator": "Скорость",
+      "label": "conflict",
+      "sources": [
+        {
+          "file": "01-standard.txt",
+          "clause": "4.40",
+          "text": "Скорость перемещения каретки КВ-12А — 18 км/ч."
+        },
+        {
+          "file": "01-standard.txt",
+          "clause": "6.40",
+          "text": "Скорость перемещения каретки КВ-12А — 21,6 км/ч."
+        }
+      ]
+    }
+  ]
+}
