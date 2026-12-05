@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from .edits import PUBLIC_COPY_VERSION, apply_edits
 from .ingest import load_document
 from .pipeline import run_pipeline
+from .recheck_report import build_report
 from . import privacy
 
 
@@ -132,5 +133,11 @@ def verify(store, output, backend=None, *, include_candidate=False):
             'requested_backend':backend, 'complete':complete,
             'remaining':len(remaining), 'all_resolved':not remaining and complete,
             'conflicts':remaining, 'claims':result['claims'],
+            'compared_pairs':[{k: note[k] for k in ('claim_a', 'claim_b')}
+                              for note in result.get('notes', ()) if note.get('claim_b')],
             'workflow':result['run']['workflow'], 'scope':'Загруженный набор и поддерживаемые проверки'}
+    report = build_report(store.all('conflicts'), store.all('claims'), docs, verification)
+    verification['unchecked_count'] = report['summary']['unchecked']
+    if verification['unchecked_count']:
+        verification['all_resolved'] = False
     return (verification, result) if include_candidate else verification

@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -14,6 +15,7 @@ from playwright.sync_api import expect, sync_playwright
 
 
 ROOT = Path(__file__).resolve().parents[2]
+REPORT_TARGET = os.environ.get("JETLAG_BROWSER_REPORT_TARGET", "remaining")
 
 
 class QwenFixture(BaseHTTPRequestHandler):
@@ -38,6 +40,7 @@ with TemporaryDirectory(prefix="defense-browser-") as work, ThreadingHTTPServer(
     thread = Thread(target=model.serve_forever, daemon=True)
     thread.start()
     env = os.environ | {"SBORSHCHIK_WORKSPACE": work, "LLM_MODEL": "qwen3.8-27b",
+                        "LLM_ANALYSIS_STRATEGY": "full",
                         "LLM_BASE_URL": f"http://127.0.0.1:{model.server_port}/v1", "LLM_CACHE_DIR": work + "/cache"}
     with socket.socket() as available:
         available.bind(("127.0.0.1", 0))
@@ -80,6 +83,20 @@ with TemporaryDirectory(prefix="defense-browser-") as work, ThreadingHTTPServer(
             expect(page.locator("#indDetail").get_by_text("Паспорт проверки").first).to_be_visible()
             page.locator("#acceptAllBtn").click()
             expect(page.locator("#toast")).to_contain_text("Принято предложений: 2")
+            if REPORT_TARGET == "new":
+                cards = page.request.get(url + "/api/conflicts").json()
+                card = next(c for c in cards if c["target_claim"] and
+                            any(side and side["filename"] == "02-regulation.txt"
+                                for side in (c["claim_a_obj"], c["claim_b_obj"])))
+                target = next(side for side in (card["claim_a_obj"], card["claim_b_obj"])
+                              if side["claim_id"] == card["target_claim"])
+                response = page.request.post(url + f"/api/conflicts/{card['conflict_id']}/decision", data={
+                    "action": "edit", "claim_id": target["claim_id"], "whole_quote": True,
+                    "value": target["quote"].replace("24 месяца.", "12 месяцев. Для насоса Н-1 модификации Б "
+                                                     "в штатном режиме интервал периодического контроля "
+                                                     "составляет 36 месяцев."),
+                })
+                assert response.ok, response.text()
             page.locator("#applyAllBtn").click()
             expect(page.locator("#modalBox")).to_contain_text("Результаты записи правок")
             page.locator("#mClose").click()
@@ -94,13 +111,23 @@ with TemporaryDirectory(prefix="defense-browser-") as work, ThreadingHTTPServer(
             expect(page.locator("#recheckMode")).to_have_value("openai_compat")
             page.locator("#recheckMode").select_option("rules")
             page.locator("#recheckBtn").click()
-            expect(page.locator("#recheckMsg")).to_contain_text("осталось 1")
+            expect(page.locator("#recheckMsg")).to_contain_text(
+                "осталось 2" if REPORT_TARGET == "new" else "осталось 1")
             expect(page.locator("#recheckMsg")).to_contain_text("Без ИИ")
             expect(page.locator("#changes")).to_contain_text("Устранено")
             report = page.request.get(url + "/api/recheck/report").json()
-            assert report["summary"] == {"fixed": 2, "remaining": 1, "new": 0, "unchecked": 0}
-            page.locator("#continueBtn").click()
+            assert report["summary"] == {"fixed": 2, "remaining": 1, "new": int(REPORT_TARGET == "new"), "unchecked": 0}
+            target_card, = report[REPORT_TARGET]
+            rechecked_id = target_card["open_url"].split("/")[-1]
+            page.locator(f"#ch-{REPORT_TARGET} button[data-open]").click()
             expect(page.locator("#tab-collisions")).to_be_visible()
+            expect(page.locator(f"#c-{rechecked_id}")).to_have_class(re.compile("flash-card"))
+            if REPORT_TARGET == "new":
+                expect(page.locator(f"#c-{rechecked_id}")).to_contain_text("36 месяцев")
+                assert QwenFixture.requests == calls and not errors, errors
+                print("Chromium: new conflict opened directly in the review of corrected copies.")
+                browser.close()
+                sys.exit(0)
             expect(page.locator("#indDetail")).to_contain_text("Не указана модификация")
             change = page.locator("#indDetail button[data-act=edit]").first
             change.click()

@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+from collections import defaultdict, deque
 from pydantic import BaseModel, Field, ValidationError
 from . import llm, nlp, privacy
 from .extract import Claim, find_values, _interval
@@ -45,10 +46,19 @@ DISCOVER_VERSION = 'catalog-v2'
 COLLECT_VERSION = 'catalog-v2'
 COLLECT_BATCH_VERSION = 'catalog-batch-v2'
 DEFAULT_BATCH_SIZE = 4
+MAX_BATCH_SIZE = 8
 # Окно для числовых показателей: строки со значением ± соседняя строка и шапка таблицы.
 WINDOW_MIN_SAVING = 0.2
+DISCOVERY_RETRY_CHARS = 6000
 _DIGIT = re.compile(r'\d')
 _TABLE = re.compile(r'[|\t]')
+_FIELD_VALUE = re.compile(r'[:=][ \t]*(?P<value>[+-]?\d+(?:[.,]\d+)?|[A-Za-zА-Яа-яЁё]+(?:[ -][A-Za-zА-Яа-яЁё]+){0,4})(?=[ \t]*(?:[.;!?](?:\s|$)|$))', re.M)
+_NON_REQUIREMENT_FIELDS = {"примечание", "примечания", "note", "notes", "справочно"}
+_LINK_VALUES = """Определи, к какому техническому показателю относится каждое переданное значение.
+Бери объект и параметр только из указанного контекста. Для одинаковых показателей используй одинаковые названия.
+Игнорируй даты, номера документов, примеры и записи без требования. Не копируй значения и цитаты.
+Верни только {"links":[{"id":"V1","entity":"объект","attribute":"параметр"}]}.
+Если показатель определить нельзя, пропусти его ID. Кандидаты:\n"""
 
 
 def compact_json(value) -> str:
@@ -210,11 +220,105 @@ def occurrence(doc, spec, catalog_key, row, chunk_start, text):
     return c
 
 
+def _uncovered_values(docs, rule_claims):
+    guard = privacy.guard()
+    covered = defaultdict(list)
+    for claim in rule_claims:
+        if claim.value_start >= 0 and claim.value_end > claim.value_start:
+            covered[claim.doc_id, claim.frag_id].append((claim.value_start, claim.value_end))
+    for doc in docs:
+        for fr in doc.fragments:
+            if fr.is_header:
+                continue
+            spans = covered[doc.doc_id, fr.frag_id]
+            values = [(v['bstart'], v['end'], 'numeric', v['unit_raw']) for v in find_values(fr.text)]
+            for match in _FIELD_VALUE.finditer(fr.text):
+                line_start = fr.text.rfind('\n', 0, match.start()) + 1
+                field = fr.text[line_start:match.start()].strip().casefold()
+                if field in _NON_REQUIREMENT_FIELDS or field in privacy.FIELD_KIND or privacy.PERSON_FIELD.fullmatch(field):
+                    continue
+                start, end = match.span('value')
+                if any(start < right and end > left for left, right, _, _ in values):
+                    continue
+                kind = 'numeric' if re.match(r'[+\-\d]', match['value']) else 'enum'
+                values.append((start, end, kind, ''))
+            if not values:
+                continue
+            private = guard.spans(fr.text)
+            for start, end, kind, unit in sorted(values):
+                if any(start < right and end > left for left, right, _ in private):
+                    continue
+                if any(fr.start + start < right and fr.start + end > left for left, right in spans):
+                    continue
+                yield doc, fr, start, end, kind, unit
+
+
+def run_uncovered(docs, rule_claims, backend):
+    candidates = list(_uncovered_values(docs, rule_claims))
+    claims, specs, errors = [], {}, []
+    dropped = calls = 0
+    with llm.request_metrics() as transport:
+        for start in range(0, len(candidates), 8):
+            batch = {f'V{i+1}': candidate for i, candidate in enumerate(candidates[start:start+8], start)}
+            payload = [
+                {'id': cid, 'doc': doc.doc_id, 'type': kind, 'value': fr.text[a:b],
+                 'text': fr.text[max(0, a-420):b+260],
+                 'section': fr.section[:140]}
+                for cid, (doc, fr, a, b, kind, _) in batch.items()
+            ]
+            prompt = _LINK_VALUES + compact_json(payload)
+            calls += 1
+            try:
+                response, _ = llm.cached_json(backend, 'catalog-link-values', SYSTEM, prompt, prompt,
+                                              version='candidate-links-v1')
+                rows = response.get('links') if isinstance(response, dict) else None
+                if not isinstance(rows, list):
+                    raise ValueError('Ожидается список links')
+            except (llm.LLMError, privacy.PrivacyError, ValueError, OSError) as exc:
+                errors.append({'stage': 'link_values', 'error': str(exc)[:200]})
+                if isinstance(exc, (llm.ProviderUnavailable, privacy.PrivacyError)):
+                    transport['stopped'] = True
+                    break
+                continue
+            seen = set()
+            for row in rows:
+                cid = row.get('id') if isinstance(row, dict) else None
+                if not isinstance(cid, str) or cid not in batch or cid in seen:
+                    dropped += 1
+                    continue
+                doc, fr, a, b, kind, unit = batch[cid]
+                entity, attr = row.get('entity'), row.get('attribute')
+                if not all(isinstance(v, str) and 0 < len(v.strip()) <= 140 for v in (entity, attr)):
+                    dropped += 1
+                    continue
+                entity, attr = entity.strip(), attr.strip()
+                spec = IndicatorSpec(name=f'{attr} · {entity}', entity=entity, attribute=attr,
+                                     value_type=kind, units=[unit] if unit else [])
+                k = key(spec)
+                claim = occurrence(doc, spec, k, {'quote': fr.text, 'offset': 0, 'value_text': fr.text[a:b],
+                                                   'value_offset': a}, fr.start, fr.text)
+                if claim is None:
+                    dropped += 1
+                    continue
+                seen.add(cid)
+                claims.append(claim)
+                if k not in specs:
+                    specs[k] = spec
+                elif unit and unit not in specs[k].units:
+                    specs[k].units.append(unit)
+    catalog = [{'catalog_key': k, **s.model_dump()} for k, s in specs.items()]
+    return claims, catalog, {'mode': 'llm_uncovered', 'candidate_count': len(candidates),
+                             'collection_calls': calls, 'catalog_count': len(catalog), 'mentions': len(claims),
+                             'provider_stopped': transport['stopped'], 'dropped': dropped, 'errors': errors,
+                             'complete': not errors and dropped == 0, 'transport': transport}
+
+
 def run(docs, backend, collection_batch_size=None):
     if collection_batch_size is None:
         default = DEFAULT_BATCH_SIZE if backend == "openai_compat" and llm.is_mai_qwen() else 1
         configured = os.environ.get("LLM_COLLECTION_BATCH_SIZE", str(default))
-        collection_batch_size = int(configured) if configured in {"1", "2", "3", "4"} else default
+        allowed = {str(size) for size in range(1, MAX_BATCH_SIZE + 1)}
+        collection_batch_size = int(configured) if configured in allowed else default
     with llm.request_metrics() as transport:
         claims, catalog, workflow = _run(docs, backend, max(1, collection_batch_size))
     workflow["transport"] = transport
@@ -226,10 +330,14 @@ def _run(docs, backend, batch_size):
     specs = {}
     errors = []
     discovery_calls = collection_calls = dropped = 0
+    skipped_groups = 0
     stopped = False
-    fragments = [(doc, start, text) for doc in docs for start, text in chunks(doc.text)]
+    pending = deque((doc, start, text, True) for doc in docs for start, text in chunks(doc.text))
+    fragments = []
+    split_retries = 0
     # Finish discovery over the entire corpus BEFORE collecting any occurrences.
-    for doc, start, text in fragments:
+    while pending:
+        doc, start, text, can_split = pending.popleft()
         discovery_calls += 1
         try:
             response, _ = llm.cached_json(backend, 'catalog-discover', SYSTEM, DISCOVER + text,
@@ -237,6 +345,7 @@ def _run(docs, backend, batch_size):
             rows = response.get('indicators') if isinstance(response, dict) else None
             if not isinstance(rows, list):
                 raise ValueError('Ожидается список indicators')
+            fragments.append((doc, start, text))
             for row in rows:
                 try:
                     spec = IndicatorSpec.model_validate(row)
@@ -252,6 +361,13 @@ def _run(docs, backend, batch_size):
                 except (ValidationError, ValueError, TypeError):
                     dropped += 1
         except Exception as e:
+            if can_split and len(text) > DISCOVERY_RETRY_CHARS and isinstance(e, llm.ProviderUnavailable) and e.status == 504:
+                width = (len(text) + 1001) // 2
+                smaller = [(doc, start + offset, part, False) for offset, part in chunks(text, width)]
+                pending.extendleft(reversed(smaller))
+                split_retries += 1
+                continue
+            fragments.append((doc, start, text))
             errors.append({'stage':'discovery', 'doc_id':doc.doc_id, 'offset':start, 'error':str(e)[:200]})
             if isinstance(e, (llm.ProviderUnavailable, privacy.PrivacyError)):
                 stopped = True
@@ -272,16 +388,21 @@ def _run(docs, backend, batch_size):
                 raise ValueError('Пропущены или продублированы показатели при объединении')
             merged = {}
             for group in groups:
+                if len({specs[k].value_type for k in group}) > 1:
+                    merged.update((k, specs[k]) for k in group)
+                    skipped_groups += 1
+                    continue
                 base = specs[group[0]].model_copy(deep=True)
-                if any(specs[k].value_type != base.value_type for k in group):
-                    raise ValueError('Нельзя объединить разные типы значений')
                 for k in group[1:]:
                     other = specs[k]
                     base.aliases = sorted(set(base.aliases + other.aliases + [other.name]))
                     base.units = sorted(set(base.units + other.units))
                     base.enum_values = sorted(set(base.enum_values + other.enum_values))
                 merged[group[0]] = base
-            specs = merged
+            if skipped_groups:
+                specs = {k: merged[k] for k in specs if k in merged}
+            else:
+                specs = merged
         except Exception as e:
             errors.append({'stage':'normalization','error':str(e)[:200]})
             stopped = isinstance(e, (llm.ProviderUnavailable, privacy.PrivacyError))
@@ -289,11 +410,19 @@ def _run(docs, backend, batch_size):
     seen = set()
     keys = list(specs)
     batches = [keys[i:i + batch_size] for i in range(0, len(keys), batch_size)]
-    jobs = ((doc, start, text, batch) for doc, start, text in fragments for batch in batches)
+    batch_prompts = [
+        (batch, COLLECT + compact_json(spec_payload(specs[batch[0]], collect=True)), COLLECT_VERSION)
+        if len(batch) == 1 else
+        (batch, COLLECT_BATCH + compact_json({k: spec_payload(specs[k], collect=True) for k in batch}),
+         COLLECT_BATCH_VERSION)
+        for batch in batches
+    ]
     windows = {}
     use_numeric_window = os.environ.get("LLM_COLLECTION_NUMERIC_WINDOW") == "1"
     skipped = 0
-    for doc, start, text, batch in jobs:
+    jobs = ((doc, start, text, batch, prompt, version) for doc, start, text in fragments
+            for batch, prompt, version in batch_prompts)
+    for doc, start, text, batch, prompt, version in jobs:
         if stopped:
             break
         sent, segments = text, None
@@ -308,12 +437,6 @@ def _run(docs, backend, batch_size):
                     continue
         collection_calls += 1
         try:
-            if len(batch) == 1:
-                prompt = COLLECT + compact_json(spec_payload(specs[batch[0]], collect=True))
-                version = COLLECT_VERSION
-            else:
-                prompt = COLLECT_BATCH + compact_json({k: spec_payload(specs[k], collect=True) for k in batch})
-                version = COLLECT_BATCH_VERSION
             user = prompt + '\nТекст:\n' + sent
             response, _ = llm.cached_json(backend, 'catalog-collect', SYSTEM, user, user, version=version)
             rows = response.get('claims') if isinstance(response, dict) else None
@@ -339,7 +462,9 @@ def _run(docs, backend, batch_size):
             stopped = isinstance(e, (llm.ProviderUnavailable, privacy.PrivacyError))
     catalog = [{'catalog_key':k, **s.model_dump()} for k,s in specs.items()]
     return claims, catalog, {'discovery_calls':discovery_calls, 'collection_calls':collection_calls,
+                             'discovery_split_retries':split_retries,
                              'collection_calls_unbatched':len(fragments) * len(keys), 'collection_skipped':skipped,
                              'provider_stopped':stopped,
+                             'normalization_skipped_groups':skipped_groups,
                              'dropped':dropped, 'errors':errors, 'complete':not errors and dropped == 0,
                              'catalog_count':len(catalog), 'mentions':len(claims)}

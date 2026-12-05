@@ -103,11 +103,14 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
     discovered_catalog = []
     workflow_stats = {"mode": "rules", "complete": True, "errors": []}
     if backend != "rules":
-        got, discovered_catalog, workflow_stats = indicator_flow.run(docs, backend)
-        workflow_stats["mode"] = "llm_two_pass"
-        # Source positions identify duplicates, even if yes/no was parsed as modality by rules.
-        covered = {(c.doc_id, c.value_start, c.value_end) for c in got}
-        claims = [c for c in rule_claims if (c.doc_id, c.value_start, c.value_end) not in covered] + got
+        if os.environ.get("LLM_ANALYSIS_STRATEGY") == "full":
+            got, discovered_catalog, workflow_stats = indicator_flow.run(docs, backend)
+            workflow_stats["mode"] = "llm_two_pass"
+            covered = {(c.doc_id, c.value_start, c.value_end) for c in got}
+            claims = [c for c in rule_claims if (c.doc_id, c.value_start, c.value_end) not in covered] + got
+        else:
+            got, discovered_catalog, workflow_stats = indicator_flow.run_uncovered(docs, rule_claims, backend)
+            claims = rule_claims + got
         llm_stats = {"workflow": workflow_stats}
     manual_review = unreadable + list(additional_review or []) + [
         {"doc_id": d.doc_id, "filename": d.filename, "location": "Все страницы" if Path(d.filename).suffix.lower() == ".pdf" else "",

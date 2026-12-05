@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -27,6 +28,7 @@ from contextvars import ContextVar
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
+from threading import Lock
 from time import monotonic, sleep
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -92,10 +94,16 @@ class LLMError(RuntimeError):
 
 
 class ProviderUnavailable(LLMError):
-    """The active analysis should stop making external calls."""
+    """A provider failure that can interrupt the current analysis."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 _request_stats = ContextVar("llm_request_stats", default=None)
+_cooldown_lock = Lock()
+_cooldowns = {}
 
 
 @contextmanager
@@ -229,7 +237,16 @@ def _complete(backend: str, system: str, user: str, timeout: int = 600) -> str:
             headers["Authorization"] = f"Bearer {os.environ['LLM_API_KEY']}"
         req = urllib.request.Request(url, data=body, headers=headers)
         stats = _request_stats.get()
+        credential = hashlib.sha256(os.environ.get("LLM_API_KEY", "").encode()).digest()
+        cooldown_key = (base, credential)
         for attempt in range(2):
+            with _cooldown_lock:
+                remaining = _cooldowns.get(cooldown_key, 0) - monotonic()
+                if remaining <= 0:
+                    _cooldowns.pop(cooldown_key, None)
+            if remaining > 0:
+                seconds = math.ceil(remaining)
+                raise ProviderUnavailable(f"После HTTP 429 осталось подождать {seconds} с до запроса к ИИ", status=429)
             started = monotonic()
             status, retry_after, req_id = None, None, None
             elapsed = None
@@ -248,7 +265,10 @@ def _complete(backend: str, system: str, user: str, timeout: int = 600) -> str:
                 if attempt == 0 and status == 429 and delay <= 2:
                     sleep(delay)
                     continue
-                raise ProviderUnavailable(f"Провайдер ИИ вернул HTTP {status}") from exc
+                if status == 429:
+                    with _cooldown_lock:
+                        _cooldowns[cooldown_key] = max(_cooldowns.get(cooldown_key, 0), monotonic() + delay)
+                raise ProviderUnavailable(f"Провайдер ИИ вернул HTTP {status}", status=status) from exc
             except (TimeoutError, URLError, OSError) as exc:
                 raise ProviderUnavailable("Провайдер ИИ недоступен или превысил время ожидания") from exc
             finally:
@@ -277,7 +297,7 @@ def complete(backend: str, system: str, user: str, timeout: int = 600) -> str:
     except privacy.PrivacyError:
         raise
     except ProviderUnavailable as exc:
-        raise ProviderUnavailable(str(exc)) from None
+        raise ProviderUnavailable(str(exc), status=exc.status) from None
     except Exception as exc:
         # Provider errors can echo request bodies or contacts. Never persist their raw text.
         cause = exc.__cause__
@@ -313,8 +333,9 @@ def cached_json(backend: str, kind: str, system: str, user: str, cache_key: str,
         previous_requests = len(stats["requests"]) if stats is not None else 0
         try:
             text = complete(backend, safe_system, safe_user)
-        except (ProviderUnavailable, privacy.PrivacyError):
-            if stats is not None:
+        except (ProviderUnavailable, privacy.PrivacyError) as exc:
+            allow_smaller_fragment = kind == "catalog-discover" and getattr(exc, "status", None) == 504
+            if stats is not None and not allow_smaller_fragment:
                 stats["stopped"] = True
             raise
         finally:

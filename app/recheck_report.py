@@ -5,6 +5,7 @@
 повторной сверки ничего не доказывает, а случаи из непроверенных документов остаются открытыми.
 """
 from __future__ import annotations
+from collections import defaultdict
 
 KIND = {"numeric": "value", "enum": "value", "unit": "value", "date_term": "deadline",
         "revision": "edition", "revision_superseded": "edition", "supersession": "edition",
@@ -30,6 +31,14 @@ def _claim_key(claim):
             claim.get("modification") or "")
 
 
+def _edited_line_key(claim):
+    line = claim.get("line_no")
+    if line is None:
+        return None
+    _, attribute, entity, _ = _claim_key(claim)
+    return (claim.get("doc_id"), line, attribute, entity, "edited_line")
+
+
 def _side(claim, docs, value=None):
     if not claim:
         return None
@@ -40,7 +49,7 @@ def _side(claim, docs, value=None):
 def _pair_key(conflict, claims):
     a, b = claims.get(conflict.get("claim_a")), claims.get(conflict.get("claim_b"))
     if not a or not b:
-        return ("fp", conflict.get("fingerprint"))
+        return None
     return frozenset((_claim_key(a), _claim_key(b)))
 
 
@@ -56,10 +65,18 @@ def _target_and_reference(conflict, claims):
     return target, reference
 
 
-def _after_claim(target, after_claims):
+def _after_claim(target, after_index, edited_claim_id=None):
     if not target:
         return None
-    return next((c for c in after_claims if _claim_key(c) == _claim_key(target)), None)
+    key = _claim_key(target)
+    matches = after_index.get(key, [])
+    if not matches and edited_claim_id == target.get("claim_id"):
+        # Уточнение модификации может изменить ключ, сохранив требование в том же пункте.
+        matches = after_index.get(key[:-1], [])
+        if not matches:
+            # При замене всей цитаты номер пункта может исчезнуть, но строка и показатель сохраняются.
+            matches = after_index.get(_edited_line_key(target), [])
+    return matches[0] if len(matches) == 1 else None
 
 
 def _readable(text, docs):
@@ -72,13 +89,14 @@ def _readable(text, docs):
     return text
 
 
-def _item(conflict, claims, docs, *, after_claims=(), after=True, question=None, reason=None, reference_doc=None):
+def _item(conflict, claims, docs, *, after_index=None, question=None, reason=None, reference_doc=None):
     kind = KIND.get(conflict.get("type"), "other")
     target, reference = _target_and_reference(conflict, claims)
     ref_rule = conflict.get("rule_applied") in ("operator_reference",) or (
         reference and conflict.get("winner_claim") == reference.get("claim_id")) or (
         reference and reference_doc and docs.get(reference.get("doc_id")) == reference_doc)
-    after_claim = _after_claim(target, after_claims) if after else None
+    edited_claim_id = ((conflict.get("decision") or {}).get("span") or {}).get("claim_id")
+    after_claim = _after_claim(target, after_index, edited_claim_id) if after_index is not None else None
     return {
         "id": conflict["conflict_id"], "kind": kind, "kind_label": KIND_LABEL[kind],
         "title": conflict.get("indicator_name") or (target or {}).get("name") or conflict.get("type_label")
@@ -123,6 +141,13 @@ def build_report(conflicts, claims, documents, verification, *, current_signatur
     before_claims = {c["claim_id"]: c for c in claims}
     after_claims = verification.get("claims") or []
     after_by_id = {c["claim_id"]: c for c in after_claims}
+    after_index = defaultdict(list)
+    for c in after_claims:
+        key = _claim_key(c)
+        after_index[key].append(c)
+        after_index[key[:-1]].append(c)
+        if (line_key := _edited_line_key(c)) is not None:
+            after_index[line_key].append(c)
     workflow = verification.get("workflow") or {}
     complete = bool(verification.get("complete"))
     unchecked_docs = {}
@@ -139,7 +164,11 @@ def build_report(conflicts, claims, documents, verification, *, current_signatur
     after = [c for c in verification.get("conflicts") or [] if not c.get("is_info")]
     after_keys = {}
     for c in after:
-        after_keys.setdefault(_pair_key(c, after_by_id), []).append(c)
+        key = _pair_key(c, after_by_id)
+        if key is not None:
+            after_keys.setdefault(key, []).append(c)
+    compared_pairs = {_pair_key(pair, after_by_id) for pair in verification.get("compared_pairs") or []}
+    compared_pairs.discard(None)
     after_fps = {}
     for c in after:
         if c.get("fingerprint"):
@@ -149,26 +178,33 @@ def build_report(conflicts, claims, documents, verification, *, current_signatur
     matched = set()
     for c in real_before:
         key = _pair_key(c, before_claims)
-        hit = after_fps.get(c.get("fingerprint")) or after_keys.get(key)
+        edited_claim_id = ((c.get("decision") or {}).get("span") or {}).get("claim_id")
+        a = _after_claim(before_claims.get(c.get("claim_a")), after_index, edited_claim_id)
+        b = _after_claim(before_claims.get(c.get("claim_b")), after_index, edited_claim_id)
+        rechecked_key = frozenset((_claim_key(a), _claim_key(b))) if a and b else None
+        hit = after_fps.get(c.get("fingerprint")) or after_keys.get(key) or after_keys.get(rechecked_key)
         involved = {c.get("doc_a"), c.get("doc_b")}
         skipped = next((unchecked_docs[d] for d in involved if d in unchecked_docs), None)
         if hit:
             matched.update(id(x) for x in hit)
-            out["remaining"].append(_item(c, before_claims, docs, after_claims=after_claims, question=_question(c),
-                                          reference_doc=reference_doc))
-        elif skipped or blanket:
-            out["unchecked"].append(_item(c, before_claims, docs, after=False, question=_question(c)
+            item = _item(c, before_claims, docs, after_index=after_index, question=_question(c),
+                         reference_doc=reference_doc)
+            item["open_url"] = f"#recheck-conflict/{hit[0]['conflict_id']}"
+            out["remaining"].append(item)
+        elif skipped or blanket or rechecked_key not in compared_pairs:
+            reason = skipped or blanket or "Не удалось повторно найти и сравнить оба требования"
+            out["unchecked"].append(_item(c, before_claims, docs, question=_question(c)
                                           if c.get("status") not in ("accepted", "edited")
                                           else "Правка записана, но не перепроверена по копии",
-                                          reason=f"Копия не перепроверена: {skipped or blanket}",
+                                          reason=f"Копия не перепроверена: {reason}",
                                           reference_doc=reference_doc))
         else:
-            out["fixed"].append(_item(c, before_claims, docs, after_claims=after_claims, reference_doc=reference_doc))
+            out["fixed"].append(_item(c, before_claims, docs, after_index=after_index, reference_doc=reference_doc))
     edited_docs = {((c.get("decision") or {}).get("span") or {}).get("doc_id") for c in real_before}
     for c in after:
         if id(c) in matched:
             continue
-        item = _item(c, after_by_id, docs, after=False, reference_doc=reference_doc)
+        item = _item(c, after_by_id, docs, reference_doc=reference_doc)
         pair = [after_by_id.get(c.get(k)) for k in ("claim_a", "claim_b")]
         pair = [x for x in pair if x]
         edited = next((x for x in pair if x.get("doc_id") in edited_docs), pair[0] if pair else None)

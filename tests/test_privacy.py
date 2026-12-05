@@ -60,6 +60,7 @@ def test_initial_scan_includes_embedded_docx_metadata(tmp_path):
 
 @pytest.fixture
 def http_model(monkeypatch):
+    monkeypatch.setenv('LLM_ANALYSIS_STRATEGY','full')
     captured=[]
     monkeypatch.setenv('LLM_BASE_URL','https://synthetic.invalid/v1')
     monkeypatch.setenv('LLM_MODEL','test-model')

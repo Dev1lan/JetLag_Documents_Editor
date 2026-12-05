@@ -40,6 +40,7 @@ def analyze(client, docs=None, backend="rules", reference=True):
 
 
 def configure_qwen(monkeypatch, fail=False):
+    monkeypatch.setenv("LLM_ANALYSIS_STRATEGY", "full")
     calls = []
 
     class Response(io.BytesIO):

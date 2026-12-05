@@ -1,5 +1,6 @@
 """Adversarial source validation and workflow state transitions; no network calls."""
 import importlib
+import json
 import re
 import pytest
 from fastapi.testclient import TestClient
@@ -215,6 +216,30 @@ def test_broken_normalization_preserves_original_catalog(tmp_path,monkeypatch,ba
     claims,catalog,stats=run(load_corpus(paths),'openai_compat')
     assert len(catalog)==2 and not stats['complete']
     assert any(e['stage']=='normalization' for e in stats['errors'])
+
+
+def test_normalization_keeps_valid_groups_when_another_group_mixes_types(tmp_path, monkeypatch):
+    rows = [
+        {'name': 'Масса X', 'entity': 'X', 'attribute': 'масса'},
+        {'name': 'Режим X', 'entity': 'X', 'attribute': 'режим', 'value_type': 'enum'},
+        {'name': 'Длина X', 'entity': 'X', 'attribute': 'длина'},
+        {'name': 'Продольный размер X', 'entity': 'X', 'attribute': 'продольный размер'},
+    ]
+
+    def call(backend, kind, system, user, cache_key, version=None):
+        if kind == 'catalog-discover':
+            return {'indicators': rows}, False
+        if kind == 'catalog-normalize':
+            keys = list(json.loads(user.split('\n', 1)[1]))
+            return {'groups': [keys[:2], keys[2:]]}, False
+        return {'claims': []}, False
+
+    monkeypatch.setattr(llm, 'cached_json', call)
+    _, catalog, stats = run(load_corpus(corpus(tmp_path)), 'openai_compat')
+    assert {row['name'] for row in catalog} == {'Масса X', 'Режим X', 'Длина X'}
+    assert next(row for row in catalog if row['name'] == 'Длина X')['aliases'] == ['Продольный размер X']
+    assert stats['normalization_skipped_groups'] == 1
+    assert stats['complete'] and not stats['errors']
 
 
 def test_enum_decision_apply_and_recheck_end_to_end(tmp_path,monkeypatch):

@@ -1,4 +1,6 @@
 """Экран «Что изменилось после правок»: отчёт по одному проходу «до → после»."""
+import pytest
+
 from test_defense_workflow import analyze, client, configure_qwen, post  # noqa: F401
 from app.recheck_report import build_report
 
@@ -16,13 +18,28 @@ def test_distinct_indicators_in_the_same_sections_are_matched_separately():
     mass = {"conflict_id": "mass", "claim_a": "a", "claim_b": "b"}
     length = {"conflict_id": "length", "claim_a": "c", "claim_b": "d"}
     checked = {"complete": True, "claims": [*claims[:3], {**claims[3], "value_raw": "12 мм"}],
-               "conflicts": [mass]}
+               "conflicts": [mass], "compared_pairs": [{"claim_a": "c", "claim_b": "d"}]}
 
     report = build_report([mass, length], claims, [], checked)
 
     assert [row["id"] for row in report["remaining"]] == ["mass"]
     assert [row["id"] for row in report["fixed"]] == ["length"]
     assert report["fixed"][0]["after"]["value"] == "12 мм"
+
+
+@pytest.mark.parametrize("both_extracted", [False, True])
+def test_missing_comparison_is_not_a_confirmed_fix(both_extracted):
+    claims = [{"claim_id": cid, "doc_id": doc, "location": "п. 1.1", "attribute": "длина"}
+              for cid, doc in (("a", "A"), ("b", "B"))]
+    conflict = {"conflict_id": "original", "claim_a": "a", "claim_b": "b"}
+    checked = {"complete": True, "claims": claims if both_extracted else claims[:1],
+               "conflicts": [], "compared_pairs": []}
+
+    report = build_report([conflict], claims, [], checked)
+
+    assert report["summary"] == {"fixed": 0, "remaining": 0, "new": 0, "unchecked": 1}
+    assert report["mode"] == "partial"
+    assert "сравнить оба требования" in report["unchecked"][0]["reason"]
 
 
 def test_provider_failure_with_manual_review_cannot_mark_other_pairs_fixed():
@@ -83,10 +100,11 @@ def test_two_fixed_one_remaining(client):
     remaining, = report["remaining"]
     assert remaining["reference"]["doc"] == "01-reference.txt" and remaining["after"]["value"] == "24 месяца"
     assert "05-unspecified-modification.txt" in remaining["question"] and "DOC-" not in remaining["question"]
-    assert "модификации" in remaining["question"] and remaining["open_url"] == "#conflict/" + remaining["id"]
+    assert "модификации" in remaining["question"] and remaining["open_url"].startswith("#recheck-conflict/")
 
 
-def test_fix_that_introduces_new_collision(client):
+@pytest.mark.parametrize("target_group", ["remaining", "new"])
+def test_fix_that_introduces_new_collision(client, target_group):
     """24 → 12 и 18 → 12 устранены, вопрос по модификации остался, правка добавила новую коллизию."""
     analyze(client)
     cards = _cards(client)
@@ -98,12 +116,25 @@ def test_fix_that_introduces_new_collision(client):
         "value": target["quote"].replace("24 месяца.", "12 месяцев. Для насоса Н-1 модификации Б в штатном режиме "
                                                       "интервал периодического контроля составляет 36 месяцев.")})
     post(client, "apply", json={})
-    post(client, "recheck", json={"backend": "rules"})
+    verification = post(client, "recheck", json={"backend": "rules"})
     report = _report(client)
     assert report["summary"] == {"fixed": 2, "remaining": 1, "new": 1, "unchecked": 0}, report["summary"]
     new, = report["new"]
     assert new["before"] is None and "36 месяцев" in str(new["after"]) + str(report["new"])
-    assert new["open_url"].startswith("#")
+    assert new["open_url"].startswith("#recheck-conflict/")
+    target, = report[target_group]
+    conflict_id = target["open_url"].split("/")[-1]
+    parent = verification["dashboard"]["run"]["session_id"]
+    payload = {"session_id": parent, "signature": verification["verification"]["signature"],
+               "verification_id": verification["verification"]["verification_id"]}
+    assert client.post("/api/continue", json={**payload, "conflict_id": "missing"}).status_code == 404
+    next_pass = post(client, "continue", json={**payload, "conflict_id": conflict_id})
+    assert next_pass["run"]["parent_session_id"] == parent
+    assert next_pass["run"]["session_id"] != parent
+    assert next_pass["conflict_id"] == conflict_id
+    card = next(c for c in _cards(client) if c["conflict_id"] == conflict_id)
+    assert card["indicator_id"] == next_pass["indicator_id"]
+    assert card["status"] == "open"
 
 
 def test_partial_recheck_keeps_cases_open(client, monkeypatch):

@@ -683,6 +683,12 @@ def continue_review(payload: dict = Body(...)):
         if (not candidate or payload.get("signature") != current
                 or payload.get("verification_id") != verification.get("verification_id")):
             raise HTTPException(409, "Повторно сверьте текущие копии: доступного прохода с коллизиями нет.")
+        target = None
+        if (conflict_id := payload.get("conflict_id")) is not None:
+            target = next((c for c in candidate["conflicts"]
+                           if c["conflict_id"] == conflict_id and not c.get("is_info")), None)
+            if target is None:
+                raise HTTPException(404, "Карточка не найдена в повторной сверке.")
         run = candidate["run"]
         parent = _named_run(parent, {} if parent.get("corpus_name") else _corpus_folders())
         run.update(corpus=parent.get("corpus"), corpus_name=parent.get("corpus_name"),
@@ -691,7 +697,11 @@ def continue_review(payload: dict = Body(...)):
                               for d in candidate["documents"] if not d.get("reference_only")]
         run["session_id"] = store.replace_analysis(candidate["documents"], candidate["claims"], candidate["indicators"],
                                                    candidate["conflicts"], candidate["notes"], run, carry_decisions=False)
-        return {"run": run, "dashboard": dashboard()}
+        response = {"run": run, "dashboard": dashboard()}
+        if target is not None:
+            response["conflict_id"] = target["conflict_id"]
+            response["indicator_id"] = target["indicator_id"]
+        return response
 
 
 @app.get("/api/sessions")
@@ -788,9 +798,14 @@ def dashboard():
     needs_manual_review = bool(workflow.get("manual_review")) or any(not d["text"].strip() for d in docs)
     verification = store.last_verification()
     verified = bool(verification and verification.get("signature") == signature(store, OUTPUT))
-    resolved = verified and verification.get("all_resolved", False)
+    unchecked = verification.get("unchecked_count") if verified else None
+    if verified and unchecked is None:
+        # Старые сверки не сохраняли подтверждение сравнения пар.
+        unchecked = build_report(cs, store.all("claims"), docs, verification)["summary"]["unchecked"]
+    recheck_complete = verified and verification["complete"] and not unchecked
+    resolved = recheck_complete and verification.get("all_resolved", False)
     label = ("Коллизии не обнаружены при повторной сверке (в рамках поддерживаемых проверок)" if resolved
-             else f"Повторная сверка: осталось {verification['remaining']} находок" if verified and verification['complete']
+             else f"Повторная сверка: осталось {verification['remaining']} находок" if recheck_complete
              else "Сверка неполная: проверьте документы и ошибки извлечения" if verified
              else "Ожидает повторной сверки" if fixed else "Устранение не проверено")
     return privacy.public({
@@ -804,7 +819,7 @@ def dashboard():
         "review_complete": bool(run) and not needs_manual_review and st["open"] + st["expert"] == 0,
         "approved": approved, "applied": fixed, "pending_application": approved - fixed,
         "verification_status": (
-            ("verified" if verification["complete"] else "incomplete") if verified
+            ("verified" if recheck_complete else "incomplete") if verified
             else "pending_recheck" if fixed else "not_verified"
         ),
         "resolution_label": label,

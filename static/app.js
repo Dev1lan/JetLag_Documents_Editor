@@ -125,13 +125,17 @@ $("#runBtn").addEventListener("click", async () => {
       (r.run.workflow?.unreadable_files
         ? `<br><span class="bad-ic">Пропущено нечитаемых файлов: ${r.run.workflow.unreadable_files}. Результаты остальных файлов сохранены по правилам.</span>`
         : errs.length ? `<br><span class="bad-ic">Ошибки этапов ИИ: ${errs.length}. Результаты правил сохранены.</span>` : "");
-    if (r.run.workflow?.mode === "llm_two_pass") {
-      const {transport, provider_stopped: stopped} = r.run.workflow;
-      if (transport?.requests?.length || stopped) {
+    if (r.run.workflow?.mode?.startsWith("llm_")) {
+      const {transport, provider_stopped: stopped, dropped, normalization_skipped_groups: separated} = r.run.workflow;
+      if (dropped) $("#runMsg").innerHTML += `<p class="muted">Отклонено записей ИИ при проверке: ${dropped}. Результаты правил сохранены.</p>`;
+      if (separated) $("#runMsg").innerHTML += `<p class="muted">Группы с разными типами значений оставлены раздельно: ${separated}.</p>`;
+      if (transport || stopped || errs.length) {
         const failures = transport?.requests.filter(item => item.status !== 200) || [];
-        const reasons = failures.map(item => `${item.status ? "HTTP " + item.status : "Сбой соединения"} · ${item.duration_s} с`);
+        const reasons = failures.map(item => `${item.status ? "HTTP " + item.status : "Сбой соединения"} · ${item.duration_s} с${item.retry_after_s ? ` · повтор через ${Math.ceil(item.retry_after_s)} с` : ""}`);
         const tokens = transport?.responses_with_usage ? `Вход: ${transport.input_tokens}; выход: ${transport.output_tokens} токенов по данным провайдера.` : "Провайдер не отчитался о токенах.";
-        $("#runMsg").innerHTML += `<details><summary>Диагностика ИИ</summary><p>Запросы поиска: ${r.run.workflow.discovery_calls} · сбора: ${r.run.workflow.collection_calls} · отклонено записей: ${r.run.workflow.dropped}.</p><p>${esc(tokens)}</p>${reasons.length ? `<p>${esc(reasons.join(", "))}</p>` : ""}</details>`;
+        const candidates = r.run.workflow.candidate_count;
+        const candidatesInfo = candidates == null ? "" : `<p>Кандидатов на разбор ИИ после правил: ${candidates}.</p>`;
+        $("#runMsg").innerHTML += `<details><summary>Диагностика ИИ</summary>${candidatesInfo}<p>HTTP-запросов: ${transport?.requests?.length || 0} · ответов из кэша: ${transport?.cache_hits || 0}.</p><p>${esc(tokens)}</p>${reasons.length ? `<p>${esc(reasons.join(", "))}</p>` : ""}${errs.map(e => `<p>${esc(e.error)}</p>`).join("")}</details>`;
       }
     }
     const privacyCounts = Object.entries(r.run.privacy?.counts || {});
@@ -239,8 +243,8 @@ async function loadCollisions() {
     }).join("") || `<div class="empty muted" style="padding:20px">Нет коллизий по фильтру.</div>`);
   $$("#rankList .rank-item").forEach((el) => el.addEventListener("click", () => openIndicator(el.dataset.ind, false)));
   if (state.currentInd && inds.some((i) => i.indicator_id === state.currentInd)
-      && (!state.reviewDoc || list.some(i => i.indicator_id === state.currentInd))) renderIndicator(state.currentInd);
-  else if (list.length) renderIndicator(list[0].indicator_id);
+      && (!state.reviewDoc || list.some(i => i.indicator_id === state.currentInd))) return renderIndicator(state.currentInd);
+  else if (list.length) return renderIndicator(list[0].indicator_id);
   else $("#indDetail").innerHTML = `<div class="empty">Коллизий нет${inds.length ? "" : " — запустите анализ на вкладке «Документы»"}.</div>`;
 }
 const sevRank = (s) => ({ critical: 4, high: 3, medium: 2, low: 1, info: 0 }[s] ?? -1);
@@ -702,20 +706,26 @@ $("#recheckBtn").addEventListener("click", async () => {
   } catch(e) { $("#recheckMsg").textContent = e.message; }
   finally { button.disabled = false; }
 });
-$("#continueBtn").addEventListener("click", async () => {
-  const button = $("#continueBtn"); button.disabled = true;
+let continuingReview = false;
+async function continueReview(button, conflictId) {
+  if (continuingReview) return;
+  continuingReview = true;
+  button.disabled = true;
   try {
-    await api("/api/continue", {method: "POST", body: JSON.stringify({
-      session_id: state.recheckSession, signature: state.recheck?.signature, verification_id: state.recheck?.verification_id})});
-    state.currentInd = null; state.reviewDoc = null;
+    const next = await api("/api/continue", {method: "POST", body: JSON.stringify({
+      session_id: state.recheckSession, signature: state.recheck?.signature,
+      verification_id: state.recheck?.verification_id, conflict_id: conflictId})});
+    state.currentInd = next.indicator_id || null; state.reviewDoc = null;
     for (const id of ["#fDoc", "#fType", "#fSev", "#fStatus", "#fSource"]) $(id).value = "";
     $("#fOnlyOpen").checked = false;
     await loadStatus(); await loadDocs();
-    showTab("collisions");
+    await showTab("collisions");
+    if (next.conflict_id) highlightReviewCard(next.conflict_id);
     toast("Открыт новый проход с исправленными копиями");
   } catch (e) { $("#recheckMsg").textContent = e.message; }
-  finally { button.disabled = false; }
-});
+  finally { button.disabled = false; continuingReview = false; }
+}
+$("#continueBtn").addEventListener("click", (event) => continueReview(event.currentTarget));
 
 // ---------------------------------------------------------------- «Что изменилось после правок»
 // Контракт: GET /api/recheck/report. Если эндпоинта нет (404) или сверки не было — экран скрыт.
@@ -826,28 +836,33 @@ async function loadChanges() {
     ${block("new", "Появилось", rep.new || [], (it) => chOpenItem(it, "Открыть на ревью", false), "Повторная сверка новых коллизий не нашла.")}
     ${partial ? block("unchecked", "Не проверено", rep.unchecked || [], (it) => chOpenItem(it, "Открыть", false), "—") : ""}`;
   box.hidden = false;
-  $$("#changes [data-open]").forEach((b) => b.addEventListener("click", () => openConflictFromReport(b.dataset.cid, b.dataset.open)));
+  $$("#changes [data-open]").forEach((b) => {
+    b.disabled = Boolean(rep.mock);
+    b.addEventListener("click", () => openConflictFromReport(b));
+  });
 }
-async function openConflictFromReport(cid, url) {
-  if ((url || "").startsWith("#recheck-conflict/")) {
-    const rid = url.slice("#recheck-conflict/".length);
-    await showTab("dashboard");               // дождаться перерисовки панели, иначе раскрытый список затрётся
-    const det = $("#recheckFindings"); if (det) det.open = true;
-    const el = document.getElementById("rc-" + rid);
-    if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.classList.add("flash-card"); setTimeout(() => el.classList.remove("flash-card"), 2500); }
-    else toast(`Находка ${rid} есть только в отчёте повторной сверки — откройте «Находки повторной сверки»`);
-    return;
+function highlightReviewCard(id) {
+  const el = document.getElementById("c-" + id);
+  if (el) {
+    el.scrollIntoView({ block: "start", behavior: "smooth" });
+    el.classList.add("flash-card");
+    setTimeout(() => el.classList.remove("flash-card"), 2500);
   }
-  const id = (url || "").startsWith("#conflict/") ? url.slice("#conflict/".length) : cid;
-  let conf = null;
-  try { conf = (await api("/api/conflicts")).find((c) => c.conflict_id === id); } catch (_) { /* нет данных */ }
-  state.reviewDoc = null; $("#fDoc").value = "";
-  if (conf) state.currentInd = conf.indicator_id;
-  showTab("collisions");
-  if (!conf) { toast(`Карточка ${id} не найдена в текущем проходе — откройте её в списке`); return; }
-  for (let i = 0; i < 20; i++) {
-    const el = document.getElementById("c-" + id);
-    if (el) { el.scrollIntoView({ block: "start", behavior: "smooth" }); el.classList.add("flash-card"); setTimeout(() => el.classList.remove("flash-card"), 2500); return; }
-    await new Promise((r) => setTimeout(r, 150));
+}
+async function openConflictFromReport(button) {
+  const url = button.dataset.open;
+  if (url.startsWith("#recheck-conflict/")) {
+    return continueReview(button, url.slice("#recheck-conflict/".length));
   }
+  const id = url.startsWith("#conflict/") ? url.slice("#conflict/".length) : button.dataset.cid;
+  try {
+    const conf = (await api("/api/conflicts")).find((c) => c.conflict_id === id);
+    if (!conf) throw Error(`Карточка ${id} не найдена в текущем проходе`);
+    state.reviewDoc = null;
+    for (const selector of ["#fDoc", "#fType", "#fSev", "#fStatus", "#fSource"]) $(selector).value = "";
+    $("#fOnlyOpen").checked = false;
+    state.currentInd = conf.indicator_id;
+    await showTab("collisions");
+    highlightReviewCard(id);
+  } catch (e) { toast(e.message); }
 }

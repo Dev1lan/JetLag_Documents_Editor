@@ -43,7 +43,8 @@ def demonstrate():
             data={'contradiction':'unclear','conflict':False,'reason':'Offline test provider'}
         return io.BytesIO(json.dumps({'choices':[{'message':{'content':json.dumps(data,ensure_ascii=False)}}]}).encode())
     with TemporaryDirectory(prefix='sprint2-proof-') as temp, ExitStack() as cleanup, patch.dict(os.environ,{
-        'SBORSHCHIK_WORKSPACE':temp,'LLM_BASE_URL':'https://offline.invalid/v1','LLM_MODEL':'offline-test-model'}):
+        'SBORSHCHIK_WORKSPACE':temp,'LLM_BASE_URL':'https://offline.invalid/v1','LLM_MODEL':'offline-test-model',
+        'LLM_ANALYSIS_STRATEGY':'full'}):
         with patch.object(llm,'CACHE_DIR',Path(temp)/'cache'),patch.object(llm.urllib.request,'urlopen',provider):
             workspace = Path(temp)
             store = Store(workspace / "sborshchik.db")
