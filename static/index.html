@@ -44,8 +44,9 @@
       </div>
       <div class="panel">
         <h2>Запуск анализа</h2>
-        <label class="lbl">Каталог и упоминания (LLM-бэкенд)</label>
-        <select id="backendSel"></select>
+        <label class="lbl" for="backendSel">Режим анализа</label>
+        <select id="backendSel" aria-describedby="backendHint"></select>
+        <div id="backendHint" class="muted small" hidden></div>
         <label class="lbl">Дата анализа (какая редакция действует)</label>
         <input type="date" id="analysisDate">
         <label class="lbl">Эталон (точное имя файла; пусто — обычная сверка)</label>

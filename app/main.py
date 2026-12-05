@@ -7,6 +7,7 @@ import shutil
 from collections import Counter, defaultdict
 from datetime import date, datetime
 from pathlib import Path
+from tempfile import mkdtemp
 
 from fastapi import Body, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
@@ -60,14 +61,16 @@ def _corpus_folders() -> dict:
 @app.get("/api/status")
 def status():
     return {"backends": llm.available_backends(), "default_backend": llm.resolve_backend(None),
-            "anthropic_model": llm.ANTHROPIC_MODEL, "corpora": _corpus_folders(), "last_run": store.last_run(),
+            "anthropic_model": llm.ANTHROPIC_MODEL, "configured_model": os.environ.get("LLM_MODEL"),
+            "corpora": _corpus_folders(), "last_run": store.last_run(),
             "today": date.today().isoformat()}
 
 
 @app.post("/api/upload")
 async def upload(files: list[UploadFile] = File(...)):
-    folder = UPLOADS / datetime.now().strftime("%Y%m%d-%H%M%S")
-    folder.mkdir(parents=True, exist_ok=True)
+    UPLOADS.mkdir(parents=True, exist_ok=True)
+    prefix = datetime.now().strftime("%Y%m%d-%H%M%S-%f-")
+    folder = Path(mkdtemp(prefix=prefix, dir=UPLOADS))
     saved = []
     for f in files:
         name = Path(f.filename or "file.txt").name

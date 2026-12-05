@@ -13,11 +13,6 @@ const TYPE_LABEL = {
 const SEV_LABEL = { critical: "критическая", high: "высокая", medium: "средняя", low: "низкая", info: "инфо" };
 const SEV_ICON = { critical: "▲", high: "▲", medium: "●", low: "○", info: "i" };
 const STATUS_LABEL = { open: "открыта", accepted: "принята", edited: "изменена", rejected: "отклонена", expert: "у эксперта", info: "информационная" };
-const BACKEND_LABEL = {
-  auto: "auto — лучший доступный (без CLI)", rules: "rules — детерминированные правила, без LLM",
-  claude_cli: "claude_cli — локальный Claude Code CLI", anthropic: "anthropic — Anthropic API (Claude Sonnet)",
-  openai_compat: "openai_compat — OpenAI-совместимый endpoint (Ollama/vLLM/облако)",
-};
 
 const state = { status: null, indicators: [], conflicts: [], currentInd: null, groupFilter: "", docs: [] };
 
@@ -57,11 +52,16 @@ async function loadStatus() {
   if (prev && s.corpora[prev]) cs.value = prev;
   else if (s.last_run?.corpus && s.corpora[s.last_run.corpus]) cs.value = s.last_run.corpus;
   const bs = $("#backendSel");
-  bs.innerHTML = ["auto", "rules", "claude_cli", "anthropic", "openai_compat"].map((b) => {
-    const ok = b === "auto" || s.backends[b];
-    return `<option value="${b}" ${ok ? "" : "disabled"}>${esc(BACKEND_LABEL[b])}${ok ? "" : " (недоступен)"}</option>`;
-  }).join("");
-  bs.value = s.last_run?.backend && s.backends[s.last_run.backend] ? s.last_run.backend : s.default_backend;
+  const previousBackend = bs.value;
+  const aiAvailable = s.backends.openai_compat;
+  const model = s.configured_model || "Qwen";
+  bs.innerHTML = `<option value="rules">Без ИИ — правила</option>
+    <option value="openai_compat" ${aiAvailable ? "" : "disabled"}>С ИИ — ${esc(model)}${aiAvailable ? "" : " (не настроен)"}</option>`;
+  const selectedBackend = previousBackend || s.last_run?.backend || s.default_backend;
+  bs.value = selectedBackend === "openai_compat" && aiAvailable ? selectedBackend : "rules";
+  const backendHint = $("#backendHint");
+  backendHint.hidden = aiAvailable;
+  backendHint.textContent = aiAvailable ? "" : "Для режима с ИИ запустите сервер с настройками модели из .env.";
   if (!$("#analysisDate").value) $("#analysisDate").value = s.last_run?.analysis_date || s.today;
   renderRunInfo(s.last_run);
 }
@@ -92,7 +92,7 @@ function fillDocFilters(docs) {
 $("#runBtn").addEventListener("click", async () => {
   const btn = $("#runBtn"); btn.disabled = true;
   const backend = $("#backendSel").value;
-  $("#runMsg").textContent = backend === "claude_cli" ? "Идёт анализ через Claude Code CLI (до нескольких минут на первый прогон; ответы кэшируются)…" : "Идёт анализ…";
+  $("#runMsg").textContent = backend === "openai_compat" ? "Идёт анализ с ИИ…" : "Идёт анализ по правилам…";
   try {
     const r = await api("/api/analyze", { method: "POST", body: JSON.stringify({ corpus: $("#corpusSel").value, backend, analysis_date: $("#analysisDate").value, reference: $("#referenceFile").value.trim() ? {filename: $("#referenceFile").value.trim(), clause: $("#referenceClause").value.trim(), confirmed: $("#referenceConfirmed").checked} : null }) });
     const errs = r.run.workflow?.errors || [];

@@ -21,6 +21,12 @@ uv run --locked python scripts/eval_heldout.py --backend rules
 
 Рабочие файлы, локальная база и исправленные копии лежат в `workspace/`. Порядок подключения модели, наборы для проверки и ограничения описаны в [артефактах](docs/artifacts.md).
 
+Для режима с ИИ заполните локальный `.env` по образцу `.env.example`. Запустите сервер с этим файлом и выберите режим **«С ИИ»** в интерфейсе.
+
+```powershell
+uv run --locked --env-file .env uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
 ## Документация
 
 - [Описание кейса и требования](docs/case.md)
