@@ -37,6 +37,7 @@ def findings(state):
         a,b=cm.get(c.get('claim_a')),cm.get(c.get('claim_b'))
         sa,sb=source(a),source(b)
         support=[source(cm[cid]) for cid in c.get('supporting_claims',[]) if cid in cm and cid not in (c.get('claim_a'),c.get('claim_b'))]
+        support.extend(c.get('knowledge_sources', []))
         result.append({'id':c['conflict_id'], 'doc_a':sa['file'] if sa else None,
             'section_a':sa['section'] if sa else None, 'doc_b':sb['file'] if sb else None,
             'section_b':sb['section'] if sb else None, 'quote_a':sa['quote'] if sa else None,
@@ -44,6 +45,8 @@ def findings(state):
             'type':c['type'], 'rule_applied':c['rule_applied'], 'basis':c['explanation'],
             'unification':c.get('proposal') or 'Требуется решение эксперта: недостаточно данных',
             'expert_required':c.get('expert_required',False), 'source_a':sa, 'source_b':sb,
+            'source':c.get('source'), 'semantic_rule_id':c.get('semantic_rule_id'),
+            'needs_confirmation':c.get('needs_confirmation',False),
             'supporting_sources':support})
     return result
 
@@ -60,7 +63,7 @@ def export_json(state: dict) -> dict:
                                          "severity", "rule_applied", "rule_label", "explanation", "proposal",
                                          "proposed_value", "confidence", "status", "expert_required", "ocr_suspect", "winner_claim",
                                          "target_claim", "source", "needs_confirmation", "llm_reason", "llm_quotes",
-                                         "decision", "passport")} for c in state["conflicts"]]
+                                         "decision", "passport", "semantic_rule_id", "confirmation_reason", "knowledge_sources")} for c in state["conflicts"]]
     return {"generated_at": datetime.now().isoformat(timespec="seconds"), "disclaimer": DISCLAIMER,
             "findings": findings(state), "privacy": (state.get("run") or {}).get("privacy"),
             "run": state.get("run"), "documents": docs, "indicators": state["indicators"], "claims": claims,
@@ -230,7 +233,7 @@ mark{{background:#fde68a}}.sev-critical{{color:#b91c1c;font-weight:600}}.sev-hig
                    f"{_e(c['type_label'])} · <span class='sev-{c['severity']}'>{_e(SEV_LABEL[c['severity']])}</span> · "
                    f"уверенность {c['confidence']:.2f} · статус: {_e(STATUS_LABEL.get(c['status'], c['status']))}"
                    + (" · вероятно OCR/опечатка — сверить с оригиналом" if c.get("ocr_suspect") else "")
-                   + (" · <b>LLM-пара: подтвердить экспертом</b>" if c.get("needs_confirmation") else ""))
+                   + (f" · <b>{_e(c.get('confirmation_reason') or 'LLM-пара: подтвердить экспертом')}</b>" if c.get("needs_confirmation") else ""))
         for side in (a, b):
             if not side:
                 continue
@@ -293,7 +296,8 @@ mark{{background:#fde68a}}.sev-critical{{color:#b91c1c;font-weight:600}}.sev-hig
     for finding in findings(state):
         out.append(f"<p><b>{_e(finding['id'])}: {_e(finding['rule_applied'])}</b> — {_e(finding['basis'])}</p>")
         for source in finding['supporting_sources']:
-            out.append(f"<blockquote>{_e(source['file'])}, {_e(source['section'])}: «{_e(source['quote'])}»</blockquote>")
+            out.append(f"<blockquote>{_e(source['file'])}, {_e(source['section'])}: «{_e(source['quote'])}» "
+                       f"{_e(source.get('source_url') or '')} {_e(source.get('limitation') or '')}</blockquote>")
     out.append("</body></html>")
     return "\n".join(out)
 
@@ -370,7 +374,7 @@ def export_docx(state: dict, path) -> None:
             if side.get("condition"):
                 q.add_run(f"  [условие: {side['condition']}]").italic = True
         if c.get("needs_confirmation"):
-            d.add_paragraph("Источник: вспомогательная проверка пары LLM — подтвердить экспертом.").runs[0].bold = True
+            d.add_paragraph(c.get('confirmation_reason') or "Источник: вспомогательная проверка пары LLM — подтвердить экспертом.").runs[0].bold = True
         d.add_paragraph(f"Правило: {c['rule_label']} — {c['explanation']}")
         d.add_paragraph(f"Предложение: {c['proposal']}")
         d.add_paragraph("Паспорт проверки").runs[0].bold = True
@@ -407,5 +411,6 @@ def export_docx(state: dict, path) -> None:
     for finding in findings(state):
         d.add_paragraph(f"{finding['id']}: {finding['rule_applied']} — {finding['basis']}")
         for source in finding['supporting_sources']:
-            d.add_paragraph(f"{source['file']}, {source['section']}: «{source['quote']}»")
+            d.add_paragraph(f"{source['file']}, {source['section']}: «{source['quote']}» "
+                            f"{source.get('source_url') or ''} {source.get('limitation') or ''}")
     d.save(str(path))

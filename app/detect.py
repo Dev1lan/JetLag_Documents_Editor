@@ -651,7 +651,8 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
                 conflicts[-1]["supporting_claims"] = sorted(set(conflicts[-1].get("supporting_claims", []) + evidence))
 
     _arithmetic_stage(claims, docs, indicators, conflicts, consistent)
-    pair_claims = _exception_stage(claims, docs, indicators, compatibles)
+    pair_claims = _semantic_stage(claims, docs, indicators, conflicts, compatibles, consistent)
+    pair_claims += _exception_stage(claims + pair_claims, docs, indicators, compatibles)
     pair_claims += _citation_stage(docs, registry, indicators, conflicts, len(claims) + len(pair_claims))
     pair_log = []
     if pair_checker is not None:
@@ -669,6 +670,59 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
         ind.pop("_members", None)
     return {"indicators": indicators, "conflicts": sev_sort, "compatible": compatibles, "consistent": consistent,
             "registry_claims": registry_claims, "pair_claims": pair_claims, "pair_checks": pair_log}
+
+
+def _semantic_stage(claims, docs, indicators, conflicts, compatible, consistent):
+    """Directed inclusions generate review cards, without globally merging objects."""
+    from .semantic_rules import relation
+    by_ind = {i["indicator_id"]: i for i in indicators}
+    known = {frozenset((c["claim_a"], c.get("claim_b"))) for c in conflicts}
+    added, headers = [], {}
+    modalities = [c for c in claims if c.kind == "modality" and c.in_force]
+    for a, b in itertools.permutations(modalities, 2):
+        if a.doc_id == b.doc_id:
+            continue
+        key = frozenset((a.claim_id, b.claim_id))
+        if key in known:
+            continue
+        evidence = relation(a, b, docs)
+        if not evidence or _delegated(b, a, docs):
+            continue
+        rule, winner, explanation = pair_rule(a, b, docs)
+        cf = _mk_conflict(a, b, "modality", "Модальность требований", docs, rule, winner,
+            evidence["reason"] + " " + explanation, modality_pair=(a.modality, b.modality))
+        cf.update(source="semantic-rule", semantic_rule_id=evidence["id"], needs_confirmation=True,
+                  confirmation_reason="Смысловое сопоставление по правилам: подтвердить применимость экспертом.",
+                  expert_required=True, proposed_value=None, target_claim=None,
+                  knowledge_sources=evidence["sources"], confidence=min(cf["confidence"], 0.75))
+        cf["proposal"] = ("Подтвердите связь операций, область применения и справочную классификацию, "
+                          "затем согласуйте формулировку требования. Автоматическая замена всей процедуры не предлагается.")
+        header = evidence.get("header")
+        if header:
+            hkey = (b.doc_id, header["start"], header["end"])
+            if hkey not in headers:
+                start, end = header["start"], header["end"]
+                hc = Claim(claim_id=f"CLM-{len(claims) + len(added) + 1:04d}",
+                    doc_id=b.doc_id, frag_id=f"{b.frag_id}-HEADER", kind="reference",
+                    location=f"Заголовок таблицы перед {b.location}", clause=b.clause,
+                    line_no=docs[b.doc_id].text[:start].count("\n") + 1,
+                    quote=header["quote"], quote_start=start, quote_end=end, context=b.context,
+                    attribute="заголовок столбца", entity=header["operation"], key_attr="заголовок",
+                    value_raw=header["quote"], value_start=start, value_end=end,
+                    value_type="text", dim="reference", source="rules-table-header", indicator_id=a.indicator_id)
+                headers[hkey] = hc
+                added.append(hc)
+            cf["supporting_claims"] = [headers[hkey].claim_id]
+        ind = by_ind[a.indicator_id]
+        for side in (a, b):
+            if side.claim_id not in ind["claims"]:
+                ind["claims"].append(side.claim_id)
+            ind["docs"] = sorted(set(ind["docs"]) | {side.doc_id})
+        conflicts.append(cf)
+        known.add(key)
+        for notes in (compatible, consistent):
+            notes[:] = [n for n in notes if frozenset((n["claim_a"], n.get("claim_b"))) != key]
+    return added
 
 
 def _arithmetic_stage(claims, docs, indicators, conflicts, consistent):

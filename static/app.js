@@ -309,7 +309,7 @@ function confHtml(c) {
   };
   const canAccept = c.target_claim && c.proposed_value && c.status !== "info"
     && (!state.reviewDoc || [c.claim_a_obj, c.claim_b_obj].some(x => x?.claim_id === c.target_claim && x.doc_id === state.reviewDoc));
-  const llmNote = c.needs_confirmation ? `<div class="small llm-note">Находка вспомогательной проверки пары LLM. Правила эти места не связали; цитаты сверены с текстом, приоритет выбран правилом. Перед принятием подтвердите, что противоречие есть. Довод модели: ${esc(c.llm_reason || "")}</div>` : "";
+  const llmNote = c.needs_confirmation ? `<div class="small llm-note">${c.source === 'semantic-rule' ? esc(c.confirmation_reason) : `Находка вспомогательной проверки пары LLM. Правила эти места не связали; цитаты сверены с текстом, приоритет выбран правилом. Перед принятием подтвердите, что противоречие есть. Довод модели: ${esc(c.llm_reason || "")}`}</div>` : "";
   const a = c.claim_a_obj, b = c.claim_b_obj;
   // «выбрать значение X» правит другое утверждение — недоступно, если другое — запись реестра или его нет
   const other = (x) => (x === a ? b : a);
@@ -318,8 +318,9 @@ function confHtml(c) {
     `<button data-act="choose" data-claim="${esc(x.claim_id)}" ${actionAttrs("choose", x.claim_id)}>Выбрать значение ${esc(x.doc_id)}</button>`).join("");
   return `<div class="conf ${decided ? "decided" : ""}" id="c-${esc(c.conflict_id)}">
     <div class="conf-h"><b>${esc(c.conflict_id)}</b> ${badge("type", TYPE_LABEL[c.type] || c.type)} ${sevBadge(c.severity)} ${stBadge(c.status)}
-      <span class="muted">уверенность ${Math.round(c.confidence * 100)}%</span>${c.expert_required ? badge("st-expert", "требуется решение эксперта") : ""}${c.ocr_suspect ? " " + badge("st-open", "вероятно OCR / опечатка — сверить с оригиналом") : ""}${c.needs_confirmation ? " " + badge("llm-pair", "LLM-пара · подтвердить экспертом") : ""}</div>
+      <span class="muted">уверенность ${Math.round(c.confidence * 100)}%</span>${c.expert_required ? badge("st-expert", "требуется решение эксперта") : ""}${c.ocr_suspect ? " " + badge("st-open", "вероятно OCR / опечатка — сверить с оригиналом") : ""}${c.needs_confirmation ? " " + badge("llm-pair", c.source === 'semantic-rule' ? "Смысловое правило · подтвердить экспертом" : "LLM-пара · подтвердить экспертом") : ""}</div>
     ${(c.supporting_sources || []).map(s => `<details><summary>Документ-основание: ${esc(s.filename)}, ${esc(s.clause)}</summary><blockquote>${esc(s.quote)}</blockquote></details>`).join("")}
+    ${(c.knowledge_sources || []).map(s => `<details><summary>Справочное основание: ${esc(s.file)}</summary><blockquote>${esc(s.quote)}</blockquote><p>${esc(s.source_url)} · получено ${esc(s.retrieved)}</p><p>${esc(s.limitation)}</p></details>`).join("")}
     ${llmNote}<div class="sides">${sideHtml(a, c, "A")}${sideHtml(b, c, "B")}</div>
     <div class="why"><b>Правило:</b> ${esc(c.rule_label)} <span class="muted">(${esc(c.rule_applied)})</span> — ${esc(c.explanation)}
       ${c.note ? `<div class="muted small">${esc(c.note)}</div>` : ""}

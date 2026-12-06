@@ -1,0 +1,29 @@
+{
+  "base_commit": "b35e706",
+  "evaluation_role": "regression on inspected sets; includes expert-confirmation cards",
+  "pytest_passed": 492,
+  "new_tests": 23,
+  "blind": {
+    "found": 53,
+    "expected": 53,
+    "precision": 0.98,
+    "recall": 1.0,
+    "rules_ok": 53,
+    "compatible_ok": 42
+  },
+  "heldout": {
+    "found": 27,
+    "expected": 27,
+    "precision": 0.97,
+    "recall": 1.0,
+    "scope_ok": 3
+  },
+  "new_cards": [
+    "different_brand_topup",
+    "hose_replacement_leak_test",
+    "petrolatum_oxygen_fitting"
+  ],
+  "automatic_replacement": false,
+  "source_keys_changed": false,
+  "live_llm": false
+}

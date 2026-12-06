@@ -424,6 +424,7 @@ def _enrich(c: dict, cm: dict, dm: dict) -> dict:
         if cid in cm:
             claim = cm[cid]
             out['supporting_sources'].append({**claim, 'filename':dm[claim['doc_id']]['filename']})
+    out['knowledge_sources'] = c.get('knowledge_sources', [])
     return out
 
 
