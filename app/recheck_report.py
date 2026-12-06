@@ -151,13 +151,16 @@ def build_report(conflicts, claims, documents, verification, *, current_signatur
     workflow = verification.get("workflow") or {}
     complete = bool(verification.get("complete"))
     unchecked_docs = {}
-    for entry in workflow.get("manual_review") or []:
-        if entry.get("doc_id"):
+    manual = workflow.get("manual_review") or []
+    for entry in manual:
+        if entry.get("doc_id") and entry.get("scope") != "table":
             unchecked_docs.setdefault(entry["doc_id"], entry.get("reason") or "Документ не перепроверен")
     errors = [e.get("error") for e in workflow.get("errors") or [] if e.get("error")]
     # Сбой этапа может затронуть весь комплект одновременно с пофайловой ручной проверкой.
     blanket = "; ".join(errors) if errors and not complete else None
-    if not complete and not unchecked_docs and not blanket:
+    if not complete and not unchecked_docs and not blanket and not (
+        manual and all(entry.get("scope") == "table" for entry in manual)
+    ):
         blanket = "Повторная сверка прошла не полностью"
 
     real_before = [c for c in conflicts if not c.get("is_info")]

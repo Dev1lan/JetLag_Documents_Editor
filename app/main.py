@@ -27,6 +27,7 @@ from .rrj_metrics import evaluate_rrj
 from .pipeline import SUPPORTED, list_corpus, run_pipeline
 from .rules import SEV_ORDER
 from .store import Store
+from .table_review import TABLE_EDIT_ERROR, has_unverified_table_value, overlaps_table, schedule_tables
 from .verification import verify, signature
 from .recheck_report import build_report
 
@@ -220,20 +221,24 @@ def _register_source_metadata(docs):
 def documents():
     out = []
     conflicts = store.all("conflicts")
+    docs = _docs()
     session_id = (store.last_run() or {}).get("session_id")
     edits = defaultdict(list)
     for edit in store.edits():
         if edit.get("session_id") == session_id and edit.get("privacy_version") == PUBLIC_COPY_VERSION:
-            edits[edit["doc_id"]].append(_download_info(edit))
-    for d in store.all("documents"):
+            edits[edit["doc_id"]].append(_download_info(edit, docs))
+    for d in docs.values():
         x = {k: v for k, v in d.items() if k not in ("text", "_file_metadata", "path")}
         x["n_conflicts"] = sum(1 for c in conflicts if d["doc_id"] in (c["doc_a"], c["doc_b"]) and not c.get("is_info"))
         copies = [e for e in edits[d["doc_id"]] if e.get("source_sha256") == d["sha256"]]
         x["copy"] = privacy.public(copies[-1]) if copies else None
         spans = [span for c in conflicts if c["status"] in ("accepted", "edited")
                  and (span := (c.get("decision") or {}).get("span")) and span["doc_id"] == d["doc_id"]]
-        x["can_apply"] = bool(spans)
-        if spans and copies:
+        tables = schedule_tables(d["text"])
+        x["can_apply"] = bool(spans) and not any(
+            overlaps_table(tables, span["start"], span["end"]) for span in spans
+        )
+        if x["can_apply"] and copies:
             _, proposed = apply_edits(d["text"], spans)
             saved = copies[-1].get("applied", [])
             keys = ("start", "end", "new", "skipped")
@@ -411,6 +416,8 @@ def indicator(ind_id: str):
 
 def _enrich(c: dict, cm: dict, dm: dict) -> dict:
     out = dict(c)
+    if has_unverified_table_value(c, cm, dm):
+        out["edit_block_reason"] = TABLE_EDIT_ERROR
     out["passport"] = describe(c, cm, dm)
     for k in ("claim_a", "claim_b"):
         x = cm.get(c.get(k) or "")
@@ -492,6 +499,8 @@ def _decide(cid, payload):
         raise HTTPException(400, "Карточка не относится к текущему файлу")
     _register_source_metadata(store.all("documents"))
     cm = _claims()
+    if action in ("accept", "choose", "edit") and has_unverified_table_value(c, cm, _docs()):
+        raise HTTPException(409, TABLE_EDIT_ERROR)
     target = winner = None
     new_value = None
     if action == "accept":
@@ -538,6 +547,9 @@ def _decide(cid, payload):
                 raise HTTPException(409, "Не удалось сверить позицию цитаты в документе")
         else:
             s, e, nv = edit_span(c, target, winner, new_value, action)
+        document = store.get("documents", "doc_id", target["doc_id"])
+        if document and overlaps_table(schedule_tables(document["text"]), s, e):
+            raise HTTPException(409, TABLE_EDIT_ERROR)
         span = {"start": s, "end": e, "new": nv, "doc_id": target["doc_id"], "claim_id": target["claim_id"],
                 "location": target["location"]}
     dec = store.add_decision(c, action, payload.get("claim_id"), payload.get("comment", ""), payload.get("user", "эксперт"),
@@ -576,7 +588,8 @@ def _accept_all(payload):
     selected = payload.get("conflict_ids")
     if selected is not None and (not isinstance(selected, list) or not all(isinstance(x, str) for x in selected)):
         raise HTTPException(400, "Укажите список карточек")
-    if doc_id and doc_id not in _docs():
+    dm = _docs()
+    if doc_id and doc_id not in dm:
         raise HTTPException(404, "Документ не найден")
     cm = _claims()
     for c in store.all("conflicts"):
@@ -588,7 +601,7 @@ def _accept_all(payload):
         if cur["status"] != "open" or cur.get("is_info"):
             continue
         if cur.get("expert_required") or cur.get("needs_confirmation") or not cur.get("target_claim") \
-                or not cur.get("proposed_value"):
+                or not cur.get("proposed_value") or has_unverified_table_value(cur, cm, dm):
             skipped.append(cur["conflict_id"])
             continue
         _decide(cur["conflict_id"], {"action": "accept", "user": payload.get("user", "эксперт"),
@@ -696,6 +709,9 @@ def _apply(payload):
             by_doc[sp["doc_id"]].append({**sp, "conflict_id": c["conflict_id"]})
     if only:
         by_doc = {only: by_doc.get(only, [])}
+    for doc_id, eds in by_doc.items():
+        if eds and any(overlaps_table(schedule_tables(dm[doc_id]["text"]), span["start"], span["end"]) for span in eds):
+            raise HTTPException(409, TABLE_EDIT_ERROR)
     results = []
     for doc_id, eds in by_doc.items():
         if not eds:
@@ -715,9 +731,12 @@ def _apply(payload):
 @app.get("/api/output/{name}")
 def output_file(name: str):
     # Older workspaces may contain downloadable copies written before redaction existed.
-    if not any(edit.get("privacy_version") == PUBLIC_COPY_VERSION and name in edit.get("files", {}).values()
-               for edit in store.edits()):
+    edit = next((e for e in reversed(store.edits()) if e.get("privacy_version") == PUBLIC_COPY_VERSION
+                 and name in e.get("files", {}).values()), None)
+    if not edit:
         raise HTTPException(404, "Публичная копия не найдена. Сформируйте её заново.")
+    if not _download_info(edit, _session_documents(edit.get("session_id")))["downloadable"]:
+        raise HTTPException(409, TABLE_EDIT_ERROR)
     p = (OUTPUT / name).resolve()
     if OUTPUT.resolve() not in p.parents or not p.exists():
         raise HTTPException(404, "Файл не найден")
@@ -726,12 +745,28 @@ def output_file(name: str):
 
 @app.get("/api/journal")
 def journal():
-    edits = [_download_info(edit) for edit in store.edits()]
+    documents_by_session = {}
+    edits = []
+    for edit in store.edits():
+        session_id = edit.get("session_id")
+        if session_id not in documents_by_session:
+            documents_by_session[session_id] = _session_documents(session_id)
+        edits.append(_download_info(edit, documents_by_session[session_id]))
     return privacy.public({"decisions": store.decisions(), "edits": edits})
 
 
-def _download_info(edit):
-    return {**edit, "downloadable": edit.get("privacy_version") == PUBLIC_COPY_VERSION}
+def _session_documents(session_id):
+    session = store.session(session_id) if session_id is not None else None
+    return {d["doc_id"]: d for d in session["documents"]} if session else {}
+
+
+def _download_info(edit, documents):
+    doc = documents.get(edit["doc_id"])
+    tables = schedule_tables(doc["text"]) if doc and doc.get("sha256") == edit.get("source_sha256") else ()
+    blocked = tables and any(not span.get("skipped") and overlaps_table(tables, span["start"], span["end"])
+                             for span in edit.get("applied", []))
+    return {**edit, "downloadable": not blocked and edit.get("privacy_version") == PUBLIC_COPY_VERSION,
+            **({"download_block_reason": TABLE_EDIT_ERROR} if blocked else {})}
 
 
 @app.post("/api/journal/reset")
@@ -862,14 +897,20 @@ def dashboard():
     approved = st["accepted"] + st["edited"]
     # Only edits matching the current decision and current source count as applied.
     applied = set()
+    edited_documents = set()
     run = store.last_run() or {}
+    docs_by_id = {d["doc_id"]: d for d in docs}
+    claims = _claims()
+    legacy_table_cards = any(has_unverified_table_value(card, claims, docs_by_id) for card in real)
     for edit in store.edits():
         if edit.get("session_id") != run.get("session_id") or edit.get("manual_review"):
             continue
-        if edit.get("source_sha256") != next((d.get("sha256") for d in docs if d["doc_id"] == edit["doc_id"]), None):
+        edited_doc = docs_by_id.get(edit["doc_id"])
+        if not edited_doc or edit.get("source_sha256") != edited_doc.get("sha256"):
             continue
+        tables = schedule_tables(edited_doc["text"])
         for span in edit.get("applied", []):
-            if span.get("skipped"):
+            if span.get("skipped") or (tables and overlaps_table(tables, span["start"], span["end"])):
                 continue
             for c in real:
                 current = (c.get("decision") or {}).get("span")
@@ -877,6 +918,7 @@ def dashboard():
                     current.get(k) == span.get(k) for k in ("doc_id", "start", "end", "new")
                 ):
                     applied.add(c["conflict_id"])
+                    edited_documents.add(edit["doc_id"])
     fixed = len(applied)
     closed = approved + st["rejected"]
     groups = {}
@@ -904,26 +946,27 @@ def dashboard():
     workflow = run.get("workflow", {})
     needs_manual_review = bool(workflow.get("manual_review")) or any(not d["text"].strip() for d in docs)
     verification = store.last_verification()
-    verified = bool(verification and verification.get("signature") == signature(store, OUTPUT))
-    unchecked = verification.get("unchecked_count") if verified else None
-    if verified and unchecked is None:
-        # Старые сверки не сохраняли подтверждение сравнения пар.
-        unchecked = build_report(cs, store.all("claims"), docs, verification)["summary"]["unchecked"]
+    verified = bool(not legacy_table_cards and verification and verification.get("signature") == signature(store, OUTPUT))
+    recheck_summary = (build_report(cs, claims.values(), docs, verification)["summary"] if verified else None)
+    unchecked = recheck_summary["unchecked"] if recheck_summary else None
     recheck_complete = verified and verification["complete"] and not unchecked
     resolved = recheck_complete and verification.get("all_resolved", False)
-    label = ("Коллизии не обнаружены при повторной сверке (в рамках поддерживаемых проверок)" if resolved
+    label = ("В сохранённом анализе есть карточки из неподтверждённой таблицы. Запустите анализ исходных файлов заново."
+             if legacy_table_cards
+             else "Коллизии не обнаружены при повторной сверке (в рамках поддерживаемых проверок)" if resolved
              else f"Повторная сверка: осталось {verification['remaining']} находок" if recheck_complete
              else "Сверка неполная: проверьте документы и ошибки извлечения" if verified
              else "Ожидает повторной сверки" if fixed else "Устранение не проверено")
     return privacy.public({
-        "analysis_complete": workflow.get("complete", False) and not needs_manual_review,
+        "analysis_complete": workflow.get("complete", False) and not needs_manual_review and not legacy_table_cards,
         "workflow": workflow,
         "verification": verification if verified else None,
+        "recheck_summary": recheck_summary,
         "indicators_total": len(inds), "indicators_with_conflicts": sum(g["with_conflicts"] for g in groups.values()),
         "conflicts_total": total, "critical": by_sev["critical"], "high": by_sev["high"],
         "fixed": fixed, "rejected": st["rejected"], "expert": st["expert"], "open": st["open"], "closed": closed,
         "info": len(cs) - total, "progress": round(closed / total, 3) if total else 1.0,
-        "review_complete": bool(run) and not needs_manual_review and st["open"] + st["expert"] == 0,
+        "review_complete": bool(run) and not needs_manual_review and not legacy_table_cards and st["open"] + st["expert"] == 0,
         "approved": approved, "applied": fixed, "pending_application": approved - fixed,
         "verification_status": (
             ("verified" if recheck_complete else "incomplete") if verified
@@ -934,7 +977,7 @@ def dashboard():
         "groups": sorted(groups.values(), key=lambda g: (-g["conflicts"], g["group"])),
         "by_type": dict(by_type), "by_severity": dict(by_sev), "by_status": dict(st), "per_doc": per_doc,
         "compatible": len([n for n in store.all("notes") if n.get("kind") == "compatible"]),
-        "edits": len(store.edits()), "run": run,
+        "edits": len(edited_documents), "run": run,
     })
 
 

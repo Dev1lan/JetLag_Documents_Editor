@@ -437,8 +437,8 @@ def _num_text(c: Claim) -> str:
     return m.group(0).strip() if m else "0"
 
 
-def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, pair_checker=None, pair_workers=4) -> dict:
-    """Построить каталог и все коллизии. term_checker(a_def, b_def) -> (bool conflict, str note) | None;
+def analyze(claims: list[Claim], docs: dict, registry: dict, pair_checker=None, pair_workers=4) -> dict:
+    """Построить каталог и все коллизии.
     pair_checker(payload) -> dict — вспомогательная проверка пар LLM (app/pairs.py), None — этап выключен."""
     indicators = build_catalog(claims, docs)
     by_id = {c.claim_id: c for c in claims}
@@ -544,7 +544,7 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
                     "expert_required", None, "Область применения не установлена; требуется проверка эксперта."))
                 continue
             rel = condition_relation(a, b)
-            verdict, note = _compare(a, b, term_checker)
+            verdict, note = _compare(a, b)
             if verdict == "conflict" and a.kind == "modality" and _braked_towing(a) and _braked_towing(b):
                 if rel == "different":
                     compatibles.append(_mk_note(a, b, ind, "Разные условия буксировки: "
@@ -1046,7 +1046,7 @@ def _definition_difference(a: str, b: str) -> str:
     return ""
 
 
-def _compare(a: Claim, b: Claim, term_checker) -> tuple[str, str]:
+def _compare(a: Claim, b: Claim) -> tuple[str, str]:
     if a.kind == "enum":
         return ("equal", "списковые значения совпадают") if a.enum_value == b.enum_value else ("conflict", "разные значения одного спискового показателя")
     if a.kind == "numeric":
@@ -1060,20 +1060,15 @@ def _compare(a: Claim, b: Claim, term_checker) -> tuple[str, str]:
     if a.kind == "term":
         detail = _definition_difference(a.definition, b.definition)
         sim = nlp.definition_similarity(a.definition, b.definition)
-        llm_note = ""
+        reason = ""
         verdict = "equal" if sim >= 0.45 else "conflict"
         if detail:
-            verdict, llm_note = "conflict", "; " + detail
+            verdict, reason = "conflict", "; " + detail
         flip = _polarity_flip(a.definition, b.definition)
         if flip:
             verdict = "conflict"
-            llm_note = f"; признак «{flip}» в одном определении утверждается, в другом отрицается"
-        if term_checker:
-            res = term_checker(a.definition, b.definition)
-            if res is not None:
-                llm_conf, llm_txt = res
-                llm_note = f"; вспомогательная проверка LLM: {'противоречие' if llm_conf else 'нет противоречия'} — {llm_txt}"
-        return verdict, f"сходство определений {sim:.2f} (порог 0,45){llm_note}"
+            reason = f"; признак «{flip}» в одном определении утверждается, в другом отрицается"
+        return verdict, f"сходство определений {sim:.2f} (порог 0,45){reason}"
     return "equal", ""
 
 

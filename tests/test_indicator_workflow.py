@@ -31,7 +31,6 @@ def fake_provider(monkeypatch, *, enum=True, fail=False):
     monkeypatch.setattr(llm, 'cached_json', cached)
     monkeypatch.setattr(llm, 'resolve_backend', lambda _: 'openai_compat')
     monkeypatch.setattr(llm, 'make_pair_checker', lambda _:None)
-    monkeypatch.setattr(llm, 'make_term_checker', lambda _:None)
     return calls
 
 
@@ -96,8 +95,9 @@ def test_hybrid_links_local_values_by_id_and_preserves_exact_source(tmp_path, mo
     rules = [claim for claim in run_pipeline([path], backend='rules')['claims']]
     assert any('12 кг' in c['value_raw'] for c in rules)
 
-    def cached(backend, kind, system, user, cache_key, version=None):
+    def cached(backend, kind, system, user, cache_key, version=None, *, expected_list=None):
         assert kind == 'catalog-link-values'
+        assert expected_list == 'links'
         candidates = json.loads(user.split('Кандидаты:\n', 1)[1])
         assert len(candidates) == 1 and candidates[0]['value'] == '0,42'
         assert '12 кг' not in user
@@ -116,26 +116,72 @@ def test_hybrid_links_local_values_by_id_and_preserves_exact_source(tmp_path, mo
     assert not claim['scope_known']
 
 
-@pytest.mark.parametrize('dataset', ['privacy-demo', 'RRJ-95'])
-def test_hybrid_does_not_send_demo_metadata_or_rrj_note_labels(dataset, monkeypatch):
+@pytest.mark.parametrize('dataset', ['privacy-demo', 'RRJ-95', 'synthetic', 'EASA-ATR72'])
+def test_hybrid_does_not_send_metadata_or_values_already_in_conditions(dataset, monkeypatch):
     root = Path(__file__).resolve().parents[1]
     if dataset == 'privacy-demo':
         paths = list_corpus(root / 'fixtures' / 'security')
-    else:
+    elif dataset == 'RRJ-95':
         paths = [path for path in list_corpus(root / 'data' / 'open')
                  if re.match(r'^OPEN-00[1-6]_rrj95_', path.name)]
+    else:
+        paths = list_corpus(root / 'data' / ('english/easa' if dataset == 'EASA-ATR72' else 'synthetic'))
     monkeypatch.delenv('LLM_ANALYSIS_STRATEGY', raising=False)
     monkeypatch.setattr(llm, 'resolve_backend', lambda requested: requested)
+    monkeypatch.setattr(llm, 'make_pair_checker', lambda _: None)
     monkeypatch.setattr(llm, 'cached_json', lambda *args, **kwargs: pytest.fail('Unexpected model request'))
 
     baseline = run_pipeline(paths, backend='rules', analysis_date='2026-12-05')
     result = run_pipeline(paths, backend='openai_compat', analysis_date='2026-12-05')
 
     assert result['run']['workflow']['candidate_count'] == 0
-    assert result['run']['workflow']['complete']
     assert result['conflicts'] == baseline['conflicts']
     if dataset == 'privacy-demo':
+        assert result['run']['workflow']['complete']
         assert result['run']['privacy']['counts'].get('EMAIL')
+    elif dataset == 'RRJ-95':
+        manual = result['run']['workflow']['manual_review']
+        assert not result['run']['workflow']['complete']
+        assert any(item.get('scope') == 'table' and item['doc_id'] == 'OPEN-002' for item in manual)
+    else:
+        assert result['run']['workflow']['complete']
+
+
+@pytest.mark.parametrize("repair_succeeds", [True, False])
+def test_link_stage_repairs_wrong_cached_and_live_responses(tmp_path, monkeypatch, repair_succeeds):
+    path = tmp_path / 'input.txt'
+    path.write_text('1.1 Масса изделия X: 12 кг.\n\n1.2 Коэффициент изделия X: 0,42.\n', encoding='utf-8')
+    cache = tmp_path / 'cache'
+    cache.mkdir()
+    stale = cache / 'primary.json'
+    stale.write_text('{"response":{}}', encoding='utf-8')
+    responses = iter(('{}', '{"links":[]}' if repair_succeeds else '{}'))
+    calls = []
+
+    def complete(backend, system, prompt):
+        calls.append(prompt)
+        return next(responses)
+
+    monkeypatch.delenv('LLM_ANALYSIS_STRATEGY', raising=False)
+    monkeypatch.setattr(llm, 'resolve_backend', lambda requested: requested)
+    monkeypatch.setattr(llm, 'CACHE_DIR', cache)
+    monkeypatch.setattr(llm, '_cache_path', lambda *args: stale)
+    monkeypatch.setattr(llm, 'complete', complete)
+    monkeypatch.setattr(llm, 'make_pair_checker', lambda _: None)
+
+    workflow = run_pipeline([path], backend='openai_compat')['run']['workflow']
+    assert workflow['complete'] == repair_succeeds
+    assert len(workflow['errors']) == (0 if repair_succeeds else 1)
+    assert workflow['candidate_count'] == 1
+    assert workflow['transport']['cache_hits'] == 0
+    assert len(calls) == 2
+    if repair_succeeds:
+        assert json.loads(stale.read_text('utf-8'))['response'] == {'links': []}
+        repeated = run_pipeline([path], backend='openai_compat')['run']['workflow']
+        assert repeated['complete'] and repeated['transport']['cache_hits'] == 1
+        assert len(calls) == 2
+    else:
+        assert json.loads(stale.read_text('utf-8'))['response'] == {}
 
 
 def test_quote_validation_and_duplicate_positions(tmp_path):

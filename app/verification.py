@@ -8,6 +8,7 @@ from .edits import PUBLIC_COPY_VERSION, apply_edits
 from .ingest import load_document
 from .pipeline import run_pipeline
 from .recheck_report import build_report
+from .table_review import TABLE_EDIT_ERROR, overlaps_table, schedule_tables
 from . import privacy
 
 
@@ -16,7 +17,8 @@ def digest(text):
 
 
 def signature(store, output):
-    docs = sorted((d['doc_id'], d['sha256']) for d in store.all('documents'))
+    documents = store.all('documents')
+    docs = sorted((d['doc_id'], d['sha256']) for d in documents)
     decisions = sorted((c['fingerprint'], c['status'], json.dumps(c.get('decision'), sort_keys=True, ensure_ascii=False))
                        for c in store.all('conflicts'))
     copies = []
@@ -31,7 +33,8 @@ def signature(store, output):
         copies.append({key: hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
                        for key, path in paths.items()})
     skipped = [item for item in run.get('workflow', {}).get('manual_review', []) if item.get('unreadable')]
-    payload = [7, docs, decisions, copies, run.get('backend'), run.get('analysis_date'), run.get('reference'), skipped,
+    version = 8 if any(schedule_tables(d['text']) for d in documents) else 7
+    payload = [version, docs, decisions, copies, run.get('backend'), run.get('analysis_date'), run.get('reference'), skipped,
                run.get('session_id')]
     return digest(json.dumps(payload, sort_keys=True, ensure_ascii=False))
 
@@ -59,6 +62,8 @@ def verify(store, output, backend=None, *, include_candidate=False):
         if doc['doc_id'] not in spans:
             texts[doc['doc_id']] = original
             continue
+        if any(overlaps_table(schedule_tables(original), span['start'], span['end']) for span in spans[doc['doc_id']]):
+            raise ValueError(TABLE_EDIT_ERROR)
         expected, applied = apply_edits(original, spans[doc['doc_id']])
         if any(e.get('skipped') for e in applied):
             # Identical sibling replacements are safe; conflicting overlaps are not.

@@ -68,12 +68,6 @@ EXTRACT_USER = """Документ (строки пронумерованы, н�
     "value_text": "РТО-17 ред. 1"}}
 ]}}"""
 
-TERM_SYSTEM = "Ты сравниваешь два определения одного технического термина. Ответ — только JSON."
-TERM_USER = """Определение A: «{a}»
-Определение B: «{b}»
-Противоречат ли они по смыслу (разные понятия или способы измерения)? JSON: {{"conflict":true|false,"reason":"коротко"}}"""
-
-
 PAIR_PROMPT_VERSION = "pair-v2"
 PAIR_SYSTEM = """Ты — инженер по технической документации в авиации. Даны два места из технических документов.
 Определи, противоречат ли они ПО СМЫСЛУ с учётом предметной области: частный случай может подпадать под общий
@@ -91,6 +85,10 @@ B — «{b_doc}», п. {b_clause} ({b_mod}):
 
 class LLMError(RuntimeError):
     pass
+
+
+class ResponseFormatError(LLMError):
+    """The provider responded, but its result did not match the requested format."""
 
 
 class ProviderUnavailable(LLMError):
@@ -307,7 +305,7 @@ def complete(backend: str, system: str, user: str, timeout: int = 600) -> str:
 
 
 def cached_json(backend: str, kind: str, system: str, user: str, cache_key: str,
-                version: str | None = None) -> tuple[dict, bool]:
+                version: str | None = None, *, expected_list: str | None = None) -> tuple[dict, bool]:
     stats = _request_stats.get()
     if stats is not None and stats["stopped"]:
         raise ProviderUnavailable("Запросы к ИИ остановлены после ошибки провайдера")
@@ -324,15 +322,38 @@ def cached_json(backend: str, kind: str, system: str, user: str, cache_key: str,
                            hashlib.sha256(g.key).hexdigest()], ensure_ascii=False)
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     path = _cache_path(backend, kind, identity, 'privacy-v3:' + (version or PROMPT_VERSION))
-    hit = path.exists()
+    def valid(data):
+        return expected_list is None or isinstance(data, dict) and isinstance(data.get(expected_list), list)
+
+    def checked_response(text):
+        try:
+            data = g.public(_parse_json(text))
+        except (ValueError, AttributeError) as exc:
+            if expected_list is None:
+                raise
+            raise ResponseFormatError("ИИ не вернул корректный JSON") from exc
+        if not valid(data):
+            raise ResponseFormatError(f"В ответе ИИ отсутствует список {expected_list}")
+        return data
+
+    try:
+        cached = json.loads(path.read_text("utf-8"))["response"]
+    except (FileNotFoundError, ValueError, KeyError, TypeError):
+        cached = None
+    hit = cached is not None and valid(cached)
     if hit:
         if stats is not None:
             stats["cache_hits"] += 1
-        data = g.public(json.loads(path.read_text("utf-8"))["response"])
+        data = g.public(cached)
     else:
         previous_requests = len(stats["requests"]) if stats is not None else 0
         try:
-            text = complete(backend, safe_system, safe_user)
+            try:
+                data = checked_response(complete(backend, safe_system, safe_user))
+            except ResponseFormatError:
+                empty = json.dumps({expected_list: []})
+                reminder = f"Верни JSON-объект с массивом {expected_list}. Пустой результат: {empty}.\n"
+                data = checked_response(complete(backend, safe_system, reminder + safe_user))
         except (ProviderUnavailable, privacy.PrivacyError) as exc:
             allow_smaller_fragment = kind == "catalog-discover" and getattr(exc, "status", None) == 504
             if stats is not None and not allow_smaller_fragment:
@@ -342,7 +363,6 @@ def cached_json(backend: str, kind: str, system: str, user: str, cache_key: str,
             if stats is not None:
                 for entry in stats["requests"][previous_requests:]:
                     entry["stage"] = kind
-        data = g.public(_parse_json(text))
         path.write_text(json.dumps({"backend":backend, "kind":kind, "prompt_version":version or PROMPT_VERSION,
                                     "pseudonymized":True, "response":data}, ensure_ascii=False, separators=(",", ":")), "utf-8")
     return g.restore_response(data, user), hit
@@ -355,20 +375,6 @@ def extract_with_llm(backend: str, doc) -> tuple[list[dict], dict]:
     data, hit = cached_json(backend, "extract", EXTRACT_SYSTEM, EXTRACT_USER.format(numbered=numbered), doc.sha256)
     claims = data.get("claims", []) if isinstance(data, dict) else []
     return claims, {"cache_hit": hit, "n_raw": len(claims)}
-
-
-def make_term_checker(backend: str):
-    if backend == "rules":
-        return None
-
-    def check(a: str, b: str):
-        try:
-            key = "\n".join(sorted([a, b]))
-            data, _ = cached_json(backend, "term", TERM_SYSTEM, TERM_USER.format(a=a, b=b), key, version="term-v2")
-            return bool(data.get("conflict")), str(data.get("reason", ""))[:300]
-        except Exception:  # noqa: BLE001 — вспомогательный сигнал не должен ломать анализ
-            return None
-    return check
 
 
 def make_pair_checker(backend: str):

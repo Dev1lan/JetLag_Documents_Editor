@@ -11,6 +11,7 @@ from .extract import Claim, find_values, _interval
 from . import units
 from .ingest import location_label
 from . import english
+from .table_review import overlaps_table, schedule_tables
 
 
 class IndicatorSpec(BaseModel):
@@ -59,11 +60,12 @@ _DIGIT = re.compile(r'\d')
 _TABLE = re.compile(r'[|\t]')
 _FIELD_VALUE = re.compile(r'[:=][ \t]*(?P<value>[+-]?\d+(?:[.,]\d+)?|[A-Za-zА-Яа-яЁё]+(?:[ -][A-Za-zА-Яа-яЁё]+){0,4})(?=[ \t]*(?:[.;!?](?:\s|$)|$))', re.M)
 _NON_REQUIREMENT_FIELDS = {"примечание", "примечания", "note", "notes", "справочно"}
+_METADATA_LINE = re.compile(r"(?im)^[ \t]*(?:foreign\s+ad(?:\(s\))?|страница\s+создана|наименование\s+работы)\s*:[^\n]*")
 _LINK_VALUES = """Определи, к какому техническому показателю относится каждое переданное значение.
 Бери объект и параметр только из указанного контекста. Для одинаковых показателей используй одинаковые названия.
 Игнорируй даты, номера документов, примеры и записи без требования. Не копируй значения и цитаты.
-Верни только {"links":[{"id":"V1","entity":"объект","attribute":"параметр"}]}.
-Если показатель определить нельзя, пропусти его ID. Кандидаты:\n"""
+Верни JSON-объект с обязательным полем links: {"links":[{"id":"V1","entity":"объект","attribute":"параметр"}]}.
+Если показатель определить нельзя, пропусти его ID. Если подходящих кандидатов нет, верни {"links":[]}. Кандидаты:\n"""
 
 
 def compact_json(value) -> str:
@@ -248,14 +250,25 @@ def occurrence(doc, spec, catalog_key, row, chunk_start, text):
 def _uncovered_values(docs, rule_claims):
     guard = privacy.guard()
     covered = defaultdict(list)
+    known_conditions = defaultdict(set)
     for claim in rule_claims:
         if claim.value_start >= 0 and claim.value_end > claim.value_start:
-            covered[claim.doc_id, claim.frag_id].append((claim.value_start, claim.value_end))
+            key = claim.doc_id, claim.frag_id
+            covered[key].append((claim.value_start, claim.value_end))
+            if claim.condition:
+                known_conditions[key].add(claim.condition)
     for doc in docs:
+        tables = schedule_tables(doc.text)
         for fr in doc.fragments:
             if fr.is_header:
                 continue
-            spans = covered[doc.doc_id, fr.frag_id]
+            key = doc.doc_id, fr.frag_id
+            spans = covered[key]
+            ignored = [m.span() for m in _METADATA_LINE.finditer(fr.text)]
+            for condition in known_conditions[key]:
+                matches = list(re.finditer(re.escape(condition), fr.text, re.I))
+                if len(matches) == 1:
+                    ignored.append(matches[0].span())
             values = [(v['bstart'], v['end'], 'numeric', v['unit_raw']) for v in find_values(fr.text)]
             for match in _FIELD_VALUE.finditer(fr.text):
                 line_start = fr.text.rfind('\n', 0, match.start()) + 1
@@ -271,6 +284,10 @@ def _uncovered_values(docs, rule_claims):
                 continue
             private = guard.spans(fr.text)
             for start, end, kind, unit in sorted(values):
+                if overlaps_table(tables, fr.start + start, fr.start + end):
+                    continue
+                if any(left <= start and end <= right for left, right in ignored):
+                    continue
                 if any(start < right and end > left for left, right, _ in private):
                     continue
                 if any(fr.start + start < right and fr.start + end > left for left, right in spans):
@@ -295,10 +312,8 @@ def run_uncovered(docs, rule_claims, backend):
             calls += 1
             try:
                 response, _ = llm.cached_json(backend, 'catalog-link-values', SYSTEM, prompt, prompt,
-                                              version='candidate-links-v1')
-                rows = response.get('links') if isinstance(response, dict) else None
-                if not isinstance(rows, list):
-                    raise ValueError('Ожидается список links')
+                                              version='candidate-links-v2', expected_list='links')
+                rows = response['links']
             except (llm.LLMError, privacy.PrivacyError, ValueError, OSError) as exc:
                 errors.append({'stage': 'link_values', 'error': str(exc)[:200]})
                 if isinstance(exc, (llm.ProviderUnavailable, privacy.PrivacyError)):

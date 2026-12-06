@@ -128,9 +128,15 @@ $("#runBtn").addEventListener("click", async () => {
   $("#runMsg").textContent = backend === "openai_compat" ? "Идёт анализ с ИИ…" : "Идёт анализ по правилам…";
   try {
     const r = await api("/api/analyze", { method: "POST", body: JSON.stringify({ corpus: $("#corpusSel").value, backend, analysis_date: $("#analysisDate").value, reference: $("#referenceFile").value.trim() ? {filename: $("#referenceFile").value.trim(), clause: $("#referenceClause").value.trim(), confirmed: $("#referenceConfirmed").checked} : null }) });
-    const errs = r.run.workflow?.errors || [];
-    const complete = r.run.workflow?.complete;
-    $("#runMsg").innerHTML = `<strong>${complete ? "Анализ завершён" : "Анализ неполный"}</strong><div>${r.run.n_docs} документов · ${r.run.n_indicators} показателей · ${r.run.n_conflicts} находок</div>` +
+    const workflow = r.run.workflow || {};
+    const errs = workflow.errors || [];
+    const complete = workflow.complete;
+    const manual = workflow.manual_review || [];
+    const tableReview = manual.filter(item => item.scope === "table");
+    const manualOnly = !complete && manual.length && !errs.length && !workflow.dropped
+      && !workflow.unreadable_files && !workflow.provider_stopped;
+    const heading = complete ? "Анализ завершён" : manualOnly ? "Автоматический анализ закончен. Нужна ручная сверка" : "Анализ неполный";
+    $("#runMsg").innerHTML = `<strong>${heading}</strong><div>${r.run.n_docs} документов · ${r.run.n_indicators} показателей · ${r.run.n_conflicts} находок</div>` +
       (r.run.workflow?.unreadable_files
         ? `<br><span class="bad-ic">Пропущено нечитаемых файлов: ${r.run.workflow.unreadable_files}. Результаты остальных файлов сохранены по правилам.</span>`
         : errs.length ? `<br><span class="bad-ic">Ошибки этапов ИИ: ${errs.length}. Результаты правил сохранены.</span>` : "");
@@ -148,6 +154,11 @@ $("#runBtn").addEventListener("click", async () => {
       }
     }
     const coverage = r.run.workflow?.coverage;
+    if (tableReview.length) {
+      $("#runMsg").innerHTML += `<details open><summary>Таблицы для ручной сверки</summary>
+        <ul>${tableReview.map(item => `<li>${esc(item.filename)} · ${esc(item.location)}</li>`).join("")}</ul>
+        <p>${esc(tableReview[0].reason)}</p></details>`;
+    }
     if (coverage?.needs_review) {
       $("#runMsg").innerHTML += `<details open><summary>Есть места для ручной сверки</summary>
         <p>Величины без подтверждённого показателя: ${coverage.unparsed_values.length}. Несопоставленные объекты: ${coverage.unmatched_objects.length}.</p>
@@ -160,7 +171,7 @@ $("#runBtn").addEventListener("click", async () => {
     }
     await loadStatus(); await loadDocs();
     state.currentInd = null; state.reviewDoc = null;
-    toast(complete ? "Анализ завершён" : "Анализ неполный. Проверьте результаты");
+    toast(heading);
   } catch (e) { $("#runMsg").textContent = "Ошибка: " + e.message; }
   btn.disabled = false;
 });
@@ -307,13 +318,13 @@ function confHtml(c) {
     const selected = d?.action === action && (action !== 'choose' || d.value === claim);
     return `aria-pressed="${selected}"${selected ? ` data-selected-action="${action}"` : ''}`;
   };
-  const canAccept = c.target_claim && c.proposed_value && c.status !== "info"
+  const canAccept = !c.edit_block_reason && c.target_claim && c.proposed_value && c.status !== "info"
     && (!state.reviewDoc || [c.claim_a_obj, c.claim_b_obj].some(x => x?.claim_id === c.target_claim && x.doc_id === state.reviewDoc));
   const llmNote = c.needs_confirmation ? `<div class="small llm-note">${c.source === 'semantic-rule' ? esc(c.confirmation_reason) : `Находка вспомогательной проверки пары LLM. Правила эти места не связали; цитаты сверены с текстом, приоритет выбран правилом. Перед принятием подтвердите, что противоречие есть. Довод модели: ${esc(c.llm_reason || "")}`}</div>` : "";
   const a = c.claim_a_obj, b = c.claim_b_obj;
   // «выбрать значение X» правит другое утверждение — недоступно, если другое — запись реестра или его нет
   const other = (x) => (x === a ? b : a);
-  const chooseBtns = c.status === "info" ? "" : [a, b].filter(x => x && other(x)
+  const chooseBtns = c.status === "info" || c.edit_block_reason ? "" : [a, b].filter(x => x && other(x)
     && !["registry", "reference-bank"].includes(other(x).source) && (!state.reviewDoc || other(x).doc_id === state.reviewDoc)).map(x =>
     `<button data-act="choose" data-claim="${esc(x.claim_id)}" ${actionAttrs("choose", x.claim_id)}>Выбрать значение ${esc(x.doc_id)}</button>`).join("");
   return `<div class="conf ${decided ? "decided" : ""}" id="c-${esc(c.conflict_id)}">
@@ -321,7 +332,7 @@ function confHtml(c) {
       <span class="muted">уверенность ${Math.round(c.confidence * 100)}%</span>${c.expert_required ? badge("st-expert", "требуется решение эксперта") : ""}${c.ocr_suspect ? " " + badge("st-open", "вероятно OCR / опечатка — сверить с оригиналом") : ""}${c.needs_confirmation ? " " + badge("llm-pair", c.source === 'semantic-rule' ? "Смысловое правило · подтвердить экспертом" : "LLM-пара · подтвердить экспертом") : ""}</div>
     ${(c.supporting_sources || []).map(s => `<details><summary>Документ-основание: ${esc(s.filename)}, ${esc(s.clause)}</summary><blockquote>${esc(s.quote)}</blockquote></details>`).join("")}
     ${(c.knowledge_sources || []).map(s => `<details><summary>Справочное основание: ${esc(s.file)}</summary><blockquote>${esc(s.quote)}</blockquote><p>${esc(s.source_url)} · получено ${esc(s.retrieved)}</p><p>${esc(s.limitation)}</p></details>`).join("")}
-    ${llmNote}<div class="sides">${sideHtml(a, c, "A")}${sideHtml(b, c, "B")}</div>
+    ${llmNote}${c.edit_block_reason ? `<p role="status">${esc(c.edit_block_reason)}</p>` : ""}<div class="sides">${sideHtml(a, c, "A")}${sideHtml(b, c, "B")}</div>
     <div class="why"><b>Правило:</b> ${esc(c.rule_label)} <span class="muted">(${esc(c.rule_applied)})</span> — ${esc(c.explanation)}
       ${c.note ? `<div class="muted small">${esc(c.note)}</div>` : ""}
       <div class="prop"><b>Предложение:</b> ${esc(c.proposal)}</div>
@@ -331,7 +342,7 @@ function confHtml(c) {
     ${c.status === "info" ? "" : `<div class="actions" data-cid="${esc(c.conflict_id)}">
       <button class="ok" data-act="accept" ${actionAttrs("accept")} ${canAccept ? "" : "disabled title='Нет автоматического предложения'"}>✓ ${c.needs_confirmation ? "Подтвердить и принять" : "Принять предложение"}</button>
       ${chooseBtns}
-      <button data-act="edit" ${actionAttrs("edit")}>✎ Изменить</button>
+      <button data-act="edit" ${actionAttrs("edit")} ${c.edit_block_reason ? "disabled" : ""}>✎ Изменить</button>
       <button data-act="reject" ${actionAttrs("reject")}>✕ Отклонить (не коллизия)</button>
       <button data-act="expert" ${actionAttrs("expert")}>→ Эксперту</button>
       ${decided || d?.action === "reopen" ? `<button data-act="reopen" ${actionAttrs("reopen")}>↺ Вернуть в работу</button>` : ""}
@@ -457,6 +468,7 @@ async function applyCopies(docId) {
   } catch (e) { toast("Ошибка: " + e.message, 5000); }
 }
 function copyLinks(copy, primary=false) {
+  if (copy.download_block_reason) return esc(copy.download_block_reason);
   if (!copy.downloadable && Object.hasOwn(copy, "downloadable")) return "Сформируйте публичную копию заново";
   const formats = Object.keys(copy.files || {});
   const chosen = formats.includes("pdf") ? "pdf" : formats.includes("txt") ? "txt" : formats[0];
@@ -619,10 +631,10 @@ async function loadDashboard() {
     kpi(d.rejected, "отклонено") + kpi(d.expert, "у эксперта") + kpi(d.open, "открыто") + kpi(d.compatible, "совместимо при разных условиях");
   const pct = Math.round(100 * d.progress);
   $("#progressPanel").innerHTML = `<button class="ui-help ui-review-help" type="button" aria-label="Справка о ходе ревью" aria-describedby="reviewHelpText">?</button>
-    <span id="reviewHelpText" hidden>Закрытой считается коллизия, по которой принято, изменено или отклонено предложение. «У эксперта» остаётся открытой. Информационные записи о смене редакции (${d.info}) не учитываются.</span>
+    <span id="reviewHelpText" hidden>Ход ревью показывает, по скольким карточкам приняли, изменили или отклонили предложение. Устранение проверяется отдельно по копиям. Информационные записи (${d.info}) в этот счёт не входят.</span>
     <div class="row-between ui-review-summary"><div class="verdict">
       <span class="ic" style="background:${d.review_complete ? "var(--good)" : "var(--critical)"}">${d.review_complete ? "✓" : "!"}</span>
-      Ревью завершено: ${d.review_complete ? "да" : "нет"}. ${esc(d.resolution_label)}</div><div class="muted">${d.closed} из ${d.conflicts_total} закрыто · ${pct}% · копий с правками: ${d.edits}</div></div>
+      Решения зафиксированы по ${d.closed} из ${d.conflicts_total} карточек. ${esc(d.resolution_label)}</div><div class="muted">Документов с применёнными правками: ${d.edits}${d.recheck_summary ? ` · подтверждено устранение: ${d.recheck_summary.fixed} · не проверено: ${d.recheck_summary.unchecked}` : ""}</div></div>
     <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div style="width:${pct}%"></div></div>
     ${(d.verification?.workflow?.manual_review || d.workflow?.manual_review || []).map(item =>
       `<div class="card"><b>Ручная проверка · ${esc(item.filename)} ${esc(item.location)}</b><p>${esc(item.reason)}</p>
@@ -862,9 +874,9 @@ async function loadChanges() {
     ${partial ? `<div class="partial-banner" role="alert"><span class="ic" aria-hidden="true">!</span><div><b>Сверка прошла частично</b>
       Не проверено: ${n("unchecked")} ${plural(n("unchecked"), "случай", "случая", "случаев")}. ${n("unchecked") === 1 ? "Он остаётся открытым" : "Они остаются открытыми"} — результат по ${n("unchecked") === 1 ? "нему" : "ним"} не засчитан.</div></div>` : ""}
     <div class="ch-summary">${sumCard("fixed", "устранено")}${sumCard("remaining", "осталось")}${sumCard("new", "появилось")}${partial ? sumCard("unchecked", "не проверено") : ""}</div>
-    ${block("fixed", "Устранено", rep.fixed || [], chFixedItem, "Ни одна коллизия не устранена.")}
-    ${block("remaining", "Осталось", rep.remaining || [], (it) => chOpenItem(it, "Продолжить работу", true), "Открытых находок нет.")}
-    ${block("new", "Появилось", rep.new || [], (it) => chOpenItem(it, "Открыть на ревью", false), "Повторная сверка новых коллизий не нашла.")}
+    ${block("fixed", "Устранено", rep.fixed || [], chFixedItem, "Устранение ни одной коллизии не подтверждено.")}
+    ${block("remaining", "Осталось", rep.remaining || [], (it) => chOpenItem(it, "Продолжить работу", true), partial ? "В проверенной части оставшихся коллизий не найдено." : "Открытых находок нет.")}
+    ${block("new", "Появилось", rep.new || [], (it) => chOpenItem(it, "Открыть на ревью", false), partial ? "В проверенной части новых коллизий не найдено." : "Повторная сверка новых коллизий не нашла.")}
     ${partial ? block("unchecked", "Не проверено", rep.unchecked || [], (it) => chOpenItem(it, "Открыть", false), "—") : ""}`;
   box.hidden = false;
   $$("#changes [data-open]").forEach((b) => {

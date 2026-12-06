@@ -19,6 +19,7 @@ from .extract import build_registry, extract_document
 from .extract import Claim
 from .ingest import Document, load_document, resolve_revisions
 from .links import apply_cancellations, find_links, norm_code
+from .table_review import TABLE_REVIEW_REASON, overlaps_table, schedule_tables
 
 SUPPORTED = {".txt", ".docx", ".pdf", ".xlsx", ".md"}
 ROOT = Path(__file__).resolve().parent.parent
@@ -122,6 +123,12 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
         for d in docs if not d.text.strip()
     ]
     filenames = {d.doc_id: d.filename for d in docs}
+    tables = {d.doc_id: schedule_tables(d.text) for d in docs}
+    for doc_id, spans in tables.items():
+        manual_review.extend({"doc_id": doc_id, "filename": filenames[doc_id], "location": location, "scope": "table",
+                              "reason": TABLE_REVIEW_REASON} for _, _, location in spans)
+    claims = [c for c in claims if c.kind != "numeric"
+              or not overlaps_table(tables[c.doc_id], c.value_start, c.value_end)]
     for claim in claims:
         if claim.kind == "numeric" and re.search(r"(?i)номинальн\w*\s+диаметр|условн\w*\s+проход|\bDN\s*\d|\bДу\s*\d", claim.quote):
             claim.scope_known = False
@@ -163,13 +170,12 @@ def run_pipeline(paths: list[Path], backend: str = "rules", analysis_date: str |
         c.claim_id = f"CLM-{n:04d}"
 
     if workflow_stats.get("provider_stopped"):
-        term_checker = pair_checker = None
+        pair_checker = None
     else:
-        term_checker = llm.make_term_checker(backend)
         pair_checker = pair_checker or llm.make_pair_checker(backend)
     transport = workflow_stats.get("transport")
     with llm.request_metrics(transport) if transport is not None else nullcontext():
-        res = analyze(claims, {d.doc_id: d for d in docs}, registry, term_checker, pair_checker,
+        res = analyze(claims, {d.doc_id: d for d in docs}, registry, pair_checker=pair_checker,
                       pair_workers=1 if backend == "openai_compat" else 4)
     if transport and transport["stopped"] and not workflow_stats["provider_stopped"]:
         workflow_stats["provider_stopped"] = True

@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 
 from . import nlp
 from .extract import META_RE, MODALITY_LABEL, YESNO_MOD, YESNO_RE, Claim, _modality_match, detect_modality
+from .table_review import overlaps_table, schedule_tables
 
 MAX_PAIRS = int(os.environ.get("LLM_PAIR_MAX", "30"))   # не больше стольких вызовов LLM на корпус
 PER_STATEMENT = 3                                         # не больше стольких пар на одно требование
@@ -81,8 +82,9 @@ def statements(docs: dict, claims: list[Claim]) -> list[Statement]:
     for d in docs.values():
         if not d.in_force:
             continue
+        tables = schedule_tables(d.text)
         for fr in d.fragments:
-            if fr.is_header:
+            if fr.is_header or overlaps_table(tables, fr.start, fr.end):
                 continue
             s = fr.text
             mine = by_frag.get(fr.frag_id, [])
