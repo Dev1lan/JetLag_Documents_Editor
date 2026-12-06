@@ -105,7 +105,13 @@ const out=path.resolve(process.env.DEMO_OUTPUT||'workspace/review-tree-browser-r
   await page.click('#themeToggle');await tab('collisions');await page.locator(`#rankList [data-ind="${indicator}"]`).click();await selected('accept');
   await page.waitForLoadState('networkidle');
   await page.screenshot({path:path.join(out,'accepted-light.png'),fullPage:true});
-  await page.setViewportSize({width:390,height:844});await tab('catalog');
+  await page.setViewportSize({width:390,height:844});
+  const [catalog] = await Promise.all([
+    page.waitForResponse(r=>new URL(r.url()).pathname==='/api/ontology'&&r.request().method()==='GET'),
+    tab('catalog'),
+  ]);
+  assert.ok(catalog.ok());
+  await page.locator('.ontology-branch-select').waitFor({state:'attached'});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.equal(await page.locator('.ontology-branch-select').count(),1);
   await page.screenshot({path:path.join(out,'tree-mobile.png'),fullPage:true});
