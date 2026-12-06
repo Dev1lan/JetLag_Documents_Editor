@@ -1,0 +1,30 @@
+{
+  "passed": true,
+  "actions": [
+    "accept",
+    "choose",
+    "edit",
+    "reject",
+    "expert",
+    "reopen"
+  ],
+  "reload_persistence": true,
+  "cancel_preserves_decision": true,
+  "tree_all_button_count": 1,
+  "source_and_review_back": true,
+  "search_selection_expansion_restored": true,
+  "new_analysis_clears_old_return": true,
+  "long_labels_truncated_with_full_title": true,
+  "report_summary": {
+    "fixed": 4,
+    "remaining": 0,
+    "new": 0,
+    "unchecked": 0
+  },
+  "mobile_width": 390,
+  "themes": [
+    "dark",
+    "light"
+  ],
+  "page_errors": []
+}

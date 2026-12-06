@@ -1,0 +1,64 @@
+{
+  "code_commit": "23b7f0ab70c57545647e2240034d17f9b6c70636",
+  "branch": "feature/unified-frontend",
+  "source_ancestors": [
+    "ff61247",
+    "d544b84",
+    "cfe7625",
+    "5faf594",
+    "7d364a1",
+    "28bda86"
+  ],
+  "handoff_archive_sha256": "9dc865fbf16aa054f8a7e989e6586184c161b63ed925f116a9309bb9dd682615",
+  "pytest_passed": 434,
+  "backend_unchanged_from": "28bda86",
+  "original_test_files_unchanged": true,
+  "browser": {
+    "frontend": {
+      "passed": true,
+      "theme_keyboard_persistence": true,
+      "help_hover_focus_escape_touch": true,
+      "rank_status_layout": true,
+      "logo_preserves_decisions_and_drafts": true,
+      "ontology_retained": true,
+      "coverage_warning_retained": true,
+      "hero": true,
+      "mobile_width": 390,
+      "page_errors": []
+    },
+    "ontology": {
+      "passed": true,
+      "concepts": 8,
+      "source_navigation": true,
+      "manual_save_reload_reset": true,
+      "alias_search": true,
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "mobile_width": 390,
+      "page_errors": []
+    },
+    "review_copy_recheck": {
+      "passed": true,
+      "themes": [
+        "light",
+        "dark",
+        "system"
+      ],
+      "demo": "five TXT → decisions → copies → reload → download → recheck",
+      "rrj_quality": true,
+      "page_errors": []
+    }
+  },
+  "hero_included": true,
+  "handoff_assets_byte_identical": true,
+  "published_to_github": false,
+  "reproduce": [
+    "python -m pytest -q",
+    "python scripts/check_integration.py",
+    "node scripts/frontend_browser.cjs",
+    "node scripts/ontology_browser.cjs",
+    "node scripts/defense_browser.cjs"
+  ]
+}

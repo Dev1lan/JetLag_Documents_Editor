@@ -1,0 +1,89 @@
+{
+  "base_commit": "7874d03041408da6bb5f57348850cfb20ff6cde9",
+  "archive_name": "JetLag_Documents_Editor-develop-2 (1).zip",
+  "archive_sha256": "68951dac254930dd100f5d5f2675543c7b3322883514938c564c2f5861a2248a",
+  "archive_baseline_files_verified": 372,
+  "code_commit": "1cb102990b2cc8d9c2aa1930faa4ed5f7d0dbe9c",
+  "branch": "fix/review-tree-recheck",
+  "pytest_passed": 448,
+  "new_backend_regressions": 3,
+  "baseline_regressions_failed_before_fix": 2,
+  "original_tests_unchanged": true,
+  "browser": {
+    "review_tree_recheck": {
+      "passed": true,
+      "actions": [
+        "accept",
+        "choose",
+        "edit",
+        "reject",
+        "expert",
+        "reopen"
+      ],
+      "reload_persistence": true,
+      "cancel_preserves_decision": true,
+      "tree_all_button_count": 1,
+      "source_and_review_back": true,
+      "search_selection_expansion_restored": true,
+      "new_analysis_clears_old_return": true,
+      "long_labels_truncated_with_full_title": true,
+      "report_summary": {
+        "fixed": 4,
+        "remaining": 0,
+        "new": 0,
+        "unchecked": 0
+      },
+      "mobile_width": 390,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "page_errors": []
+    },
+    "frontend": {
+      "passed": true,
+      "theme_keyboard_persistence": true,
+      "help_hover_focus_escape_touch": true,
+      "rank_status_layout": true,
+      "logo_preserves_decisions_and_drafts": true,
+      "ontology_retained": true,
+      "coverage_warning_retained": true,
+      "hero": true,
+      "mobile_width": 390,
+      "page_errors": []
+    },
+    "ontology": {
+      "passed": true,
+      "concepts": 8,
+      "source_navigation": true,
+      "manual_save_reload_reset": true,
+      "alias_search": true,
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "mobile_width": 390,
+      "page_errors": []
+    },
+    "copy_and_recheck": {
+      "passed": true,
+      "themes": [
+        "light",
+        "dark",
+        "system"
+      ],
+      "demo": "five TXT → decisions → copies → reload → download → recheck",
+      "rrj_quality": true,
+      "page_errors": []
+    }
+  },
+  "recheck_regression_after": {
+    "fixed": 4,
+    "remaining": 0,
+    "new": 0,
+    "unchecked": 0
+  },
+  "unknown_translation_still_requires_manual_review": true,
+  "coverage_change": "Explicitly different systems named by entities distinguish reused equipment codes. No blanket suppression of manual-review diagnostics.",
+  "published_to_github": false
+}

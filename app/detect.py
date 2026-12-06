@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+from functools import lru_cache
+
 import itertools
 import math
 import re
@@ -69,9 +71,40 @@ def _attr_canon(c: Claim) -> str:
     return c.key_attr
 
 
+def _ontology_identity(c: Claim):
+    if c.kind not in ("numeric", "enum") or not c.ontology_object or not c.key_ids:
+        return None
+    return (c.kind, _attr_canon(c), c.ontology_object, c.key_ids, tuple(sorted(c.quals)), c.forbid)
+
+
+def _ontology_equivalent(a: Claim, b: Claim) -> bool:
+    identity = _ontology_identity(a)
+    if identity is None or identity != _ontology_identity(b):
+        return False
+    from .ontology import OBJECTS
+    from .english import comparison_entity
+    # A class and code may bridge "shock absorber / амортизатор", but never erase
+    # extra object roles such as inlet/outlet, left/right, backup/main.
+    class_words = set()
+    for term in OBJECTS[a.ontology_object][1]:
+        class_words.update(nlp.content_lemmas(term))
+    def residual(claim):
+        keys = comparison_entity(claim) - class_words - set(claim.quals)
+        return {key for key in keys if re.sub(r"[^\w]", "", key.casefold()) != claim.key_ids}
+    return residual(a) == residual(b)
+
+
 def _same_indicator(a: Claim, b: Claim) -> bool:
     if a.kind != b.kind:
         return False
+    if a.kind in ("numeric", "enum", "modality") and a.ontology_system and b.ontology_system and a.ontology_system != b.ontology_system:
+        return False
+    if a.kind in ("numeric", "enum", "modality") and a.ontology_object and b.ontology_object and a.ontology_object != b.ontology_object:
+        return False
+    if a.kind in ("numeric", "enum", "modality") and a.key_ids and b.key_ids and a.key_ids != b.key_ids:
+        return False
+    if _ontology_identity(a) is not None and _ontology_identity(a) == _ontology_identity(b):
+        return _ontology_equivalent(a, b)
     if a.catalog_key and b.catalog_key:
         return a.catalog_key == b.catalog_key
     if a.kind == "reference":
@@ -80,10 +113,14 @@ def _same_indicator(a: Claim, b: Claim) -> bool:
         ta, tb = set(a.key_entity), set(b.key_entity)
         small, big = (ta, tb) if len(ta) <= len(tb) else (tb, ta)
         # «время защитного действия (переносного) дымозащитного капюшона» — одно лишнее уточняющее слово
-        return ta == tb or (len(small) >= 3 and small <= big and len(big - small) <= 1)
-    if _attr_canon(a) != _attr_canon(b):
+        return ta == tb or (len(small) >= 3 and small <= big and len(big - small) <= 1
+                           and all(nlp.morph().parse(word)[0].tag.POS in ("ADJF", "PRTF") for word in big - small))
+    from .english import is_english, comparison_attribute, comparison_entity
+    bilingual = is_english(a.quote) or is_english(b.quote)
+    attr_a,attr_b = (comparison_attribute(a),comparison_attribute(b)) if bilingual else (_attr_canon(a),_attr_canon(b))
+    if attr_a != attr_b:
         return False
-    ea, eb = set(a.key_entity), set(b.key_entity)
+    ea, eb = (comparison_entity(a),comparison_entity(b)) if bilingual else (set(a.key_entity),set(b.key_entity))
     if a.key_ids and b.key_ids and a.key_ids != b.key_ids:
         return False   # разные обозначения изделий (подшипник 6-3056204 и 6-3056204У — разные объекты)
     if not ea or not eb:
@@ -95,7 +132,12 @@ def _same_indicator(a: Claim, b: Claim) -> bool:
     if a.doc_id == b.doc_id and a.kind == "numeric":
         # внутри документа — только при явном параметре, разных фрагментах и совпадении объекта
         # (допускается одно лишнее слово: «циклов торможения при испытаниях» / «циклов торможения»)
-        if not (a.attr_known and b.attr_known) or a.frag_id == b.frag_id or a.multi or b.multi:
+        # A named bilingual counterpart can corroborate a dimension-derived attribute only
+        # when the object code AND canonical object agree. Internal findings still require an expert.
+        named = a.attr_known and b.attr_known
+        if bilingual and a.key_ids and a.key_ids == b.key_ids and ea == eb:
+            named = named or a.attr_known or b.attr_known
+        if not named or a.frag_id == b.frag_id or a.multi or b.multi:
             return False
         if ea == eb:
             return len(ea) >= 1
@@ -105,6 +147,11 @@ def _same_indicator(a: Claim, b: Claim) -> bool:
         return True
     small, big = (ea, eb) if len(ea) <= len(eb) else (eb, ea)
     if a.kind == "modality":
+        # Буксировка с включённым стояночным тормозом — частный случай
+        # буксировки с заторможенными колёсами. Синоним относится только
+        # к состоянию торможения, а не к произвольным операциям с тормозами.
+        if _braked_towing(a) and _braked_towing(b):
+            return True
         return modality_similar(a, b)
     if small <= big and len(small) >= 2:
         return True
@@ -166,15 +213,21 @@ def build_catalog(claims: list[Claim], docs: dict) -> list[dict]:
             i = parent[i]
         return i
 
+    root_systems = [{c.ontology_system} if c.kind in ("numeric", "enum", "modality") and c.ontology_system else set() for c in claims]
+    root_objects = [{c.ontology_object} if c.kind in ("numeric", "enum", "modality") and c.ontology_object else set() for c in claims]
     root_keys = [{c.catalog_key} if c.catalog_key else set() for c in claims]
     for i, j in itertools.combinations(range(len(claims)), 2):
         if _same_indicator(claims[i], claims[j]):
             a, b = find(i), find(j)
             keys = root_keys[a] | root_keys[b]
-            if len(keys) > 1:
+            if len(root_systems[a] | root_systems[b]) > 1 or len(root_objects[a] | root_objects[b]) > 1:
+                continue
+            if len(keys) > 1 and not _ontology_equivalent(claims[i], claims[j]):
                 continue  # a rule-only bridge must not merge different catalog indicators
             parent[a] = b
             root_keys[b] = keys
+            root_systems[b] |= root_systems[a]
+            root_objects[b] |= root_objects[a]
     groups: dict[int, list[Claim]] = defaultdict(list)
     for i, c in enumerate(claims):
         groups[find(i)].append(c)
@@ -218,6 +271,11 @@ def condition_relation(a: Claim, b: Claim) -> str:
     """same | specific (одно общее, другое частное) | different"""
     if a.modification and b.modification and a.modification != b.modification:
         return "different"
+    from .english import is_english, condition_phases
+    if is_english(a.quote) or is_english(b.quote):
+        pa,pb = condition_phases(a),condition_phases(b)
+        if any(pa[event] != pb[event] for event in pa.keys() & pb.keys()):
+            return "different"
     ka, kb = set(a.condition_key), set(b.condition_key)
     if not ka and not kb:
         return "same"
@@ -277,8 +335,46 @@ def _close(x: float, y: float) -> bool:
     return units.same_value(x, y)
 
 
+def _rounded_conversion(a: Claim, b: Claim) -> bool:
+    if getattr(a, "value_num", None) is None or getattr(b, "value_num", None) is None:
+        return False
+    if units.same_value(a.value_num, b.value_num):
+        return False
+    for source, other in ((a, b), (b, a)):
+        # Только явно десятичная запись, а не догадка о точности целого числа.
+        text = source.value_raw
+        m = re.search(r"(?<!\d)(\d+[.,](\d+))(?!\d)", text)
+        if not m:
+            continue
+        unit, _ = units.match_unit(source.unit_raw)
+        if unit is None or source.num_raw is None:
+            continue
+        half = 0.5 * 10 ** -len(m.group(2))
+        low, high = sorted((units.to_base(source.num_raw - half, unit), units.to_base(source.num_raw + half, unit)))
+        if low < other.value_num < high:
+            return True
+    return False
+
+
 def compare_numeric(a: Claim, b: Claim) -> tuple[str, str]:
     """Сравнить два числовых утверждения. → (verdict, note); verdict ∈ equal | compatible | conflict."""
+    # Явное округление при записи в других единицах не является техническим допуском.
+    # Сравниваем с половиной последнего десятичного разряда исходной записи.
+    if a.bound == b.bound == "eq" and a.unit_key != b.unit_key and _rounded_conversion(a, b):
+        return "compatible", ("значения совместимы с точностью десятичной записи после перевода единиц; "
+                              "это округлённый эквивалент, а не точное равенство и не технический допуск")
+    # Строгие границы сравниваются без допуска.
+    if any(getattr(c, k, False) for c in (a,b) for k in ('lo_open','hi_open')):
+        lo,hi=max(a.lo,b.lo),min(a.hi,b.hi)
+        low_open=(a.lo == lo and a.lo_open) or (b.lo == lo and b.lo_open)
+        high_open=(a.hi == hi and a.hi_open) or (b.hi == hi and b.hi_open)
+        if lo > hi or (lo == hi and (low_open or high_open)):
+            return "conflict", "строгая граница исключает значение другого документа"
+        if a.lo == b.lo and a.hi == b.hi and a.lo_open == b.lo_open and a.hi_open == b.hi_open:
+            return "equal", "ограничения совпадают"
+        if a.bound == b.bound:
+            return "conflict", "границы ограничений различаются"
+        return "compatible", "значение укладывается в ограничение другого документа"
     if a.bound == b.bound or {a.bound, b.bound} <= {"eq"}:
         if _close(a.lo, b.lo) and _close(a.hi, b.hi):
             conv = " (совпадает после приведения единиц)" if a.unit_key != b.unit_key else ""
@@ -314,7 +410,7 @@ def _ctype(a: Claim, b: Claim) -> str:
         return "revision"
     num_a = a.num_raw if a.num_raw is not None else units.parse_number(a.value_raw and _num_text(a) or "0")
     num_b = b.num_raw if b.num_raw is not None else units.parse_number(b.value_raw and _num_text(b) or "0")
-    term = _is_term(a) and _is_term(b)
+    term = (_is_term(a) or _is_term(b)) and a.dim in TIME_DIMS and b.dim in TIME_DIMS
     if a.unit_key != b.unit_key and (not term or abs(num_a - num_b) < 1e-9):
         return "unit"
     if term:
@@ -331,7 +427,8 @@ def _is_term(c: Claim) -> bool:
     измеряемая величина, а счёт циклов / посадок — количество, а не время: оба сравниваются как числовые."""
     if c.dim == "calendar":
         return True
-    return c.dim in ("duration", "flight_hours") and c.key_attr in TERM_ATTRS
+    return c.dim in ("duration", "flight_hours") and (c.key_attr in TERM_ATTRS or c.wait or bool(
+        re.search(r"не\s+(?:ранее|позднее)\s+(?:чем\s+)?через", c.quote, re.I)))
 
 
 def _num_text(c: Claim) -> str:
@@ -340,8 +437,8 @@ def _num_text(c: Claim) -> str:
     return m.group(0).strip() if m else "0"
 
 
-def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, pair_checker=None, pair_workers=4) -> dict:
-    """Построить каталог и все коллизии. term_checker(a_def, b_def) -> (bool conflict, str note) | None;
+def analyze(claims: list[Claim], docs: dict, registry: dict, pair_checker=None, pair_workers=4) -> dict:
+    """Построить каталог и все коллизии.
     pair_checker(payload) -> dict — вспомогательная проверка пар LLM (app/pairs.py), None — этап выключен."""
     indicators = build_catalog(claims, docs)
     by_id = {c.claim_id: c for c in claims}
@@ -440,14 +537,24 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
                 continue
             if a.kind == "numeric" and COMPARE_DIM.get(a.dim, a.dim) != COMPARE_DIM.get(b.dim, b.dim):
                 compatibles.append(_mk_note(a, b, ind, f"Разные основания показателя ({units.DIM_LABEL.get(a.dim)} / {units.DIM_LABEL.get(b.dim)}) — "
-                                                       f"сравнение невозможно без правила «что наступит раньше»"))
+                                                       f"сравнение невозможно без правила «что наступит раньше»", "different_basis"))
                 continue
             if not a.scope_known or not b.scope_known:
                 conflicts.append(_mk_conflict(a, b, _ctype(a, b), ind["group"], docs,
                     "expert_required", None, "Область применения не установлена; требуется проверка эксперта."))
                 continue
             rel = condition_relation(a, b)
-            verdict, note = _compare(a, b, term_checker)
+            verdict, note = _compare(a, b)
+            if verdict == "conflict" and a.kind == "modality" and _braked_towing(a) and _braked_towing(b):
+                if rel == "different":
+                    compatibles.append(_mk_note(a, b, ind, "Разные условия буксировки: "
+                                                f"«{a.condition}» / «{b.condition}».", "specific_scope"))
+                else:
+                    conflicts.append(_mk_conflict(a, b, "modality", group, docs, "expert_required", None,
+                        "Уточните, совпадают ли состояние торможения и остальные условия буксировки. "
+                        "Приоритет документа не подтверждает применимость запрета к этой операции.",
+                        modality_pair=(a.modality, b.modality)))
+                continue
             if verdict == "conflict" and a.kind == "numeric" and _nested_stricter(a, b, docs):
                 verdict, note = "compatible", "диапазон документа нижнего уровня целиком внутри диапазона документа верхнего уровня (более строгий допуск)"
             if verdict == "conflict" and a.kind == "numeric" and rel == "same" and a.doc_id != b.doc_id \
@@ -460,7 +567,8 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
                 if a.doc_id != b.doc_id:
                     support[a.claim_id].add(b.doc_id)
                     support[b.claim_id].add(a.doc_id)
-                (consistent if verdict == "equal" else compatibles).append(_mk_note(a, b, ind, note))
+                rule = "equal_values" if verdict == "equal" else "compatible_limits" if a.kind == "numeric" else "compatible_modalities"
+                (consistent if verdict == "equal" else compatibles).append(_mk_note(a, b, ind, note, rule))
                 continue
             if rel != "same" and a.kind == "modality" and _relaxes_higher(a, b, docs) and (
                     rel == "specific" or _cond_covered(a, b)):
@@ -550,7 +658,11 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
                 evidence.extend(peer.claim_id for peer in authority_dispute)
                 conflicts[-1]["supporting_claims"] = sorted(set(conflicts[-1].get("supporting_claims", []) + evidence))
 
-    pair_claims, pair_log = _citation_stage(docs, registry, indicators, conflicts, len(claims)), []
+    _arithmetic_stage(claims, docs, indicators, conflicts, consistent)
+    pair_claims = _semantic_stage(claims, docs, indicators, conflicts, compatibles, consistent)
+    pair_claims += _exception_stage(claims + pair_claims, docs, indicators, compatibles)
+    pair_claims += _citation_stage(docs, registry, indicators, conflicts, len(claims) + len(pair_claims))
+    pair_log = []
     if pair_checker is not None:
         more, pair_log = _pair_stage(claims + pair_claims, docs, indicators, conflicts, compatibles + consistent, pair_checker, pair_workers)
         pair_claims += more
@@ -566,6 +678,144 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
         ind.pop("_members", None)
     return {"indicators": indicators, "conflicts": sev_sort, "compatible": compatibles, "consistent": consistent,
             "registry_claims": registry_claims, "pair_claims": pair_claims, "pair_checks": pair_log}
+
+
+def _semantic_stage(claims, docs, indicators, conflicts, compatible, consistent):
+    """Directed inclusions generate review cards, without globally merging objects."""
+    from .semantic_rules import relation
+    by_ind = {i["indicator_id"]: i for i in indicators}
+    known = {frozenset((c["claim_a"], c.get("claim_b"))) for c in conflicts}
+    added, headers = [], {}
+    modalities = [c for c in claims if c.kind == "modality" and c.in_force]
+    for a, b in itertools.permutations(modalities, 2):
+        if a.doc_id == b.doc_id:
+            continue
+        key = frozenset((a.claim_id, b.claim_id))
+        if key in known:
+            continue
+        evidence = relation(a, b, docs)
+        if not evidence or _delegated(b, a, docs):
+            continue
+        rule, winner, explanation = pair_rule(a, b, docs)
+        cf = _mk_conflict(a, b, "modality", "Модальность требований", docs, rule, winner,
+            evidence["reason"] + " " + explanation, modality_pair=(a.modality, b.modality))
+        cf.update(source="semantic-rule", semantic_rule_id=evidence["id"], needs_confirmation=True,
+                  confirmation_reason="Смысловое сопоставление по правилам: подтвердить применимость экспертом.",
+                  expert_required=True, proposed_value=None, target_claim=None,
+                  knowledge_sources=evidence["sources"], confidence=min(cf["confidence"], 0.75))
+        cf["proposal"] = ("Подтвердите связь операций, область применения и справочную классификацию, "
+                          "затем согласуйте формулировку требования. Автоматическая замена всей процедуры не предлагается.")
+        header = evidence.get("header")
+        if header:
+            hkey = (b.doc_id, header["start"], header["end"])
+            if hkey not in headers:
+                start, end = header["start"], header["end"]
+                hc = Claim(claim_id=f"CLM-{len(claims) + len(added) + 1:04d}",
+                    doc_id=b.doc_id, frag_id=f"{b.frag_id}-HEADER", kind="reference",
+                    location=f"Заголовок таблицы перед {b.location}", clause=b.clause,
+                    line_no=docs[b.doc_id].text[:start].count("\n") + 1,
+                    quote=header["quote"], quote_start=start, quote_end=end, context=b.context,
+                    attribute="заголовок столбца", entity=header["operation"], key_attr="заголовок",
+                    value_raw=header["quote"], value_start=start, value_end=end,
+                    value_type="text", dim="reference", source="rules-table-header", indicator_id=a.indicator_id)
+                headers[hkey] = hc
+                added.append(hc)
+            cf["supporting_claims"] = [headers[hkey].claim_id]
+        ind = by_ind[a.indicator_id]
+        for side in (a, b):
+            if side.claim_id not in ind["claims"]:
+                ind["claims"].append(side.claim_id)
+            ind["docs"] = sorted(set(ind["docs"]) | {side.doc_id})
+        conflicts.append(cf)
+        known.add(key)
+        for notes in (compatible, consistent):
+            notes[:] = [n for n in notes if frozenset((n["claim_a"], n.get("claim_b"))) != key]
+    return added
+
+
+def _arithmetic_stage(claims, docs, indicators, conflicts, consistent):
+    """Проверка явно указанной суммы левого и правого одинаковых элементов.
+
+    Число элементов не угадывается по предметной области. Расчёт остаётся
+    в объяснении, обе цитаты и значения сохраняются дословно; правку решает эксперт.
+    """
+    by_ind = {i["indicator_id"]: i for i in indicators}
+    for total in claims:
+        if total.kind != "numeric" or not total.in_force or total.bound != "eq":
+            continue
+        if not (re.search(r"суммарн", total.entity, re.I) and
+                re.search(r"лев\w*\s*\+\s*прав\w*", total.quote, re.I)):
+            continue
+        for each in claims:
+            if (each.doc_id != total.doc_id or each.kind != "numeric" or not each.in_force
+                    or each.bound != "eq" or each.dim != total.dim or each.key_attr != total.key_attr
+                    or not re.search(r"каждого", each.entity, re.I)):
+                continue
+            drop = {"каждый", "полный", "суммарный", "левый", "правый"}
+            if set(each.key_entity) - drop != set(total.key_entity) - drop:
+                continue
+            if each.modification != total.modification or condition_relation(each, total) != "same":
+                continue
+            ind = by_ind[total.indicator_id]
+            calc = f"2 × {each.value_raw} = {units.fmt(2 * each.value_num)} {units.BASE.get(each.dim, '')}"
+            if units.same_value(2 * each.value_num, total.value_num):
+                consistent.append(_mk_note(each, total, ind, "Явная сумма левого и правого элементов совпадает: " + calc, "arithmetic_sum"))
+            else:
+                cf = _mk_conflict(each, total, "internal", ind["group"], docs,
+                    "expert_required", None,
+                    f"Указаны левый и правый элементы и значение каждого. {calc}, но суммарно записано {total.value_raw}. "
+                    "Уточните, ошибочно ли значение каждого элемента или сумма; совпадение с таблицей не выбирает правку.")
+                cf["indicator_id"] = total.indicator_id
+                conflicts.append(cf)
+
+
+def _exception_stage(claims, docs, indicators, compatible):
+    """Явная ссылка на пункт, разрешающий исключение: показать обе цитаты.
+
+    Это свидетельство основания частного требования, а не автоматическая
+    проверка всех технических условий применимости исключения.
+    """
+    from .extract import _code_key
+    from .ingest import location_label
+    by_ind = {i["indicator_id"]: i for i in indicators}
+    added, seen = [], set()
+    for ref in claims:
+        if not ref.in_force:
+            continue
+        link = re.search(r"на\s+основании\s+п\.\s*(\d+(?:\.\d+)*)", ref.quote, re.I)
+        if not link:
+            continue
+        for doc in docs.values():
+            if not doc.in_force or doc.doc_id == ref.doc_id or not doc.doc_code:
+                continue
+            parts = re.findall(r"[A-Za-zА-Яа-яЁё]+|\d+", doc.doc_code)
+            code_rx = r"(?<!\w)" + r"[\s\-–.]*".join(map(re.escape, parts)) + r"(?!\w)"
+            if _code_key(doc.doc_code) not in ref.key_entity and not re.search(code_rx, ref.quote, re.I):
+                continue
+            for fr in doc.fragments:
+                if fr.is_header or fr.clause != link.group(1):
+                    continue
+                if not re.search(r"допускается|не\s+применяется|по\s+согласованию|исключени\w*.*устанавлива", fr.paragraph, re.I):
+                    continue
+                identity = (ref.doc_id, ref.frag_id, doc.doc_id, fr.clause)
+                if identity in seen:
+                    continue
+                seen.add(identity)
+                grant = next((c for c in claims if c.doc_id == doc.doc_id and c.frag_id == fr.frag_id), None)
+                if grant is None:
+                    grant = Claim(claim_id=f"CLM-{len(claims) + len(added) + 1:04d}", doc_id=doc.doc_id,
+                        frag_id=fr.frag_id, kind="reference", location=location_label(fr), clause=fr.clause,
+                        line_no=fr.line_no, quote=fr.text, quote_start=fr.start, quote_end=fr.end,
+                        context=fr.paragraph, attribute="основание исключения", entity=doc.doc_code,
+                        value_raw=fr.text, value_start=fr.start, value_end=fr.end,
+                        indicator_id=ref.indicator_id, value_type="text", dim="reference")
+                    added.append(grant)
+                compatible.append(_mk_note(ref, grant, by_ind[ref.indicator_id],
+                    "Установлено основание частного требования: явная ссылка на пункт, допускающий исключение. "
+                    "Оно действует только при выполнении условий этого пункта; проверить их должен эксперт. "
+                    f"{doc.doc_id}, {grant.location}: «{grant.quote}»", "specific_scope"))
+                break
+    return added
 
 
 def _citation_stage(docs: dict, registry: dict, indicators: list[dict], conflicts: list[dict], n_claims: int) -> list[Claim]:
@@ -663,6 +913,9 @@ def _within(x: Claim, y: Claim) -> bool:
     yl, yh = _allowed(y)
     ok_lo = yl == float("-inf") or (xl != float("-inf") and (xl >= yl or _close(xl, yl)))
     ok_hi = yh == float("inf") or (xh != float("inf") and (xh <= yh or _close(xh, yh)))
+    if any(getattr(c,k,False) for c in (x,y) for k in ('lo_open','hi_open')):
+        ok_lo = xl > yl or (xl == yl and (not y.lo_open or x.lo_open))
+        ok_hi = xh < yh or (xh == yh and (not y.hi_open or x.hi_open))
     return ok_lo and ok_hi
 
 
@@ -757,6 +1010,7 @@ def _cond_covered(a: Claim, b: Claim) -> bool:
     return len(cs & rs) / len(cs) >= 0.6
 
 
+@lru_cache(maxsize=50000)
 def _is_state(lemma: str) -> bool:
     p = nlp.morph().parse(lemma)[0]
     return p.tag.POS in ("ADJF", "PRTF") and lemma not in _ABBR_LEMMAS
@@ -765,7 +1019,34 @@ def _is_state(lemma: str) -> bool:
 _ABBR_LEMMAS = {nlp.lemma(w) for v in nlp.ABBR.values() for w in v.split()}
 
 
-def _compare(a: Claim, b: Claim, term_checker) -> tuple[str, str]:
+def _braked_towing(c: Claim) -> bool:
+    text = c.quote.casefold().replace("ё", "е")
+    return bool(re.search(r"буксиров", text) and (
+        re.search(r"заторможенн\w*\s+колес", text) or
+        re.search(r"включенн\w*\s+стояночн\w*\s+тормоз", text)))
+
+
+def _definition_difference(a: str, b: str) -> str:
+    """Явные различия, которые лексическое сходство не должно скрывать."""
+    from .extract import find_values
+    va, vb = find_values(a), find_values(b)
+    if len(va) == len(vb) == 1 and va[0]["unit"].dim == vb[0]["unit"].dim:
+        x, y = va[0], vb[0]
+        if not units.same_value(units.to_base(x["n1"], x["unit"]), units.to_base(y["n1"], y["unit"])):
+            return "в определениях различаются числовые критерии"
+    start = r"от\s+начал\w*\s+(?:последнего\s+)?этапа"
+    end = r"от\s+окончани\w*\s+(?:последнего\s+)?этапа"
+    if (re.search(start, a, re.I) and re.search(end, b, re.I)) or (re.search(start, b, re.I) and re.search(end, a, re.I)):
+        return "различается начало отсчёта: начало этапа / окончание этапа"
+    # Явная независимость от источника и определение через конкретный источник
+    # задают разный объём термина, даже при большом числе общих слов.
+    for general, specific in ((a, b), (b, a)):
+        if re.search(r"независимо\s+от\s+источника", general, re.I) and re.search(r"от\s+гидрантн\w*\s+систем", specific, re.I):
+            return "общее определение не зависит от источника, другое ограничено гидрантной системой"
+    return ""
+
+
+def _compare(a: Claim, b: Claim) -> tuple[str, str]:
     if a.kind == "enum":
         return ("equal", "списковые значения совпадают") if a.enum_value == b.enum_value else ("conflict", "разные значения одного спискового показателя")
     if a.kind == "numeric":
@@ -777,19 +1058,17 @@ def _compare(a: Claim, b: Claim, term_checker) -> tuple[str, str]:
             return "conflict", f"«{MODALITY_LABEL[a.modality]}» против «{MODALITY_LABEL[b.modality]}»"
         return "compatible", f"модальности «{MODALITY_LABEL[a.modality]}» и «{MODALITY_LABEL[b.modality]}» не исключают друг друга"
     if a.kind == "term":
+        detail = _definition_difference(a.definition, b.definition)
         sim = nlp.definition_similarity(a.definition, b.definition)
-        llm_note = ""
+        reason = ""
         verdict = "equal" if sim >= 0.45 else "conflict"
+        if detail:
+            verdict, reason = "conflict", "; " + detail
         flip = _polarity_flip(a.definition, b.definition)
         if flip:
             verdict = "conflict"
-            llm_note = f"; признак «{flip}» в одном определении утверждается, в другом отрицается"
-        if term_checker:
-            res = term_checker(a.definition, b.definition)
-            if res is not None:
-                llm_conf, llm_txt = res
-                llm_note = f"; вспомогательная проверка LLM: {'противоречие' if llm_conf else 'нет противоречия'} — {llm_txt}"
-        return verdict, f"сходство определений {sim:.2f} (порог 0,45){llm_note}"
+            reason = f"; признак «{flip}» в одном определении утверждается, в другом отрицается"
+        return verdict, f"сходство определений {sim:.2f} (порог 0,45){reason}"
     return "equal", ""
 
 
@@ -828,7 +1107,7 @@ def _agrees(c: Claim, ref: Claim) -> bool:
     if c.kind == "modality":
         return frozenset({c.modality, ref.modality}) not in MODALITY_CONFLICTS
     if c.kind == "term":
-        return nlp.definition_similarity(c.definition, ref.definition) >= 0.45
+        return not _definition_difference(c.definition, ref.definition) and nlp.definition_similarity(c.definition, ref.definition) >= 0.45
     return True
 
 
@@ -1014,8 +1293,19 @@ def _mk_conflict(a: Claim, b: Claim | None, ctype: str, group: str, docs: dict, 
                  explanation: str, rd: float | None = None, modality_pair=None, proposal_value: str | None = None,
                  note: str = "", value_from: Claim | None = None, sev_override: str | None = None,
                  info_proposal: str | None = None, expert_question: str | None = None) -> dict:
+    # A translated concentration/fraction can share units while its denominator remains unspecified.
+    # Surface the discrepancy, but do not auto-unify a mass/volume basis by document priority.
+    if b and a.kind == b.kind == "numeric" and a.dim == b.dim == "percent" and a.key_attr != b.key_attr:
+        from .english import is_english, comparison_attribute
+        if (is_english(a.quote) or is_english(b.quote)) and comparison_attribute(a) == comparison_attribute(b):
+            rule,winner = "expert_required",None
+            expert_question = "По какой основе рассчитаны доля и концентрация: масса, объём или другой показатель? Подтвердите сопоставимость."
+            explanation = "Для сопоставления доли и концентрации требуется подтвердить основу расчёта. " + explanation
     sev = sev_override or severity(ctype, group, rd, modality_pair)
-    cmp_text = _comparison_text(a, b, ctype, note)
+    uncertain_scope = b and rule == "expert_required" and (
+        not a.scope_known or not b.scope_known or bool(a.modification) != bool(b.modification)
+        or explanation.startswith(("Условия применения различаются", "Не установлено правило приведения")))
+    cmp_text = "" if uncertain_scope else _comparison_text(a, b, ctype, note)
     if cmp_text:
         explanation = cmp_text + " Правило: " + explanation
     loser = None
@@ -1032,6 +1322,20 @@ def _mk_conflict(a: Claim, b: Claim | None, ctype: str, group: str, docs: dict, 
         conf = min(0.95, conf + 0.15)
     if "LLM: нет противоречия" in note:
         conf *= 0.7
+    # Cross-language prose/unknown enums require human wording, even when the source has priority.
+    if winner is not None and loser is not None and winner.kind in ("modality", "term", "enum"):
+        from .english import language, enum_replacement
+        if language(winner.quote) != language(loser.quote) and (
+                winner.kind != "enum" or enum_replacement(winner, loser) is None):
+            rule, winner, loser = "expert_required", None, None
+            explanation += " Для правки между языками требуется согласовать формулировку на языке документа."
+    if winner is not None and loser is not None and winner.kind == loser.kind == "numeric":
+        # A single-number edit cannot safely rewrite a compound interval or change strictness.
+        if ((winner.lo_open,winner.hi_open) != (loser.lo_open,loser.hi_open) or
+                any(c.bound == "range" and (c.lo_open or c.hi_open or
+                    re.search(r"\band\b", c.value_raw, re.I)) for c in (winner,loser))):
+            rule,winner,loser = "expert_required",None,None
+            explanation += " Требуется согласовать составное ограничение или строгость границ; автоматическая замена заблокирована."
     proposal, new_value = "", None
     ocr = ctype in ("numeric", "date_term", "unit", "internal") and ocr_suspect(a, b)
     if ocr:
@@ -1090,8 +1394,12 @@ BOUND_SIGN = {"eq": "=", "max": "≤", "min": "≥"}
 def _interval_text(c: Claim) -> str:
     base = units.BASE.get(c.dim, "")
     if c.bound == "range" or c.bound == "tol":
-        return f"{units.fmt(c.lo)}…{units.fmt(c.hi)} {base}"
-    return f"{BOUND_SIGN.get(c.bound, '=')} {units.fmt(c.value_num)} {base}"
+        body = f"{units.fmt(c.lo)}…{units.fmt(c.hi)}"
+        if c.lo_open or c.hi_open:
+            body = ('(' if c.lo_open else '[') + body + (')' if c.hi_open else ']')
+        return f"{body} {base}"
+    sign = '<' if c.hi_open else '>' if c.lo_open else BOUND_SIGN.get(c.bound, '=')
+    return f"{sign} {units.fmt(c.value_num)} {base}"
 
 
 def _comparison_text(a: Claim, b: Claim | None, ctype: str, note: str = "") -> str:
@@ -1127,6 +1435,10 @@ def _comparison_text(a: Claim, b: Claim | None, ctype: str, note: str = "") -> s
 
 def winner_value_text(w: Claim, l: Claim) -> str:
     """Текст замены для проигравшего утверждения: значение победителя (с ограничением, если оно есть)."""
+    from .english import numeric_replacement, enum_replacement
+    rendered = numeric_replacement(w, l) or enum_replacement(w, l)
+    if rendered is not None:
+        return rendered
     if w.kind != "numeric":
         return w.value_raw
     import re

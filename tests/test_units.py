@@ -29,7 +29,8 @@ def test_conversion(v, src, dst_v, dst):
 
 
 def test_same_value_tolerance():
-    assert units.same_value(12.5, 12.519)
+    assert not units.same_value(12.5, 12.519)
+    assert units.same_value(0.1 + 0.2, 0.3)
     assert not units.same_value(12.5, 12.8)
     assert units.parse_number("5 000") == 5000
     assert units.parse_number("0,5") == 0.5

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -27,6 +28,7 @@ from contextvars import ContextVar
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
+from threading import Lock
 from time import monotonic, sleep
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -66,48 +68,40 @@ EXTRACT_USER = """Документ (строки пронумерованы, н�
     "value_text": "РТО-17 ред. 1"}}
 ]}}"""
 
-TERM_SYSTEM = "Ты сравниваешь два определения одного технического термина. Ответ — только JSON."
-TERM_USER = """Определение A: «{a}»
-Определение B: «{b}»
-Противоречат ли определения друг другу по смыслу (описывают разные понятия/разные способы измерения)?
-Верни JSON: {{"conflict": true|false, "reason": "коротко, по-русски"}}"""
-
-
-PAIR_PROMPT_VERSION = "pair-v1"
-PAIR_SYSTEM = """Ты — инженер по технической документации в авиации. Тебе дают два места из разных (или одного)
-технических документов. Определи, противоречат ли они друг другу ПО СМЫСЛУ, с учётом знаний предметной
-области: частный случай может подпадать под общий запрет или обязанность, даже если слова разные
-(например, конкретный материал относится к запрещённому классу материалов, конкретная операция — к
-операциям, после которых что-то обязательно).
-Противоречие есть, только если в одной и той же ситуации нельзя выполнить оба требования одновременно.
-Противоречия нет, если речь о разных объектах, ситуации не пересекаются, одно требование лишь уточняет
-другое или строже, но оба выполнимы.
-Ты НЕ решаешь, какое требование правильное, и не предлагаешь правку.
-quote_a и quote_b — ДОСЛОВНЫЕ фрагменты (символ в символ) из текста A и текста B (или их контекста), на
-которых основан вывод. Если не уверен — "unclear". Ответ — только JSON без пояснений."""
-PAIR_USER = """A — документ «{a_doc}», пункт {a_clause} ({a_mod}):
-текст A: «{a_text}»
-контекст A: «{a_ctx}»
-
-B — документ «{b_doc}», пункт {b_clause} ({b_mod}):
-текст B: «{b_text}»
-контекст B: «{b_ctx}»
-
-Верни JSON строго такого вида:
-{{"contradiction": "yes|no|unclear", "kind": "modality|terminology|scope|other",
-  "reason": "одно-два предложения по-русски: в чём именно противоречие или почему его нет",
-  "quote_a": "дословный фрагмент из A", "quote_b": "дословный фрагмент из B"}}"""
+PAIR_PROMPT_VERSION = "pair-v2"
+PAIR_SYSTEM = """Ты — инженер по технической документации в авиации. Даны два места из технических документов.
+Определи, противоречат ли они ПО СМЫСЛУ с учётом предметной области: частный случай может подпадать под общий
+запрет или обязанность при разных словах (материал из запрещённого класса; операция, после которой что-то обязательно).
+Противоречие есть, только если в одной ситуации нельзя выполнить оба требования. Нет — если объекты разные,
+ситуации не пересекаются или одно лишь уточняет/ужесточает другое, но оба выполнимы.
+Не решай, какое требование правильное, и не предлагай правку.
+quote_a, quote_b — ДОСЛОВНЫЕ фрагменты из A и B (или их контекста). Не уверен — "unclear". Ответ — только JSON."""
+PAIR_USER = """A — «{a_doc}», п. {a_clause} ({a_mod}):
+«{a_text}»{a_ctx}
+B — «{b_doc}», п. {b_clause} ({b_mod}):
+«{b_text}»{b_ctx}
+Верни JSON: {{"contradiction":"yes|no|unclear","kind":"modality|terminology|scope|other","reason":"1–2 предложения по-русски","quote_a":"","quote_b":""}}"""
 
 
 class LLMError(RuntimeError):
     pass
 
 
+class ResponseFormatError(LLMError):
+    """The provider responded, but its result did not match the requested format."""
+
+
 class ProviderUnavailable(LLMError):
-    """The active analysis should stop making external calls."""
+    """A provider failure that can interrupt the current analysis."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 _request_stats = ContextVar("llm_request_stats", default=None)
+_cooldown_lock = Lock()
+_cooldowns = {}
 
 
 @contextmanager
@@ -241,7 +235,16 @@ def _complete(backend: str, system: str, user: str, timeout: int = 600) -> str:
             headers["Authorization"] = f"Bearer {os.environ['LLM_API_KEY']}"
         req = urllib.request.Request(url, data=body, headers=headers)
         stats = _request_stats.get()
+        credential = hashlib.sha256(os.environ.get("LLM_API_KEY", "").encode()).digest()
+        cooldown_key = (base, credential)
         for attempt in range(2):
+            with _cooldown_lock:
+                remaining = _cooldowns.get(cooldown_key, 0) - monotonic()
+                if remaining <= 0:
+                    _cooldowns.pop(cooldown_key, None)
+            if remaining > 0:
+                seconds = math.ceil(remaining)
+                raise ProviderUnavailable(f"После HTTP 429 осталось подождать {seconds} с до запроса к ИИ", status=429)
             started = monotonic()
             status, retry_after, req_id = None, None, None
             elapsed = None
@@ -260,7 +263,10 @@ def _complete(backend: str, system: str, user: str, timeout: int = 600) -> str:
                 if attempt == 0 and status == 429 and delay <= 2:
                     sleep(delay)
                     continue
-                raise ProviderUnavailable(f"Провайдер ИИ вернул HTTP {status}") from exc
+                if status == 429:
+                    with _cooldown_lock:
+                        _cooldowns[cooldown_key] = max(_cooldowns.get(cooldown_key, 0), monotonic() + delay)
+                raise ProviderUnavailable(f"Провайдер ИИ вернул HTTP {status}", status=status) from exc
             except (TimeoutError, URLError, OSError) as exc:
                 raise ProviderUnavailable("Провайдер ИИ недоступен или превысил время ожидания") from exc
             finally:
@@ -289,7 +295,7 @@ def complete(backend: str, system: str, user: str, timeout: int = 600) -> str:
     except privacy.PrivacyError:
         raise
     except ProviderUnavailable as exc:
-        raise ProviderUnavailable(str(exc)) from None
+        raise ProviderUnavailable(str(exc), status=exc.status) from None
     except Exception as exc:
         # Provider errors can echo request bodies or contacts. Never persist their raw text.
         cause = exc.__cause__
@@ -299,7 +305,7 @@ def complete(backend: str, system: str, user: str, timeout: int = 600) -> str:
 
 
 def cached_json(backend: str, kind: str, system: str, user: str, cache_key: str,
-                version: str | None = None) -> tuple[dict, bool]:
+                version: str | None = None, *, expected_list: str | None = None) -> tuple[dict, bool]:
     stats = _request_stats.get()
     if stats is not None and stats["stopped"]:
         raise ProviderUnavailable("Запросы к ИИ остановлены после ошибки провайдера")
@@ -316,26 +322,49 @@ def cached_json(backend: str, kind: str, system: str, user: str, cache_key: str,
                            hashlib.sha256(g.key).hexdigest()], ensure_ascii=False)
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     path = _cache_path(backend, kind, identity, 'privacy-v3:' + (version or PROMPT_VERSION))
-    hit = path.exists()
+    def valid(data):
+        return expected_list is None or isinstance(data, dict) and isinstance(data.get(expected_list), list)
+
+    def checked_response(text):
+        try:
+            data = g.public(_parse_json(text))
+        except (ValueError, AttributeError) as exc:
+            if expected_list is None:
+                raise
+            raise ResponseFormatError("ИИ не вернул корректный JSON") from exc
+        if not valid(data):
+            raise ResponseFormatError(f"В ответе ИИ отсутствует список {expected_list}")
+        return data
+
+    try:
+        cached = json.loads(path.read_text("utf-8"))["response"]
+    except (FileNotFoundError, ValueError, KeyError, TypeError):
+        cached = None
+    hit = cached is not None and valid(cached)
     if hit:
         if stats is not None:
             stats["cache_hits"] += 1
-        data = g.public(json.loads(path.read_text("utf-8"))["response"])
+        data = g.public(cached)
     else:
         previous_requests = len(stats["requests"]) if stats is not None else 0
         try:
-            text = complete(backend, safe_system, safe_user)
-        except (ProviderUnavailable, privacy.PrivacyError):
-            if stats is not None:
+            try:
+                data = checked_response(complete(backend, safe_system, safe_user))
+            except ResponseFormatError:
+                empty = json.dumps({expected_list: []})
+                reminder = f"Верни JSON-объект с массивом {expected_list}. Пустой результат: {empty}.\n"
+                data = checked_response(complete(backend, safe_system, reminder + safe_user))
+        except (ProviderUnavailable, privacy.PrivacyError) as exc:
+            allow_smaller_fragment = kind == "catalog-discover" and getattr(exc, "status", None) == 504
+            if stats is not None and not allow_smaller_fragment:
                 stats["stopped"] = True
             raise
         finally:
             if stats is not None:
                 for entry in stats["requests"][previous_requests:]:
                     entry["stage"] = kind
-        data = g.public(_parse_json(text))
         path.write_text(json.dumps({"backend":backend, "kind":kind, "prompt_version":version or PROMPT_VERSION,
-                                    "pseudonymized":True, "response":data}, ensure_ascii=False, indent=1), "utf-8")
+                                    "pseudonymized":True, "response":data}, ensure_ascii=False, separators=(",", ":")), "utf-8")
     return g.restore_response(data, user), hit
 
 
@@ -348,20 +377,6 @@ def extract_with_llm(backend: str, doc) -> tuple[list[dict], dict]:
     return claims, {"cache_hit": hit, "n_raw": len(claims)}
 
 
-def make_term_checker(backend: str):
-    if backend == "rules":
-        return None
-
-    def check(a: str, b: str):
-        try:
-            key = "\n".join(sorted([a, b]))
-            data, _ = cached_json(backend, "term", TERM_SYSTEM, TERM_USER.format(a=a, b=b), key)
-            return bool(data.get("conflict")), str(data.get("reason", ""))[:300]
-        except Exception:  # noqa: BLE001 — вспомогательный сигнал не должен ломать анализ
-            return None
-    return check
-
-
 def make_pair_checker(backend: str):
     """Проверка пары мест на смысловое противоречие (app/pairs.py). Для бэкенда rules этап выключен.
     Кэш — по хэшу текста запроса (обе стороны пары + версия промпта)."""
@@ -370,9 +385,10 @@ def make_pair_checker(backend: str):
 
     def check(p: dict) -> dict:
         a, b = p["a"], p["b"]
+        ctx = lambda side: f"\nконтекст: «{side['context']}»" if side["context"] and side["context"] != side["text"] else ""
         user = PAIR_USER.format(a_doc=a["doc"], a_clause=a["clause"], a_mod=a["modality"], a_text=a["text"],
-                                a_ctx=a["context"] or "—", b_doc=b["doc"], b_clause=b["clause"], b_mod=b["modality"],
-                                b_text=b["text"], b_ctx=b["context"] or "—")
+                                a_ctx=ctx(a), b_doc=b["doc"], b_clause=b["clause"], b_mod=b["modality"],
+                                b_text=b["text"], b_ctx=ctx(b))
         data, hit = cached_json(backend, "pair", PAIR_SYSTEM, user, user, version=PAIR_PROMPT_VERSION)
         return {**data, "cache_hit": hit} if isinstance(data, dict) else {"error": "ответ не JSON-объект"}
     return check

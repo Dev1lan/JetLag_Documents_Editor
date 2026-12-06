@@ -1,0 +1,51 @@
+{
+  "code_commit": "a149fabb499167ef957417eb84ea49c34250c102",
+  "source_branches": {
+    "feature/english-documents": "ff61247281f8d2d2bb903b1cdeb7b16ef639347b",
+    "fix/bilingual-matching": "d544b8446f443adaac011204b192f90d4d007b8f",
+    "feature/indicator-ontology": "cfe7625070776df16c086a398e0e1ef4e4ddbe87"
+  },
+  "original_branch_tips_unchanged": true,
+  "pytest_passed": 367,
+  "python": "3.12.16",
+  "source_files_preserved": 306,
+  "source_tests_preserved": true,
+  "metrics_on_existing_synthetic_set": {
+    "ru-ru": {
+      "tp": 198,
+      "fp": 0,
+      "fn": 2,
+      "precision": 1.0,
+      "recall": 0.99,
+      "controls_with_both_sides_extracted": 200
+    },
+    "en-en": {
+      "tp": 198,
+      "fp": 0,
+      "fn": 2,
+      "precision": 1.0,
+      "recall": 0.99,
+      "controls_with_both_sides_extracted": 200
+    },
+    "ru-en": {
+      "tp": 198,
+      "fp": 0,
+      "fn": 2,
+      "precision": 1.0,
+      "recall": 0.99,
+      "controls_with_both_sides_extracted": 200
+    }
+  },
+  "ontology_browser": "passed",
+  "combined_browser": "passed",
+  "local_model_transport": "passed",
+  "live_qwen_quality_measured": false,
+  "additional_fixes": [
+    "Explicit Russian fraction and electric-current attributes with dimension checks",
+    "Ontology class/code matching retains additional object-role descriptors"
+  ],
+  "limitations": [
+    "Existing 1% numeric tolerance remains; 2 expected differences per cohort are not reported.",
+    "Synthetic regression metrics are not general real-world recall."
+  ]
+}

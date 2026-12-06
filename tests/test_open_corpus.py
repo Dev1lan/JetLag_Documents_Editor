@@ -86,10 +86,12 @@ def test_changed_revisions_of_attached_technical_decisions(res):
     """Одно и то же техническое решение в разных директивах приложено в разных редакциях."""
     f = _cite_findings(res)
     assert set(f) == {("OPEN-003", "OPEN-004"), ("OPEN-009", "OPEN-010"), ("OPEN-001", "OPEN-002"), ("OPEN-005", "OPEN-006")}
-    assert all(c["rule_applied"] == "newer_version" for c in f.values())
+    assert all(f[k]["rule_applied"] == "newer_version" for k in
+               (("OPEN-001", "OPEN-002"), ("OPEN-005", "OPEN-006")))
+    assert all(f[k]["expert_required"] and f[k]["proposed_value"] is None for k in
+               (("OPEN-003", "OPEN-004"), ("OPEN-009", "OPEN-010")))
     ed = f[("OPEN-009", "OPEN-010")]
-    assert not ed["is_info"] and "издание 2 / 3" in ed["explanation"] and ed["proposed_value"].endswith("издание 3")
-    assert f[("OPEN-003", "OPEN-004")]["proposed_value"].endswith("4159/A")
+    assert not ed["is_info"] and "издание 2 / 3" in ed["explanation"]
     for k in (("OPEN-001", "OPEN-002"), ("OPEN-005", "OPEN-006")):   # старая ссылка — в отменённой директиве
         assert f[k]["is_info"] and "листов" in f[k]["explanation"]
     cm = {c["claim_id"]: c for c in res["claims"]}

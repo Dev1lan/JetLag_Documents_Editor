@@ -1,0 +1,24 @@
+{
+  "passed": true,
+  "checked": [
+    {
+      "rule": "hose_replacement_leak_test",
+      "manual_confirmation": true,
+      "header_sources": 1,
+      "knowledge_sources": 1
+    },
+    {
+      "rule": "different_brand_topup",
+      "manual_confirmation": true,
+      "header_sources": 0,
+      "knowledge_sources": 0
+    },
+    {
+      "rule": "petrolatum_oxygen_fitting",
+      "manual_confirmation": true,
+      "header_sources": 0,
+      "knowledge_sources": 1
+    }
+  ],
+  "page_errors": []
+}

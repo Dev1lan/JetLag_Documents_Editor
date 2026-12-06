@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import re
+import math
 from dataclasses import asdict, dataclass, field
 
 from . import nlp, units
@@ -32,6 +33,10 @@ BOUND_MAX_RE = re.compile(r"(?<![А-Яа-яЁё])(?:не\s+(?:\w+\s+){0,2}(?:б�
 TARGET_RE = re.compile(r"(?:довести|доводить|доведено|дозаправить|заправить|зарядить|подкачать|накачать|затянуть|"
                        r"нагреть|охладить|поднять|снизить|установить)(?:\s+[\w«»№-]+){0,5}\s+до\s*$", re.I)
 BOUND_MIN_RE = re.compile(r"(?<![А-Яа-яЁё])(?:не\s+(?:\w+\s+){0,2}(?:менее|меньше|ниже)|не\s+менее|не\s+ниже|не\s+меньше|минимум|мин\.|(?<![А-Яа-яЁё])от|свыше|(?<!не\s)более|(?<!не\s)(?:выше|больше|превыша\w*)|не\s+чаще(?:\s+\S+){0,3}\s+раз\w*\s+в|≥|>=?)\s*$", re.I)
+# Preserve source offsets while recognising English bounds and ranges.
+BOUND_MAX_RE = re.compile(BOUND_MAX_RE.pattern + r"|\b(?:no\s+(?:more|greater|higher)\s+than|not\s+(?:more|greater|higher)\s+than|not\s+exceed(?:ing)?|not\s+exceed\s+|at\s+most|within|up\s+to|maximum(?:\s+of)?|less\s+than|below)\s*$", re.I)
+BOUND_MIN_RE = re.compile(BOUND_MIN_RE.pattern + r"|\b(?:no\s+(?:less|lower)\s+than|not\s+(?:less|lower)\s+than|at\s+least|minimum(?:\s+of)?|more\s+than|above)\s*$", re.I)
+RANGE_SEP_RE = re.compile(r"\s*(?:\.\.\.|…|–|-|—|до|to\b|and\b)\s*", re.I)
 SUPERSESSION_RE = re.compile(r"замен\w*|взамен|отмен\w*|утрат\w*\s+сил|вместо|предыдущ\w+\s+редакц", re.I)
 
 
@@ -67,6 +72,8 @@ class Claim:
     unit_label: str = ""
     dim: str = ""
     bound: str = "eq"             # eq | max | min | range | tol
+    lo_open: bool = False
+    hi_open: bool = False
     lo: float | None = None       # в базовых единицах
     hi: float | None = None
     value_num: float | None = None
@@ -78,6 +85,8 @@ class Claim:
     ref_rev: str = ""
     catalog_key: str = ""
     catalog_group: str = ""
+    ontology_system: str = ""
+    ontology_object: str = ""
     enum_value: str = ""
     scope_known: bool = True
     modification: str = ""
@@ -155,6 +164,9 @@ def _modality_match(text: str):
 
 
 def detect_modality(text: str) -> str:
+    from .english import is_english, modality
+    if is_english(text):
+        return modality(text)
     for name, rx in MODALITY_PATTERNS:
         if rx.search(text):
             return name
@@ -420,7 +432,16 @@ def _attr_entity(phrase: str, dim: str | None = None) -> tuple[str, str, list[st
     ent = []
     prev = ""
     toks = nlp.tokens(phrase)
+    compound = next((k for k in range(len(toks)-1)
+                     if [nlp.lemma(toks[k][0]), nlp.lemma(toks[k+1][0])] == ["сила", "ток"]), None)
+    if compound is not None and nlp.attr_fits("ток", dim):
+        attr = "ток"
+        attr_surface = phrase[toks[compound][1]:toks[compound+1][2]]
+    else:
+        compound = None
     for k, (w, _, _) in enumerate(toks):
+        if compound is not None and k in (compound, compound+1):
+            continue
         l = nlp.lemma(w)
         if l == "момент" and prev == "на":
             l = "момент_"
@@ -515,11 +536,20 @@ PERIOD_PREFIX_RE = re.compile(r"(?:(?:(?:один|одного|1)\s+)?раз(?:�
 
 def _numbers(sent: str) -> list[_Num]:
     found = []
-    for m in NUM_RE.finditer(sent):
+    from .english import is_english
+    english_numbers = is_english(sent)
+    # Consume the whole literal, including exponent/fraction. Never recover its tail.
+    decimal = r"(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?:[   ]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?|\.\d+)"
+    literal = rf"[+−-]?(?:\d+\s*/\s*[1-9]\d*|{decimal}(?:[eE][+−-]?\d+)?)"
+    number_re = re.compile(rf"(?<![\w.,/\-+])({literal})(?![\w.,/]|[eE][+−-])") if english_numbers else NUM_RE
+    for m in number_re.finditer(sent):
         pm = PERIOD_PREFIX_RE.search(sent[max(0, m.start() - 30):m.start()])
         prefix = m.start() - (len(sent[max(0, m.start() - 30):m.start()]) - pm.start()) if pm else None
-        found.append(_Num(m.start(), m.end(), m.group(1), prefix=prefix))
-    for m in SIGNED_RE.finditer(sent):
+        number = m.group(1)
+        if english_numbers and re.fullmatch(r"[+−-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?", number):
+            number = number.replace(',', '')
+        found.append(_Num(m.start(), m.end(), number, prefix=prefix))
+    for m in ([] if english_numbers else SIGNED_RE.finditer(sent)):
         found.append(_Num(m.start(), m.end(), m.group(1)))
     for m in WORD_NUM_RE.finditer(sent):
         u = units.match_unit(sent[m.end():].lstrip())
@@ -542,26 +572,41 @@ def find_values(sent: str) -> list[dict]:
         # номер документа/изделия: «НП-89», «4143-005», «45.020-2024»
         if not m.implied and a > 0 and sent[a - 1] in "-–/" and a > 1 and sent[a - 2].isalnum():
             continue
-        num1 = units.parse_number(m.group(1))
+        try:
+            num1 = units.parse_number(m.group(1))
+        except (ValueError, ZeroDivisionError, OverflowError):
+            continue
+        if not math.isfinite(num1):
+            continue
         j = m.end()
         num2 = None
         rm = RANGE_SEP_RE.match(sent, j)
         if rm:
-            m2 = NUM2_RE.match(sent, rm.end())
+            from .english import is_english
+            offset = 0
+            if is_english(sent):
+                m2 = next(iter(_numbers(sent[rm.end():])), None)
+                if m2 and m2.start() != 0:
+                    m2 = None
+                offset = rm.end()
+            else:
+                m2 = NUM2_RE.match(sent, rm.end())
             if m2:
-                rest = sent[m2.end():]
+                rest = sent[offset + m2.end():]
                 u2 = units.match_unit(rest.lstrip())
                 if u2:
                     num2 = units.parse_number(m2.group(1))
-                    j = m2.end()
+                    j = offset + m2.end()
         tol = None
         pre_tol = re.match(r"\s*[±+]\s*(\d+(?:[.,]\d+)?)(?=\s*[^\d\s])", sent[j:])
         if pre_tol and num2 is None:   # «12,0 ± 0,1 мм»
             tol = units.parse_number(pre_tol.group(1))
             j += pre_tol.end()
         rest = sent[j:]
-        ws = len(rest) - len(rest.lstrip())
-        u = units.match_unit(rest.lstrip())
+        # Literal table separators may stand between a value and its unit cell.
+        gap = re.match(r"\s*(?:[|\t]\s*)?", rest).group()
+        ws = len(gap)
+        u = units.match_unit(rest[ws:])
         if not u:
             continue
         unit, ulen = u
@@ -578,7 +623,7 @@ def find_values(sent: str) -> list[dict]:
             continue   # «Приложение: … на 17 л.» — листы, а не литры
         if "\n" in rest[:ws] and (ulen < 4 or not re.match(r"[а-яё]", rest.lstrip())):
             continue   # короткая единица на другой строке — скорее колонка таблицы или инициалы; «300\nчасов» — перенос
-        after = rest.lstrip()[ulen:]
+        after = rest[ws:][ulen:]
         if ulen == 1 and re.match(r"\.\s?[А-ЯЁA-Z]", after):
             continue   # «А.Н.» — инициалы, а не ампер
         uend = j + ws + ulen
@@ -602,7 +647,7 @@ def find_values(sent: str) -> list[dict]:
             uend = post.end()
         elif num2 is not None:
             bound = "range"
-            fm = re.search(r"(?:от)\s*$", left)
+            fm = re.search(r"(?:от|from|between)\s*$", left)
             if fm:
                 bstart = a - (len(left) - fm.start())
         elif bm and (not bn or bm.start() <= bn.start()) and not TARGET_RE.search(left):
@@ -620,7 +665,21 @@ def find_values(sent: str) -> list[dict]:
         if out and out[-1]["unit"].dim == unit.dim and re.fullmatch(r"\s*\(\s*", sent[out[-1]["end"]:bstart]):
             continue   # «18...20 Н·м (1,8...2,0 кгс·м)» — то же значение в других единицах, а не второе требование
         out.append(dict(start=a, end=uend, bstart=bstart, n1=num1, n2=num2, tol=tol, unit=unit,
-                        unit_raw=sent[j + ws:j + ws + ulen], bound=bound, wait=bool(wait), delta=delta))
+                        unit_raw=sent[j + ws:j + ws + ulen], bound=bound, wait=bool(wait), delta=delta,
+                        lo_open=bound == "min" and bool(re.search(r"(?<!no )(?<!not )\b(?:more than|above)\s*$|(?<![=])>\s*$", left, re.I)),
+                        hi_open=bound == "max" and bool(re.search(r"(?<!no )(?<!not )\b(?:less than|below)\s*$|(?<![=])<\s*$", left, re.I))))
+    # A conjunction may share its unit: "more than 1 and less than 5 MPa".
+    # Reuse the fully parsed final measurement and preserve the literal whole span.
+    from .english import is_english
+    if is_english(sent):
+        shared = re.compile(r"\b(?P<low>more than|above|at least|no less than)\s+(?P<num>[+−-]?(?:\d+(?:[.,]\d+)?|\.\d+)(?:[eE][+−-]?\d+)?)\s+and\s+(?=less than|below|at most|no more than)", re.I)
+        for match in shared.finditer(sent):
+            for v in out:
+                if v['bstart'] == match.end() and v['bound'] == 'max':
+                    low=units.parse_number(match['num'])
+                    if math.isfinite(low) and low <= v['n1']:
+                        v.update(start=match.start('num'),bstart=match.start(),n2=v['n1'],n1=low,bound='range',
+                                 lo_open=match['low'].lower() in {'more than','above'})
     return out
 
 
@@ -630,6 +689,8 @@ ROW_UNIT_RE = re.compile(r"^(?P<name>[^|\t]+?)\s*(?:,\s*|\(\s*)(?P<unit>[^,()|\t
 
 def _header_unit_values(sent: str) -> list[dict]:
     """Строка таблицы, где единица стоит в названии параметра: «Наработка ВСУ, ч | 1 420»."""
+    if "|" not in sent and "\t" not in sent:
+        return []   # без разделителя ячеек шаблон не совпадёт, а на длинном предложении он перебирает O(n²)
     m = ROW_UNIT_RE.match(sent)
     if not m:
         return []
@@ -662,10 +723,14 @@ BOUND_LABEL = {"eq": "", "max": "не более ", "min": "не менее ", "
 def value_display(c: Claim) -> str:
     base = units.BASE.get(c.dim, "")
     if c.bound == "range":
-        return f"{units.fmt(c.lo)}…{units.fmt(c.hi)} {base}"
+        body = f"{units.fmt(c.lo)}…{units.fmt(c.hi)}"
+        if c.lo_open or c.hi_open:
+            body = ('(' if c.lo_open else '[') + body + (')' if c.hi_open else ']')
+        return f"{body} {base}"
     if c.bound == "tol":
         return f"{units.fmt(c.value_num)} ± {units.fmt((c.hi - c.lo) / 2)} {base}"
-    return f"{BOUND_LABEL[c.bound]}{units.fmt(c.value_num)} {base}".strip()
+    label = "менее " if c.hi_open else "более " if c.lo_open else BOUND_LABEL[c.bound]
+    return f"{label}{units.fmt(c.value_num)} {base}".strip()
 
 
 def extract_document(doc: Document, registry: dict | None = None, start_id: int = 1) -> list[Claim]:
@@ -695,7 +760,9 @@ def extract_fragment(doc: Document, fr: Fragment, registry: dict) -> list[Claim]
 
     # 1) термины
     is_terms_section = bool(re.search(r"термин|определени|глоссари", fr.section, re.I))
-    tm = re.match(r"^([А-ЯЁA-Z][А-ЯЁа-яёA-Za-z0-9\-]*(?:\s+[а-яёa-zА-ЯЁA-Z0-9\-]+){0,6})\s+[—–]\s+(.{8,})$", s)
+    tm = re.match(r"^(?:Термин:\s*)?([А-ЯЁа-яёA-Z][А-ЯЁа-яёA-Za-z0-9\-]*(?:\s+[а-яёa-zА-ЯЁA-Z0-9\-]+){0,6}(?:\s*\([А-ЯЁA-Z]{2,8}\))?)\s+[—–]\s+(.{8,})$", s)
+    if tm and s.startswith("Термин:"):
+        is_terms_section = True
     if tm and not is_terms_section and GENUS_RE.match(tm.group(2)) and not re.search(r"\d", tm.group(1)):
         is_terms_section = True   # «Основная гидросистема — совокупность …» — определение вне раздела терминов
     if not tm and is_terms_section:
@@ -704,9 +771,13 @@ def extract_fragment(doc: Document, fr: Fragment, registry: dict) -> list[Claim]
     om = re.search(r"(?i)термин\s+[«\"]([^«»\"]{3,60})[»\"][^.]{0,60}?\s(?:означает|обозначает|понимается\s+как)\s+(.{8,})$", s)
     if om and not pm:
         pm = om
+    if not tm and not pm and is_terms_section:
+        # Определение в повествовательной форме, с буквальными координатами.
+        pm = re.match(r"(?i)^(?:в\s+настоящем\s+(?:отчёте|отчете|документе)\s+)?"
+                      r"(.{3,70}?)\s+((?:отсчитывается|означает|представляет\s+собой|определяется\s+как)\s+.{8,})$", s)
     if (tm and is_terms_section) or pm:
         term, definition = (tm.group(1), tm.group(2)) if (tm and is_terms_section) else (pm.group(1), pm.group(2))
-        key = nlp.content_lemmas(term)
+        key = nlp.content_lemmas(re.sub(r"\s*\([А-ЯЁA-Z]{2,8}\)", "", term))
         out.append(Claim(claim_id="", kind="term", attribute="определение термина", attribute_surface=term,
                          entity=term, name=f"Термин «{term.strip()}»", key_attr="термин", key_entity=key,
                          definition=definition.strip().rstrip("."), value_raw=definition.strip(),
@@ -772,6 +843,10 @@ def extract_fragment(doc: Document, fr: Fragment, registry: dict) -> list[Claim]
                              condition="упоминание в контексте замены/отмены редакции" if supersession else "",
                              condition_key=["__supersession__"] if supersession else [],
                              confidence=round(0.85 * best[0], 2), **common))
+
+    from .english import extract_english, is_english
+    if is_english(s):
+        return out + extract_english(doc, fr)
 
     # 3) числовые параметры
     cspans = condition_spans(s)
@@ -889,7 +964,7 @@ def extract_fragment(doc: Document, fr: Fragment, registry: dict) -> list[Claim]
         c.head = _heads(phrase)[:1]
         if attr_surface:
             toks = [nlp.lemma(w) for w, _, _ in nlp.tokens(phrase)]
-            k = next((i for i, (w, _, _) in enumerate(nlp.tokens(phrase)) if w == attr_surface), None)
+            k = next((i for i, (w, _, _) in enumerate(nlp.tokens(phrase)) if w == attr_surface.split()[0]), None)
             if k is not None:
                 c.quals = sorted(set(c.quals) | {l for l in toks[max(0, k - 2):k] if l in QUALIFIERS})
         out.append(c)
@@ -913,7 +988,7 @@ def extract_fragment(doc: Document, fr: Fragment, registry: dict) -> list[Claim]
             # «Допускается продолжить эксплуатацию … при трещине длиной не более 5 мм» — разрешение действия,
             # а не граница значения («допускается не более 1800 мкм»)
             mm = _modality_match(s)
-            if mm and not re.match(r"\s*(?:не\s+)?(?:более|менее|выше|ниже|до|свыше|больше|меньше|превыша|"
+            if mm and not re.match(r"\s*(?:не\s+)?(?:более|менее|выше|ниже|до\b|свыше|больше|меньше|превыша|"
                                    r"быть|составля|выходить|\d)", s[mm.end():]):
                 use = True
                 mod = sent_mod
@@ -1014,7 +1089,9 @@ def build_registry(docs: list[Document], extra: list[dict] | None = None) -> dic
         for fr in d.fragments:
             if fr.is_header:
                 continue
-            for rx in (CANCEL_BEFORE_RE, CANCEL_AFTER_RE):
+            for rx, cue in ((CANCEL_BEFORE_RE, CANCEL_BEFORE_CUE), (CANCEL_AFTER_RE, CANCEL_AFTER_CUE)):
+                if not cue.search(fr.text):
+                    continue   # дешёвая проверка ключевого слова: полный шаблон начинается с кода и медленный
                 for m in rx.finditer(fr.text):
                     code = re.sub(r"\s+", " ", m.group("code")).strip(" .,;")
                     k = _code_key(code)
@@ -1042,6 +1119,8 @@ CANCEL_BEFORE_RE = re.compile(r"(?:взамен|вместо|отменя\w*|з�
                               r"стандарт\w*|регламент\w*|инструкци\w*)\s+)?" + DOC_CODE, re.I)
 CANCEL_AFTER_RE = re.compile(DOC_CODE + r"\s*,?\s*(?:котор\w+\s+)?(?:утрачива\w+\s+сил\w*|утратил\w*\s+сил\w*|"
                              r"считать\s+утративш\w*|отменя\w*ся|отмен(?:ена|ён|ен|ено)\b|признан\w*\s+утративш\w*)", re.I)
+CANCEL_BEFORE_CUE = re.compile(r"взамен|вместо|отменя|заменя", re.I)
+CANCEL_AFTER_CUE = re.compile(r"утрачива|утратил|утративш|отмен", re.I)
 
 
 # ------------------------------------------------------------------ утверждения от LLM

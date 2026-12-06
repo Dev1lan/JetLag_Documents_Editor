@@ -1,0 +1,84 @@
+{
+  "created_at": "2026-12-05T21:19:34.925697+00:00",
+  "analysis_date": "2026-12-05",
+  "source_archive_sha256": "c919a9149fbe77f494d2c90f559549f50fe4e05682f4e9b0df008ededc67440e",
+  "method": "Unmodified user benchmark; 200 positives + 200 controls per cohort. Expert cards count as detected. Regression data, not independent evaluation.",
+  "results": [
+    {
+      "cohort": "ru-ru",
+      "before": {
+        "tp": 196,
+        "fp": 0,
+        "fn": 4,
+        "precision": 1.0,
+        "recall": 0.98,
+        "controls_with_both_sides_extracted": 200,
+        "fn_missing_numeric_claim": 0,
+        "expert_tp": 18
+      },
+      "after": {
+        "tp": 196,
+        "fp": 0,
+        "fn": 4,
+        "precision": 1.0,
+        "recall": 0.98,
+        "controls_with_both_sides_extracted": 200,
+        "fn_missing_numeric_claim": 0,
+        "expert_tp": 18
+      },
+      "after_commit": "3bc1851df05f246a650a30fb2a53c073de9d512b",
+      "inputs_identical_to_user_archive": true
+    },
+    {
+      "cohort": "en-en",
+      "before": {
+        "tp": 157,
+        "fp": 0,
+        "fn": 43,
+        "precision": 1.0,
+        "recall": 0.785,
+        "controls_with_both_sides_extracted": 159,
+        "fn_missing_numeric_claim": 41,
+        "expert_tp": 16
+      },
+      "after": {
+        "tp": 198,
+        "fp": 0,
+        "fn": 2,
+        "precision": 1.0,
+        "recall": 0.99,
+        "controls_with_both_sides_extracted": 200,
+        "fn_missing_numeric_claim": 0,
+        "expert_tp": 20
+      },
+      "after_commit": "3bc1851df05f246a650a30fb2a53c073de9d512b",
+      "inputs_identical_to_user_archive": true
+    },
+    {
+      "cohort": "ru-en",
+      "before": {
+        "tp": 25,
+        "fp": 0,
+        "fn": 175,
+        "precision": 1.0,
+        "recall": 0.125,
+        "controls_with_both_sides_extracted": 159,
+        "fn_missing_numeric_claim": 41,
+        "expert_tp": 2
+      },
+      "after": {
+        "tp": 198,
+        "fp": 0,
+        "fn": 2,
+        "precision": 1.0,
+        "recall": 0.99,
+        "controls_with_both_sides_extracted": 200,
+        "fn_missing_numeric_claim": 0,
+        "expert_tp": 30
+      },
+      "after_commit": "3bc1851df05f246a650a30fb2a53c073de9d512b",
+      "inputs_identical_to_user_archive": true
+    }
+  ],
+  "pytest_passed": 331
+}

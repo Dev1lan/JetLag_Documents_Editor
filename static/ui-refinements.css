@@ -1,0 +1,167 @@
+.ui-brand-home {
+  color: var(--ink);
+  text-decoration: none;
+  border-radius: 6px;
+}
+
+.ui-brand-home:hover .brand-name {
+  color: var(--accent);
+}
+
+.ui-theme-toggle {
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  flex: none;
+  color: var(--accent);
+  background: var(--subtle);
+}
+
+.ui-theme-toggle svg {
+  inline-size: 22px;
+  block-size: 22px;
+  flex: none;
+}
+
+.ui-theme-moon,
+:root[data-theme="dark"] .ui-theme-sun {
+  display: none;
+}
+
+:root[data-theme="dark"] .ui-theme-moon {
+  display: block;
+}
+
+.ui-help-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ui-help {
+  position: relative;
+  flex: none;
+  inline-size: 1.25em;
+  block-size: 1.25em;
+  min-block-size: 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font: inherit;
+  line-height: 1;
+}
+
+.ui-help[hidden] {
+  display: none;
+}
+
+.ui-help::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+
+.ui-help:hover,
+.ui-help:focus-visible {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ui-help-bubble {
+  position: fixed;
+  z-index: 51;
+  inline-size: max-content;
+  max-inline-size: min(320px, calc(100vw - 20px));
+  max-block-size: calc(100vh - 20px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 13px;
+  line-height: 1.5;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 16%);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 320ms ease, visibility 0s linear 320ms;
+}
+
+.ui-help-bubble.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 120ms ease;
+}
+
+.ui-rank-summary {
+  padding: 4px 8px 8px;
+}
+
+.rank-item .ui-rank-status {
+  margin-block-start: 5px;
+  line-height: 1;
+}
+
+.ui-review-progress {
+  position: relative;
+}
+
+.ui-review-progress .ui-review-summary {
+  padding-inline-end: 24px;
+}
+
+.ui-review-help {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-end: 12px;
+  color: var(--ink2);
+  font-size: 13px;
+}
+
+
+/* Persist the operator's saved action; keyboard focus remains a separate outline. */
+.actions button[data-selected-action] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 2px solid currentColor;
+  font-weight: 700;
+}
+.actions button[data-selected-action="accept"],
+.actions button[data-selected-action="choose"] {
+  background: var(--success-bg);
+  color: var(--good);
+}
+.actions button[data-selected-action="reject"] {
+  background: var(--danger-bg);
+  color: var(--critical);
+}
+.actions button[data-selected-action="expert"] {
+  background: var(--expert-bg);
+  color: var(--expert-ink);
+}
+.ontology-return-bar { position: sticky; z-index: 28; width: fit-content; margin-bottom: 16px; background: var(--page); border-radius: 8px; }
+.ontology-return-bar[hidden] { display: none; }
+.ontology-tree summary { display: flex; align-items: flex-start; gap: 6px; overflow: hidden; }
+.ontology-tree summary::before { content: '▸'; flex: none; color: var(--accent); }
+.ontology-tree details[open] > summary::before { content: '▾'; }
+.ontology-tree summary::-webkit-details-marker { display: none; }
+.ontology-tree .ontology-branch-label {
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.ontology-tree .ontology-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ontology-tree .ontology-count { flex: none; }
+.ontology-tree summary[aria-current="true"] { background: var(--accent-soft); border-radius: 6px; }

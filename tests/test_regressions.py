@@ -210,8 +210,8 @@ def test_external_document_cited_in_different_revisions(tmp_path):
     rev = [c for c in _real(res) if c["type"] == "revision"]
     assert len(rev) == 1, [c["explanation"] for c in rev]
     c = rev[0]
-    assert (c["doc_a"], c["doc_b"]) == ("A", "B") and c["rule_applied"] == "newer_version"
-    assert c["proposed_value"] == "ТР-0010-OR-470-7731/A" and "Обновить ссылку в A" in c["proposal"]
+    assert (c["doc_a"], c["doc_b"]) == ("A", "B") and c["rule_applied"] == "expert_required"
+    assert c["proposed_value"] is None and c["expert_required"]
 
 
 def test_same_external_revision_and_corpus_codes_are_not_flagged(tmp_path):

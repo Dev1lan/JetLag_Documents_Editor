@@ -167,10 +167,35 @@ def read_raw(path: Path) -> tuple[str, list[int]]:
         lines = []
         for ws in wb.worksheets:
             lines.append(f"Лист {ws.title}")
+            headers = None
             for row in ws.iter_rows(values_only=True):
-                vals = [str(v) for v in row if v is not None and str(v).strip()]
-                if vals:
-                    lines.append(" — ".join(vals) if len(vals) == 2 else " | ".join(vals))
+                vals = [str(v).strip() if v is not None else "" for v in row]
+                if not any(vals):
+                    continue
+                names = [v.casefold() for v in vals]
+                parameter = {'parameter','indicator','property','показатель','параметр'}
+                value = {'value','значение'}
+                unit = {'unit','units','единица','ед. изм.'}
+                if set(names) & parameter and set(names) & value:
+                    headers = names
+                    lines.append(" | ".join(vals))
+                    continue
+                if headers:
+                    def cell(keys):
+                        return next((vals[i] for i,h in enumerate(headers) if h in keys and i < len(vals)), "")
+                    name,number,label=cell(parameter),cell(value),cell(unit)
+                    obj=cell({'object','equipment','объект'})
+                    # Explicit shared headers only; never guess units from a previous data row.
+                    if name and number:
+                        subject = name + (" of " + obj if obj else "")
+                        rest=[v for i,v in enumerate(vals) if v and i < len(headers) and headers[i] not in parameter | value | unit | {'object','equipment','объект'}]
+                        lines.append(" | ".join([subject, number + (" " + label if label else "")] + rest))
+                        continue
+                if len(vals) == 2 and vals[0] and vals[1] and not re.search(r"[,()]", vals[0]):
+                    lines.append(" — ".join(vals))
+                else:
+                    lines.append(" | ".join(vals))
+        wb.close()
         return "\n".join(lines), []
     raise ValueError(f"Неподдерживаемый формат: {path.name}")
 
@@ -259,6 +284,8 @@ def load_document(path: Path, doc_id: str) -> Document:
         doc.header["file_metadata"] = metadata
     doc.fragments = segment(doc, hdr_lines, pages)
     infer_identity(doc, lines[hdr_lines:])
+    from .english import infer_easa_metadata
+    infer_easa_metadata(doc)
     if not doc.effective_date:
         for fr in doc.fragments:
             if fr.is_header:
@@ -309,6 +336,7 @@ CODE_RE = re.compile(r"(?<![\wА-Яа-яЁё])((?:[А-ЯЁA-Z]{2,}(?:[-–][А-�
 CODE_STOP = {"ГЛАВА", "РАЗДЕЛ", "ЧАСТЬ", "ТАБЛИЦА", "ПРИЛОЖЕНИЕ", "СТАТЬЯ", "ПУНКТ", "РЕДАКЦИЯ", "ИЗМЕНЕНИЕ", "ИЗДАНИЕ",
              "ФОРМА", "ЛИСТ", "ТОМ", "КНИГА", "ВЫПУСК"}
 CODE_PREFIXES = {"ГОСТ", "ОСТ", "СТО", "ТУ", "РД", "АП", "ФАП", "НЛГ", "ОТР", "ДЛГ"}
+DOCUMENT_PREFIXES = CODE_PREFIXES | {"РТО", "СТП", "РПО", "ИН", "НТО", "ПИ", "РИ", "РЭ", "ТЗ"}
 OWN_REV_HEAD_RE = re.compile(r"(?i)(?<![А-Яа-яЁё])(?:редакци[яи]|ред\.)\s*(?:№\s*)?(\d+)(?!\d)")
 SUPERSEDES_HEAD_RE = re.compile(r"(?i)(?<![А-Яа-яЁё])(?:введ[её]н\w*\s+|вводится\s+)?взамен\s+(?P<what>[^;\n]+?)\s*(?:[.;]\s|[.;]?$|\n)")
 
@@ -333,6 +361,19 @@ def split_edition(code: str) -> tuple[str, str]:
     return code, ""
 
 
+def _own_code_in(text: str) -> str:
+    """Не принимать обозначение оборудования в названии за код документа."""
+    code = _code_in(text)
+    if not code:
+        return ""
+    prefix = re.match(r"[А-ЯЁA-Z]+", code).group(0)
+    before = text[:text.find(code)]
+    if prefix in DOCUMENT_PREFIXES or re.search(
+            r"(?:регламент|инструкция|программа|руководство|отч[её]т|обозначение|шифр|документ)\s*(?:№\s*)?$", before, re.I):
+        return code
+    return ""
+
+
 def infer_identity(doc: Document, body_lines: list[str]) -> None:
     """Обозначение, редакция и «взамен» — из названия и начала текста, если в шапке их нет.
 
@@ -348,10 +389,24 @@ def infer_identity(doc: Document, body_lines: list[str]) -> None:
         if len(head) >= 12:
             break
     head_text = "\n".join(head)
+    if not doc.version_date:
+        # Собственная дата редакции из титула. Дата заменяемого документа
+        # и произвольные даты в требованиях не являются датой этой редакции.
+        date_token = r"(?:\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})"
+        for line in head:
+            match = re.search(r"(?:редакци[яи]|ред\.)\s*(?:№?\s*\d+\s*)?(?:от|:)\s*(" + date_token + r")", line, re.I)
+            if match and not re.search(r"взамен|замен", line[:match.start()], re.I):
+                candidate = _norm_date(match.group(1))
+                try:
+                    date.fromisoformat(candidate)
+                except ValueError:
+                    continue
+                doc.version_date = candidate
+                break
     if not doc.doc_code:
         if re.search(r"№\s*[0-9A-Za-zА-Яа-яЁё][0-9A-Za-zА-Яа-яЁё\-–/.]*\d", doc.title or ""):
             return   # «ДЛГ № 2020-FATA-01020A-03 от …» — номер берёт реестр связей (links.doc_code_of)
-        code = _code_in(doc.title) or _code_in(head_text)
+        code = _own_code_in(doc.title) or _own_code_in(head_text)
         if code:
             base, year = split_edition(code)
             doc.doc_code = base

@@ -4,64 +4,104 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Сборщик правок</title>
+<script src="/static/theme.js"></script>
 <link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/ui-refinements.css">
+<link rel="stylesheet" href="/static/hero-documents.css">
 </head>
 <body>
+<a class="skip" href="#main">Перейти к содержимому</a>
 <header class="top">
-  <div class="brand">
-    <div class="logo" aria-hidden="true">СП</div>
+  <a class="brand ui-brand-home" id="brandHome" href="#docs" aria-label="Сборщик правок — к документам">
+    <span class="logo" aria-hidden="true"></span>
     <div>
       <div class="brand-name">Сборщик правок</div>
-      <div class="brand-sub">смысловые коллизии показателей в технической документации</div>
+      <div class="brand-sub">Сверка технической документации</div>
     </div>
+  </a>
+  <div class="header-tools">
+    <div class="run-info" id="runInfo">Анализ ещё не запускался</div>
+    <button class="ui-theme-toggle" id="themeToggle" type="button" aria-label="Тёмная тема" aria-pressed="false">
+      <svg class="ui-theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="4.5"></circle>
+        <path d="M12 2.5v2m0 15v2m9.5-9.5h-2m-15 0h-2m16.2-6.7-1.4 1.4m-10.6 10.6-1.4 1.4m13.4 0-1.4-1.4M6.7 6.7 5.3 5.3"></path>
+      </svg>
+      <svg class="ui-theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10.4 4.1a8.2 8.2 0 1 0 9.5 10.6 7.6 7.6 0 0 1-9.5-10.6Z"></path>
+        <path d="M18 3.2c0 2.3-.9 3.2-3.1 3.2 2.2 0 3.1 1 3.1 3.2 0-2.2.9-3.2 3.1-3.2-2.2 0-3.1-.9-3.1-3.2Z"></path>
+        <path d="M21 10.2v2.4m-1.2-1.2h2.4"></path>
+      </svg>
+    </button>
   </div>
-  <div class="run-info" id="runInfo">Анализ ещё не запускался</div>
 </header>
 
-<nav class="tabs" id="tabs">
-  <button data-tab="docs" class="active">1 · Документы</button>
-  <button data-tab="catalog">2 · Каталог показателей</button>
-  <button data-tab="collisions">3 · Коллизии и решения</button>
-  <button data-tab="viewer">Текст документа</button>
-  <button data-tab="dashboard">4 · Дашборд</button>
-  <button data-tab="journal">Журнал и экспорт</button>
-  <button data-tab="sessions">Сессии</button>
-  <button data-tab="quality">Качество</button>
+<nav class="tabs" id="tabs" aria-label="Шаги работы и разделы">
+  <div class="steps" role="list">
+    <button data-tab="docs" class="active" role="listitem"><span class="n">1</span><span class="t">Документы<small>загрузка и анализ</small></span></button>
+    <button data-tab="collisions" role="listitem"><span class="n">2</span><span class="t">Согласование<small>решения по файлам</small></span></button>
+    <button data-tab="journal" role="listitem"><span class="n">3</span><span class="t">Правки<small>копии и экспорт</small></span></button>
+    <button data-tab="dashboard" role="listitem"><span class="n">4</span><span class="t">Сверка и итог<small>что изменилось</small></span></button>
+  </div>
+  <div class="more" aria-label="Справочные разделы">
+    <button data-tab="catalog">Показатели</button>
+    <button data-tab="viewer">Текст документа</button>
+    <button data-tab="sessions">Сессии</button>
+    <button data-tab="quality">Качество</button>
+  </div>
 </nav>
 
-<main>
+<main id="main" tabindex="-1">
+  <div id="ontologyReturnBar" class="ontology-return-bar" hidden><button id="ontologyBack" type="button">← Назад к дереву</button></div>
   <!-- 1. Документы -->
   <section id="tab-docs" class="tab active">
+    <div class="hero hero-with-documents">
+      <div>
+        <h1>Найдём расхождения<br>в документации</h1>
+        <p class="lead">Выберите комплект или загрузите свои файлы, запустите анализ, затем согласуйте правки по каждому файлу и сверьте исправленные копии.</p>
+      </div>
+      <img class="hero-documents" src="/static/hero-documents.svg" width="420" height="216" alt="">
+    </div>
     <div class="grid2">
       <div class="panel">
         <h2>Набор документов</h2>
-        <label class="lbl">Корпус</label>
+        <label class="lbl" for="corpusSel">Комплект для анализа</label>
         <select id="corpusSel"></select>
-        <div class="dropzone" id="dropzone">
-          <input type="file" id="fileInput" multiple accept=".txt,.docx,.pdf,.xlsx,.md">
-          <div><b>Перетащите файлы</b> или нажмите, чтобы выбрать<br><span class="muted">TXT, DOCX, PDF с текстовым слоем, XLSX</span></div>
-        </div>
-        <div id="uploadMsg" class="muted"></div>
+        <p id="privacyDemoHint" class="helper" hidden>Два учебных файла с вымышленными реквизитами. После анализа откройте обезличенный JSON и найдите в нём метки <code>[PII_…]</code>.</p>
+        <form id="uploadForm" class="upload-form">
+          <div class="dropzone" id="dropzone">
+            <input type="file" id="fileInput" aria-label="Выбрать файлы комплекта" multiple accept=".txt,.docx,.pdf,.xlsx,.md">
+            <div><b>Выбрать файлы</b><br><span class="muted">Перетащите TXT, DOCX, PDF с текстовым слоем или XLSX</span></div>
+          </div>
+          <label class="lbl" for="corpusName">Название комплекта</label>
+          <input type="text" id="corpusName" maxlength="120" placeholder="Например, RRJ‑95 · повторная сверка">
+          <button type="submit" class="primary" id="uploadBtn" disabled>Загрузить комплект</button>
+          <div id="uploadMsg" class="muted" role="status"></div>
+        </form>
       </div>
       <div class="panel">
         <h2>Запуск анализа</h2>
-        <label class="lbl" for="backendSel">Режим анализа</label>
+        <div class="lbl ui-help-row">
+          <label for="backendSel">Режим анализа</label>
+          <button class="ui-help" id="backendHelp" type="button" aria-label="Справка о режиме анализа" aria-describedby="backendHint" hidden>?</button>
+        </div>
         <select id="backendSel" aria-describedby="backendHint"></select>
-        <div id="backendHint" class="muted small" hidden></div>
-        <label class="lbl">Дата анализа (какая редакция действует)</label>
+        <span id="backendHint" hidden></span>
+        <label class="lbl" for="analysisDate">Дата проверки редакций</label>
         <input type="date" id="analysisDate">
-        <label class="lbl">Эталон (точное имя файла; пусто — обычная сверка)</label>
+        <details class="reference-settings" id="referenceSettings">
+        <summary>Эталон для сверки</summary>
+        <label class="lbl" for="referenceFile">Имя файла</label>
         <input id="referenceFile" type="text" placeholder="01-reference.txt">
-        <label class="lbl">Пункт эталона (необязательно)</label><input id="referenceClause" type="text" placeholder="3.2">
-        <label><input id="referenceConfirmed" type="checkbox"> Подтверждаю применимость выбранного эталона</label>
+        <label class="lbl" for="referenceClause">Пункт (необязательно)</label><input id="referenceClause" type="text" placeholder="3.2">
+        <label class="chk"><input id="referenceConfirmed" type="checkbox"> Подтверждаю применимость эталона</label>
+        </details>
         <button class="primary big" id="runBtn">Запустить анализ</button>
-        <div id="runMsg" class="muted"></div>
-        <p class="muted small">Вердикт «коллизия / совместимо» и выбор приоритетного значения принимают правила в коде.
-          LLM сначала составляет каталог по всем документам, затем собирает упоминания каждого показателя. В режиме rules LLM не вызывается; каждая цитата проверяется на дословное совпадение с текстом.</p>
+        <div id="runMsg" class="muted" role="status"></div>
       </div>
     </div>
     <div class="panel">
-      <h2>Документы корпуса</h2>
+      <h2 id="documentsHeading">Документы последнего анализа</h2>
+      <p class="muted" id="analyzedCorpus">Комплект ещё не проверен</p>
       <table class="tbl" id="docsTbl"></table>
     </div>
   </section>
@@ -70,16 +110,28 @@
   <section id="tab-catalog" class="tab">
     <div class="panel">
       <div class="row-between">
-        <h2>Этап 1 · Каталог показателей</h2>
+        <h2>Смысловая структура показателей</h2>
         <input type="search" id="catSearch" placeholder="Поиск по названию, синонимам, документу">
       </div>
       <div class="chips" id="groupChips"></div>
-      <table class="tbl" id="catTbl"></table>
+      <div id="ontologySummary" class="ontology-summary" role="status"></div>
+      <div class="ontology-layout">
+        <nav class="ontology-tree" id="ontologyTree" aria-label="Направления, объекты и показатели"></nav>
+        <section id="ontologyDetail" class="ontology-detail" aria-label="Выбранное направление или показатель"></section>
+      </div>
+      <details class="ontology-flat"><summary>Таблица всех показателей</summary>
+        <div class="ontology-table-scroll"><table class="tbl" id="catTbl"></table></div>
+      </details>
     </div>
   </section>
 
   <!-- 3. Коллизии -->
   <section id="tab-collisions" class="tab">
+    <div class="section-head">
+      <h1>Согласование</h1>
+      <p class="lead">Пройдите файлы по очереди: примите, измените или отклоните предложение по каждой коллизии, затем внесите принятые правки в копии.</p>
+    </div>
+    <div class="panel" id="fileReview"></div>
     <div class="filters">
       <select id="fType"><option value="">Все типы</option></select>
       <select id="fSev"><option value="">Любая критичность</option></select>
@@ -108,9 +160,21 @@
 
   <!-- 4. Дашборд -->
   <section id="tab-dashboard" class="tab">
+    <div class="section-head">
+      <h1>Сверка и итог</h1>
+      <p class="lead">Повторно сверьте исправленные копии — система покажет, что устранено, что осталось и что появилось.</p>
+    </div>
+    <div class="btnrow recheck-row">
+      <label for="recheckMode">Режим повторной сверки</label>
+      <select id="recheckMode"><option value="rules">Без ИИ — правила</option><option value="openai_compat">С ИИ — Qwen</option></select>
+      <button id="recheckBtn" class="primary">Повторно сверить исправленные копии</button>
+      <button id="continueBtn" hidden>Продолжить работу с исправленными копиями</button>
+    </div>
+    <p id="recheckMsg" class="muted" role="status"></p>
+    <section id="changes" class="changes" hidden aria-labelledby="changesTitle"></section>
+    <h2 class="block-title">Ход ревью</h2>
+    <div class="panel ui-review-progress" id="progressPanel"></div>
     <div class="kpis" id="kpis"></div>
-    <button id="recheckBtn" class="primary">Повторно сверить исправленные копии</button><div id="recheckMsg" class="muted"></div>
-    <div class="panel" id="progressPanel"></div>
     <div class="grid2">
       <div class="panel"><h3>Коллизии по группам показателей</h3><div id="chartGroups" class="chart"></div></div>
       <div class="panel"><h3>Коллизии по типам</h3><div id="chartTypes" class="chart"></div></div>
@@ -124,8 +188,12 @@
 
   <!-- Журнал -->
   <section id="tab-journal" class="tab">
+    <div class="section-head">
+      <h1>Правки и экспорт</h1>
+      <p class="lead">Исправленные копии документов, журнал решений и отчёты.</p>
+    </div>
     <div class="panel">
-      <h2>Экспорт</h2>
+      <h2>Отчёты</h2>
       <div class="btnrow">
         <a class="btn" href="/api/export/html" target="_blank">Отчёт HTML</a>
         <a class="btn" href="/api/export/html?download=1">Скачать HTML</a>
@@ -156,6 +224,8 @@
 <div id="tooltip" class="tooltip" role="tooltip"></div>
 <div id="modal" class="modal hidden"><div class="modal-box" id="modalBox"></div></div>
 <div id="toast" class="toast"></div>
+<script src="/static/ontology.js"></script>
+<script src="/static/ui-help.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

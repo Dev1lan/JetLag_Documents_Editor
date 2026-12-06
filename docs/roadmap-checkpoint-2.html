@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Сборщик правок · Роадмап второго чек-поинта</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #122443;
+      --muted: #435773;
+      --blue: #084eb7;
+      --navy: #10254f;
+      --paper: #f1f5fb;
+      --line: #d7e2f1;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+    .sheet { width: min(100% - 48px, 1360px); margin: 28px auto; }
+    header {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 31%); align-items: end;
+      gap: 30px; border-radius: 22px; padding: 32px 38px; color: white;
+      background: linear-gradient(110deg, #10254f 5%, #153b80 58%, #084eb7);
+    }
+    .eyebrow, .stage { margin: 0 0 8px; font-size: .79rem; font-weight: 700; letter-spacing: .095em; text-transform: uppercase; }
+    .eyebrow { color: #b7d4ff; }
+    h1 { margin: 0; font-size: clamp(2.2rem, 5vw, 4.4rem); line-height: .99; letter-spacing: -.055em; }
+    .subtitle { margin: 14px 0 0; color: #e3eeff; font-size: clamp(1rem, 1.8vw, 1.28rem); }
+    .milestone { padding: 0 0 0 19px; border-left: 2px solid #85b7ff; }
+    .milestone strong { display: block; font-size: 1.12rem; }
+    .milestone p { margin: 7px 0 0; color: #e3eeff; }
+    .roadmap { list-style: none; margin: 20px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .card { position: relative; border: 1px solid var(--line); border-top: 4px solid var(--tone, var(--blue)); padding: 21px 23px; border-radius: 16px; background: white; }
+    .card:first-child { --tone: #11765f; }
+    .card:last-child { --tone: #596497; }
+    .stage { color: var(--tone, var(--blue)); }
+    h2 { font-size: clamp(1.35rem, 2.3vw, 1.8rem); margin: 0 0 11px; line-height: 1.15; letter-spacing: -.025em; }
+    ul, .demo { margin: 0; padding: 0 0 0 1.2em; }
+    li li { margin: 0 0 9px; color: var(--muted); }
+    li li:last-child { margin-bottom: 0; }
+    li li strong { color: var(--ink); font-weight: 650; }
+    li li::marker { color: var(--tone, var(--blue)); }
+    .proof { display: grid; grid-template-columns: 1fr 1fr 1.1fr; gap: 20px; margin: 17px 0 0; padding: 17px 23px; border: 1px solid var(--line); border-radius: 16px; background: #e6effc; }
+    .proof p { margin: 0; color: var(--muted); }
+    .proof strong { display: block; color: var(--navy); font-size: 1.45rem; line-height: 1.2; margin-bottom: 3px; }
+    footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px; margin: 13px 2px 0; color: var(--muted); font-size: .84rem; }
+    a { color: var(--blue); text-underline-offset: .15em; }
+    footer div { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+    @media (max-width: 930px) {
+      header { grid-template-columns: 1fr; gap: 19px; }
+      .roadmap, .proof { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 540px) {
+      .sheet { width: calc(100% - 24px); margin: 12px auto; }
+      header, .card, .proof { padding: 18px; }
+    }
+    @media print {
+      @page { size: A4 landscape; margin: 9mm; }
+      body { background: white; font-size: 11pt; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .sheet { width: 100%; margin: 0; }
+      header { grid-template-columns: minmax(0, 1fr) minmax(200px, 31%); padding: 18px 22px; }
+      h1 { font-size: 36pt; }
+      .roadmap, .proof { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .card, .proof { padding: 13px 15px; break-inside: avoid; }
+      h2 { font-size: 16pt; }
+    }
+  </style>
+</head>
+<body>
+<main class="sheet">
+  <header>
+    <div>
+      <p class="eyebrow">JetLag · Т1 · Второй чек-поинт · 5 декабря</p>
+      <h1>Сборщик правок</h1>
+      <p class="subtitle">Роадмап от утреннего чека до финальной защиты</p>
+    </div>
+    <div class="milestone">
+      <strong>Главный результат дня</strong>
+      <p>Пользователь может проверить исправленные копии и продолжить ревью без повторной загрузки документов.</p>
+    </div>
+  </header>
+
+  <ol class="roadmap" aria-label="Этапы работы">
+    <li class="card">
+      <p class="stage">Готово между чеками</p>
+      <h2>Сверка и исправление</h2>
+      <ul>
+        <li><strong>Именованные комплекты и история сессий.</strong> Сохранённые копии доступны после закрытия окна.</li>
+        <li><strong>Повторная сверка по правилам или с Qwen.</strong> Оставшиеся коллизии можно открыть на новый проход.</li>
+        <li><strong>Паспорт проверки и объяснение совместимости.</strong> Видны цитаты, условия и применённое правило.</li>
+        <li><strong>Светлая и тёмная темы.</strong> Добавлен учебный комплект обезличивания.</li>
+      </ul>
+    </li>
+    <li class="card">
+      <p class="stage">Демонстрация на чеке</p>
+      <h2>Три коротких показа</h2>
+      <ol class="demo">
+        <li><strong>Пять TXT.</strong> Эталон 12 месяцев, две правки, скачивание копий и повторная сверка.</li>
+        <li><strong>Реальный RRJ‑95.</strong> Открываем одну находку, две цитаты и основание решения.</li>
+        <li><strong>Обезличивание.</strong> Скачиваем JSON и показываем одинаковую HMAC-метку для одного учебного email в двух файлах.</li>
+      </ol>
+    </li>
+    <li class="card">
+      <p class="stage">До финальной защиты</p>
+      <h2>Приёмка и выступление</h2>
+      <ul>
+        <li><strong>RRJ‑95.</strong> Перепроверить два спорных исхода на размеченных парах.</li>
+        <li><strong>Демо.</strong> Прогнать сценарий на ноутбуке для защиты и подготовить скачанные копии и отчёты.</li>
+        <li><strong>Черновик презентации в работе.</strong> Задача, схема работы, демо, результаты и дальнейшие шаги.</li>
+        <li><strong>Резерв после защиты.</strong> Фильтрация фрагментов для Qwen и экспорт правок в XLSX.</li>
+      </ul>
+    </li>
+  </ol>
+
+  <section class="proof" aria-label="Проверенные результаты">
+    <p><strong>248 из 248</strong>автоматических тестов прошли</p>
+    <p><strong>2 правки по эталону</strong>на пяти учебных TXT с живым Qwen</p>
+    <p><strong>6 из 8</strong>ожидаемых исходов на размеченных парах RRJ‑95 совпали. В этом прогоне находки дали правила.</p>
+  </section>
+
+  <footer>
+    <span>Срез сборки <code>develop · 14114c6</code></span>
+    <div>
+      <a href="roadmap-full.html">Полный роадмап</a>
+      <a href="defense-4-6.md">Проверки и метрики RRJ‑95</a>
+      <a href="evidence/defense-workflow-results.md">Протокол сквозного демо</a>
+    </div>
+  </footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "passed": true,
+  "concepts": 8,
+  "source_navigation": true,
+  "manual_save_reload_reset": true,
+  "alias_search": true,
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "mobile_width": 390,
+  "page_errors": []
+}
