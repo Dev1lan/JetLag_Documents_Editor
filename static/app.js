@@ -824,7 +824,7 @@ function chQuote(cls, head, q) {
   if (!q) return "";
   return `<div class="ch-q ${cls}"><div class="h">${esc(head)}</div>
     <blockquote>${q.quote ? "«" + esc(q.quote) + "»" : esc(q.value || "—")}</blockquote>
-    <div class="src">${esc([q.doc, q.clause].filter(Boolean).join(" · "))}${q.value && q.quote ? ` · значение: <b>${esc(q.value)}</b>` : ""}</div></div>`;
+    <div class="src">${esc([q.doc, q.clause].filter(Boolean).join(" · "))}${q.value && q.quote && q.value !== q.quote ? ` · значение: <b>${esc(q.value)}</b>` : ""}</div></div>`;
 }
 const chStatus = (it) => it.status ? ` ${stBadge(it.status)}` : "";
 function chSides(it) {
@@ -832,19 +832,25 @@ function chSides(it) {
 }
 function chFixedItem(it) {
   const b = it.before?.value, a = it.after?.value;
+  const compact = [b, a].every(value => !value || value.length <= 72);
   return `<details class="ch-item"><summary>
       <span class="ttl"><span class="kind">${esc(it.kind_label || "")}${chStatus(it)}</span>${esc(it.title)}</span>
-      ${b || a ? `<span class="ch-delta" aria-label="было ${esc(b || "—")}, стало ${esc(a || "—")}"><s>${esc(b || "—")}</s><span class="arr" aria-hidden="true">→</span><span class="to">${esc(a || "—")}</span></span>` : ""}
+      ${compact && (b || a) ? `<span class="ch-delta" aria-label="было ${esc(b || "—")}, стало ${esc(a || "—")}"><s>${esc(b || "—")}</s><span class="arr" aria-hidden="true">→</span><span class="to">${esc(a || "—")}</span></span>` : ""}
       <span class="chev"><span class="o">Подробнее ▾</span><span class="c">Свернуть ▴</span></span></summary>
     <div class="ch-body">${chQuote("before", "Было", it.before)}${chQuote("after", "Стало", it.after)}${chQuote("ref", "Эталон", it.reference)}</div></details>`;
 }
-function chOpenItem(it, btnLabel, primary) {
+function chOpenItem(it, btnLabel, primary, unchecked = false) {
+  const value = it.after?.value || it.before?.value;
+  const approved = ["accepted", "edited"].includes(it.status);
+  const reason = it.reason?.replace(/^Копия не перепроверена:\s*/i, "");
   const quotes = it.sides?.length ? chSides(it) + chQuote("ref", "Эталон", it.reference)
     : chQuote("before", "Было", it.before) + chQuote("after", "Сейчас в копии", it.after) + chQuote("ref", "Эталон", it.reference);
   return `<div class="ch-item"><div class="ch-row"><span class="ttl"><span class="kind">${esc(it.kind_label || "")}${chStatus(it)}</span>${esc(it.title)}</span>
-      ${it.before?.value || it.after?.value ? `<span class="ch-delta">${esc((it.after || it.before).value)}</span>` : ""}</div>
-    ${it.question || it.reason ? `<div class="ch-question"><p>${[it.question ? `<b>Нужно решить:</b> ${esc(it.question)}` : "", it.reason ? `<span class="ch-reason">${esc(it.reason)}</span>` : ""].filter(Boolean).join("<br>")}</p></div>` : ""}
-    <div class="ch-question">${it.before || it.after || it.reference ? `<details ${it.sides?.length ? "open" : ""}><summary>Цитаты</summary><div class="ch-body" style="padding:12px 0 0">${quotes}</div></details>` : "<span></span>"}
+      ${value && value.length <= 72 ? `<span class="ch-delta">${esc(value)}</span>` : ""}</div>
+    ${unchecked ? `<div class="ch-question"><p><b>${approved ? "Решение принято. Устранение не подтверждено." : "Результат сверки не подтверждён."}</b>
+      ${reason ? `<br><span class="ch-reason">Причина: ${esc(reason)}</span>` : ""}</p></div>`
+      : it.question || reason ? `<div class="ch-question"><p>${[it.question ? `<b>Нужно решить:</b> ${esc(it.question)}` : "", reason ? `<span class="ch-reason">${esc(reason)}</span>` : ""].filter(Boolean).join("<br>")}</p></div>` : ""}
+    <div class="ch-question">${quotes ? `<details ${it.sides?.length ? "open" : ""}><summary>Цитаты</summary><div class="ch-body" style="padding:12px 0 0">${quotes}</div></details>` : "<span></span>"}
       <button class="${primary ? "primary" : ""}" data-open="${esc(it.open_url || "")}" data-cid="${esc(it.id)}">${esc(btnLabel)}</button></div></div>`;
 }
 async function loadChanges() {
@@ -872,12 +878,12 @@ async function loadChanges() {
       <div class="meta">${esc(rep.mode_label || (partial ? "Сверка прошла частично" : "Сверка прошла полностью"))}${when ? " · " + esc(when) : ""}</div></div>
       ${rep.mock ? `<span class="mock-flag">Демонстрационные данные</span>` : ""}</div>
     ${partial ? `<div class="partial-banner" role="alert"><span class="ic" aria-hidden="true">!</span><div><b>Сверка прошла частично</b>
-      Не проверено: ${n("unchecked")} ${plural(n("unchecked"), "случай", "случая", "случаев")}. ${n("unchecked") === 1 ? "Он остаётся открытым" : "Они остаются открытыми"} — результат по ${n("unchecked") === 1 ? "нему" : "ним"} не засчитан.</div></div>` : ""}
-    <div class="ch-summary">${sumCard("fixed", "устранено")}${sumCard("remaining", "осталось")}${sumCard("new", "появилось")}${partial ? sumCard("unchecked", "не проверено") : ""}</div>
+      ${n("unchecked") ? `Не проверено: ${n("unchecked")} ${plural(n("unchecked"), "случай", "случая", "случаев")}. Для них пока нельзя подтвердить результат по копиям.` : "Часть комплекта требует дополнительной проверки."}</div></div>` : ""}
+    <div class="ch-summary">${sumCard("fixed", "устранено")}${sumCard("remaining", "осталось")}${sumCard("new", "появилось")}${partial && n("unchecked") ? sumCard("unchecked", "не проверено") : ""}</div>
     ${block("fixed", "Устранено", rep.fixed || [], chFixedItem, "Устранение ни одной коллизии не подтверждено.")}
     ${block("remaining", "Осталось", rep.remaining || [], (it) => chOpenItem(it, "Продолжить работу", true), partial ? "В проверенной части оставшихся коллизий не найдено." : "Открытых находок нет.")}
     ${block("new", "Появилось", rep.new || [], (it) => chOpenItem(it, "Открыть на ревью", false), partial ? "В проверенной части новых коллизий не найдено." : "Повторная сверка новых коллизий не нашла.")}
-    ${partial ? block("unchecked", "Не проверено", rep.unchecked || [], (it) => chOpenItem(it, "Открыть", false), "—") : ""}`;
+    ${partial && n("unchecked") ? block("unchecked", "Не проверено", rep.unchecked || [], (it) => chOpenItem(it, "Открыть исходную карточку", false, true), "—") : ""}`;
   box.hidden = false;
   $$("#changes [data-open]").forEach((b) => {
     b.disabled = Boolean(rep.mock);
