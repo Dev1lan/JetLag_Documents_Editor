@@ -271,8 +271,6 @@ def condition_relation(a: Claim, b: Claim) -> str:
     """same | specific (одно общее, другое частное) | different"""
     if a.modification and b.modification and a.modification != b.modification:
         return "different"
-    if a.kind == b.kind == "modality" and _braked_towing(a) and _braked_towing(b):
-        return "same"
     from .english import is_english, condition_phases
     if is_english(a.quote) or is_english(b.quote):
         pa,pb = condition_phases(a),condition_phases(b)
@@ -547,6 +545,16 @@ def analyze(claims: list[Claim], docs: dict, registry: dict, term_checker=None, 
                 continue
             rel = condition_relation(a, b)
             verdict, note = _compare(a, b, term_checker)
+            if verdict == "conflict" and a.kind == "modality" and _braked_towing(a) and _braked_towing(b):
+                if rel == "different":
+                    compatibles.append(_mk_note(a, b, ind, "Разные условия буксировки: "
+                                                f"«{a.condition}» / «{b.condition}».", "specific_scope"))
+                else:
+                    conflicts.append(_mk_conflict(a, b, "modality", group, docs, "expert_required", None,
+                        "Уточните, совпадают ли состояние торможения и остальные условия буксировки. "
+                        "Приоритет документа не подтверждает применимость запрета к этой операции.",
+                        modality_pair=(a.modality, b.modality)))
+                continue
             if verdict == "conflict" and a.kind == "numeric" and _nested_stricter(a, b, docs):
                 verdict, note = "compatible", "диапазон документа нижнего уровня целиком внутри диапазона документа верхнего уровня (более строгий допуск)"
             if verdict == "conflict" and a.kind == "numeric" and rel == "same" and a.doc_id != b.doc_id \

@@ -4,11 +4,13 @@ New examples and negative controls accompany the already inspected regression se
 These tests are not an independent estimate of production quality.
 """
 from pathlib import Path
+from types import SimpleNamespace
 import importlib.util
 
 import pytest
 
 from app.pipeline import run_pipeline
+from app.detect import condition_relation
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -101,6 +103,35 @@ def test_braked_towing_is_compared_but_unbraked_towing_is_not(tmp_path):
     result = corpus(tmp_path, "1.1 Буксировка самолёта с заторможенными колёсами запрещается.",
                     "1.1 Допускается буксировка при выключенном стояночном тормозе.")
     assert not result["conflicts"]
+
+
+def test_braked_towing_keeps_separately_extracted_scope_conditions():
+    a = SimpleNamespace(
+        kind="modality", modification="", cond_ctx=[], cond_parts=[],
+        quote="При обледенении запрещается буксировка с заторможенными колёсами.",
+        condition_key=["обледенение"],
+    )
+    b = SimpleNamespace(
+        kind="modality", modification="", cond_ctx=[], cond_parts=[],
+        quote="При сухом покрытии допускается буксировка при включённом стояночном тормозе.",
+        condition_key=["сухой", "покрытие"],
+    )
+    assert condition_relation(a, b) == "different"
+
+
+def test_braked_towing_with_uncertain_overlap_never_suggests_automatic_edit(tmp_path):
+    a = tmp_path / "normative.txt"
+    b = tmp_path / "instruction.txt"
+    a.write_text("doc_id: A\npriority_level: 1\n\n"
+                 "1.1 При обледенении запрещается буксировка воздушного судна с заторможенными колёсами.", "utf-8")
+    b.write_text("doc_id: B\npriority_level: 3\n\n"
+                 "1.1 При сухом покрытии допускается буксировка воздушного судна при включённом стояночном тормозе.", "utf-8")
+
+    result = run_pipeline([a, b], backend="rules", analysis_date="2026-12-05")
+
+    conflict, = result["conflicts"]
+    assert conflict["expert_required"]
+    assert conflict["target_claim"] is None and conflict["proposed_value"] is None
 
 
 def test_benchmark_has_a_revision_label_without_git(tmp_path, monkeypatch):
