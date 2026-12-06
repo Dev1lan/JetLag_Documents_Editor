@@ -1,0 +1,194 @@
+{
+  "findings": [
+    {
+      "doc_a": "doc05",
+      "doc_b": "doc06",
+      "object": "ресурс до первого ремонта",
+      "type": "даты и сроки",
+      "quote_a": "2000 часов",
+      "quote_b": "5000 часов",
+      "winner": null,
+      "rule": "expert_required"
+    },
+    {
+      "doc_a": "doc03",
+      "doc_b": "doc05",
+      "object": "периодичность тренировки персонала",
+      "type": "даты и сроки",
+      "quote_a": "12 месяц",
+      "quote_b": "24 месяца",
+      "winner": "doc03",
+      "rule": "hierarchy"
+    },
+    {
+      "doc_a": "doc05",
+      "doc_b": "doc07",
+      "object": "периодичность тренировки персонала",
+      "type": "даты и сроки",
+      "quote_a": "24 месяца",
+      "quote_b": "12 месяцев",
+      "winner": "doc07",
+      "rule": "hierarchy"
+    },
+    {
+      "doc_a": "doc01",
+      "doc_b": "doc02",
+      "object": "допустимый износ тормозных колодок",
+      "type": "числовое значение",
+      "quote_a": "2 мм",
+      "quote_b": "5 мм",
+      "winner": "doc01",
+      "rule": "hierarchy"
+    },
+    {
+      "doc_a": "doc01",
+      "doc_b": "doc05",
+      "object": "периодичность проверки манжет",
+      "type": "даты и сроки",
+      "quote_a": "12 месяцев",
+      "quote_b": "6 месяцев",
+      "winner": "doc01",
+      "rule": "hierarchy"
+    },
+    {
+      "doc_a": "doc02",
+      "doc_b": "doc06",
+      "object": "интервал контроля узла шасси",
+      "type": "даты и сроки",
+      "quote_a": "24 месяца",
+      "quote_b": "12 месяцев",
+      "winner": null,
+      "rule": "expert_required"
+    },
+    {
+      "doc_a": "doc01",
+      "doc_b": "doc03",
+      "object": "толщина покрытия",
+      "type": "числовое значение",
+      "quote_a": "50 мм",
+      "quote_b": "40 мм",
+      "winner": "doc01",
+      "rule": "hierarchy"
+    },
+    {
+      "doc_a": "doc01",
+      "doc_b": "doc06",
+      "object": "толщина покрытия",
+      "type": "числовое значение",
+      "quote_a": "50 мм",
+      "quote_b": "40 мм",
+      "winner": "doc01",
+      "rule": "hierarchy"
+    },
+    {
+      "doc_a": "doc03",
+      "doc_b": "doc08",
+      "object": "толщина покрытия",
+      "type": "числовое значение",
+      "quote_a": "40 мм",
+      "quote_b": "60 мм",
+      "winner": null,
+      "rule": "expert_required"
+    },
+    {
+      "doc_a": "doc08",
+      "doc_b": "doc06",
+      "object": "толщина покрытия",
+      "type": "числовое значение",
+      "quote_a": "60 мм",
+      "quote_b": "40 мм",
+      "winner": "doc08",
+      "rule": "hierarchy"
+    },
+    {
+      "doc_a": "doc08",
+      "doc_b": "doc05",
+      "object": "ресурс до первого ремонта",
+      "type": "даты и сроки",
+      "quote_a": "3000 час",
+      "quote_b": "2000 часов",
+      "winner": "doc08",
+      "rule": "hierarchy"
+    },
+    {
+      "doc_a": "doc08",
+      "doc_b": "doc06",
+      "object": "ресурс до первого ремонта",
+      "type": "даты и сроки",
+      "quote_a": "3000 час",
+      "quote_b": "5000 часов",
+      "winner": "doc08",
+      "rule": "hierarchy"
+    },
+    {
+      "doc_a": "doc01",
+      "doc_b": "doc06",
+      "object": "предельное отклонение геометрии площадки",
+      "type": "числовое значение",
+      "quote_a": "3 мм",
+      "quote_b": "5 мм",
+      "winner": "doc01",
+      "rule": "hierarchy"
+    },
+    {
+      "doc_a": "doc03",
+      "doc_b": "doc06",
+      "object": "предельное отклонение геометрии площадки",
+      "type": "числовое значение",
+      "quote_a": "3 мм",
+      "quote_b": "5 мм",
+      "winner": "doc03",
+      "rule": "hierarchy"
+    },
+    {
+      "doc_a": "doc05",
+      "doc_b": "doc07",
+      "object": "ресурс тормозных дисков",
+      "type": "даты и сроки",
+      "quote_a": "2500 часов",
+      "quote_b": "1500 часов",
+      "winner": null,
+      "rule": "expert_required"
+    },
+    {
+      "doc_a": "doc06",
+      "doc_b": "doc07",
+      "object": "глубина впадин на покрытии",
+      "type": "числовое значение",
+      "quote_a": "8 мм",
+      "quote_b": "12 мм",
+      "winner": null,
+      "rule": "expert_required"
+    },
+    {
+      "doc_a": "doc02",
+      "doc_b": "doc05",
+      "object": "время реагирования аварийной службы",
+      "type": "числовое значение",
+      "quote_a": "20 минут",
+      "quote_b": "30 минут",
+      "winner": null,
+      "rule": "expert_required"
+    },
+    {
+      "doc_a": "doc02",
+      "doc_b": "doc07",
+      "object": "срок хранения огнетушащего состава",
+      "type": "даты и сроки",
+      "quote_a": "18 месяцев",
+      "quote_b": "12 месяцев",
+      "winner": null,
+      "rule": "expert_required"
+    },
+    {
+      "doc_a": "doc04",
+      "doc_b": "doc07",
+      "object": "масса багажа на пассажира",
+      "type": "числовое значение",
+      "quote_a": "20 кг",
+      "quote_b": "23 кг",
+      "winner": "doc04",
+      "rule": "hierarchy"
+    }
+  ]
+}
