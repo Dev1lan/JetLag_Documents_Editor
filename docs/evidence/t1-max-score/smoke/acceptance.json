@@ -1,0 +1,24 @@
+{
+  "passed": true,
+  "input_files": 5,
+  "operator_reference": false,
+  "live_llm": false,
+  "types": [
+    "date_term",
+    "modality",
+    "numeric",
+    "revision",
+    "revision_superseded",
+    "terminology",
+    "unit"
+  ],
+  "literal_quotes": true,
+  "unit_equivalence_explained": true,
+  "originals_unchanged": true,
+  "exports": [
+    "JSON",
+    "HTML",
+    "DOCX"
+  ],
+  "evaluation_role": "synthetic rehearsal"
+}

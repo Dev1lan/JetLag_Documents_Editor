@@ -760,7 +760,9 @@ def extract_fragment(doc: Document, fr: Fragment, registry: dict) -> list[Claim]
 
     # 1) термины
     is_terms_section = bool(re.search(r"термин|определени|глоссари", fr.section, re.I))
-    tm = re.match(r"^([А-ЯЁA-Z][А-ЯЁа-яёA-Za-z0-9\-]*(?:\s+[а-яёa-zА-ЯЁA-Z0-9\-]+){0,6})\s+[—–]\s+(.{8,})$", s)
+    tm = re.match(r"^(?:Термин:\s*)?([А-ЯЁа-яёA-Z][А-ЯЁа-яёA-Za-z0-9\-]*(?:\s+[а-яёa-zА-ЯЁA-Z0-9\-]+){0,6}(?:\s*\([А-ЯЁA-Z]{2,8}\))?)\s+[—–]\s+(.{8,})$", s)
+    if tm and s.startswith("Термин:"):
+        is_terms_section = True
     if tm and not is_terms_section and GENUS_RE.match(tm.group(2)) and not re.search(r"\d", tm.group(1)):
         is_terms_section = True   # «Основная гидросистема — совокупность …» — определение вне раздела терминов
     if not tm and is_terms_section:
@@ -769,9 +771,13 @@ def extract_fragment(doc: Document, fr: Fragment, registry: dict) -> list[Claim]
     om = re.search(r"(?i)термин\s+[«\"]([^«»\"]{3,60})[»\"][^.]{0,60}?\s(?:означает|обозначает|понимается\s+как)\s+(.{8,})$", s)
     if om and not pm:
         pm = om
+    if not tm and not pm and is_terms_section:
+        # Определение в повествовательной форме, с буквальными координатами.
+        pm = re.match(r"(?i)^(?:в\s+настоящем\s+(?:отчёте|отчете|документе)\s+)?"
+                      r"(.{3,70}?)\s+((?:отсчитывается|означает|представляет\s+собой|определяется\s+как)\s+.{8,})$", s)
     if (tm and is_terms_section) or pm:
         term, definition = (tm.group(1), tm.group(2)) if (tm and is_terms_section) else (pm.group(1), pm.group(2))
-        key = nlp.content_lemmas(term)
+        key = nlp.content_lemmas(re.sub(r"\s*\([А-ЯЁA-Z]{2,8}\)", "", term))
         out.append(Claim(claim_id="", kind="term", attribute="определение термина", attribute_surface=term,
                          entity=term, name=f"Термин «{term.strip()}»", key_attr="термин", key_entity=key,
                          definition=definition.strip().rstrip("."), value_raw=definition.strip(),

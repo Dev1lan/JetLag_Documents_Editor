@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from app.pipeline import list_corpus, run_pipeline  # noqa: E402
+from scripts.benchmark_precision_recall import code_revision  # noqa: E402
 
 TYPE_OK = {
     "numeric": {"numeric", "unit"}, "unit": {"unit", "numeric"}, "date": {"date_term"},
@@ -210,10 +211,13 @@ def main() -> int:
     a = ap.parse_args()
     sets = sorted((p for p in Path(a.root).iterdir() if (p / "answer_key.json").exists()),
                   key=lambda p: int(re.sub(r"\D", "", p.name) or 0))
-    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    commit = code_revision()
     results = [evaluate_set(s, a.backend, a.date) for s in sets]
     if a.json:
-        Path(a.json).write_text(json.dumps({"commit": commit, "backend": a.backend, "date": a.date, "sets": results},
+        role = ("regression on inspected development sets; not independent" if Path(a.root).resolve() == ROOT / "data/heldout"
+                else "supplied data; independence not established")
+        Path(a.json).write_text(json.dumps({"commit": commit, "backend": a.backend, "date": a.date,
+                                           "evaluation_role": role, "sets": results},
                                            ensure_ascii=False, indent=1), "utf-8")
     print(f"commit {commit}  backend {a.backend}  date {a.date}")
     print(f"{'set':6} {'P':>5} {'R':>5} {'found':>6} {'pred':>5} {'winner':>7} {'rule':>6} {'type':>6} {'traps':>6} {'scope':>6} {'llm':>4}")

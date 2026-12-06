@@ -6,11 +6,9 @@
 
 ## Запуск
 
-Нужны Git и [uv](https://docs.astral.sh/uv/). Проект использует Python 3.12. Для первого запуска выполните в PowerShell следующий блок. Если проект уже скачан, откройте его корень и начните с `uv sync --locked`.
+Нужны [uv](https://docs.astral.sh/uv/) и Python 3.12. Откройте корень полученной сборки и выполните команды ниже. Сборка из ZIP работает без Git.
 
 ```powershell
-git clone --branch develop-2 https://github.com/Dev1lan/JetLag_Documents_Editor.git
-cd JetLag_Documents_Editor
 uv sync --locked
 uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
@@ -36,6 +34,8 @@ uv run --locked python scripts/eval_heldout.py --backend rules
 
 ## Документация
 
+- [Актуальный комплект сдачи, проверки и ограничения](docs/submission.md)
+- [Архитектура текущей сборки](docs/architecture.md)
 - [Описание кейса и требования](docs/case.md)
 - [Продукт, пример и формат предложений](docs/product.md)
 - [Полный сценарий от загрузки до отчёта](docs/flow.md)
@@ -43,6 +43,16 @@ uv run --locked python scripts/eval_heldout.py --backend rules
 - [План реализации и приёмка](ROADMAP.md)
 - [Задачи для следующей итерации](docs/next-steps.md)
 - [Происхождение кода и лицензии](THIRD_PARTY.md)
+
+Проверка пяти загруженных TXT без операторского эталона и внешней модели:
+
+```sh
+uv run --locked python scripts/submission_smoke.py
+```
+
+Она использует временную БД, проверяет буквальные цитаты и выгрузки JSON/HTML/DOCX.
+Файлы упражнения и отчёт сохраняются в `workspace/submission-smoke/`.
+Текущая сессия пользователя не заменяется. Это синтетическая репетиция, не независимая оценка качества.
 
 
 ## Анализ по показателям

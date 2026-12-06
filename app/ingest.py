@@ -336,6 +336,7 @@ CODE_RE = re.compile(r"(?<![\wА-Яа-яЁё])((?:[А-ЯЁA-Z]{2,}(?:[-–][А-�
 CODE_STOP = {"ГЛАВА", "РАЗДЕЛ", "ЧАСТЬ", "ТАБЛИЦА", "ПРИЛОЖЕНИЕ", "СТАТЬЯ", "ПУНКТ", "РЕДАКЦИЯ", "ИЗМЕНЕНИЕ", "ИЗДАНИЕ",
              "ФОРМА", "ЛИСТ", "ТОМ", "КНИГА", "ВЫПУСК"}
 CODE_PREFIXES = {"ГОСТ", "ОСТ", "СТО", "ТУ", "РД", "АП", "ФАП", "НЛГ", "ОТР", "ДЛГ"}
+DOCUMENT_PREFIXES = CODE_PREFIXES | {"РТО", "СТП", "РПО", "ИН", "НТО", "ПИ", "РИ", "РЭ", "ТЗ"}
 OWN_REV_HEAD_RE = re.compile(r"(?i)(?<![А-Яа-яЁё])(?:редакци[яи]|ред\.)\s*(?:№\s*)?(\d+)(?!\d)")
 SUPERSEDES_HEAD_RE = re.compile(r"(?i)(?<![А-Яа-яЁё])(?:введ[её]н\w*\s+|вводится\s+)?взамен\s+(?P<what>[^;\n]+?)\s*(?:[.;]\s|[.;]?$|\n)")
 
@@ -360,6 +361,19 @@ def split_edition(code: str) -> tuple[str, str]:
     return code, ""
 
 
+def _own_code_in(text: str) -> str:
+    """Не принимать обозначение оборудования в названии за код документа."""
+    code = _code_in(text)
+    if not code:
+        return ""
+    prefix = re.match(r"[А-ЯЁA-Z]+", code).group(0)
+    before = text[:text.find(code)]
+    if prefix in DOCUMENT_PREFIXES or re.search(
+            r"(?:регламент|инструкция|программа|руководство|отч[её]т|обозначение|шифр|документ)\s*(?:№\s*)?$", before, re.I):
+        return code
+    return ""
+
+
 def infer_identity(doc: Document, body_lines: list[str]) -> None:
     """Обозначение, редакция и «взамен» — из названия и начала текста, если в шапке их нет.
 
@@ -375,10 +389,24 @@ def infer_identity(doc: Document, body_lines: list[str]) -> None:
         if len(head) >= 12:
             break
     head_text = "\n".join(head)
+    if not doc.version_date:
+        # Собственная дата редакции из титула. Дата заменяемого документа
+        # и произвольные даты в требованиях не являются датой этой редакции.
+        date_token = r"(?:\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})"
+        for line in head:
+            match = re.search(r"(?:редакци[яи]|ред\.)\s*(?:№?\s*\d+\s*)?(?:от|:)\s*(" + date_token + r")", line, re.I)
+            if match and not re.search(r"взамен|замен", line[:match.start()], re.I):
+                candidate = _norm_date(match.group(1))
+                try:
+                    date.fromisoformat(candidate)
+                except ValueError:
+                    continue
+                doc.version_date = candidate
+                break
     if not doc.doc_code:
         if re.search(r"№\s*[0-9A-Za-zА-Яа-яЁё][0-9A-Za-zА-Яа-яЁё\-–/.]*\d", doc.title or ""):
             return   # «ДЛГ № 2020-FATA-01020A-03 от …» — номер берёт реестр связей (links.doc_code_of)
-        code = _code_in(doc.title) or _code_in(head_text)
+        code = _own_code_in(doc.title) or _own_code_in(head_text)
         if code:
             base, year = split_edition(code)
             doc.doc_code = base

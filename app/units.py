@@ -258,13 +258,16 @@ def fmt(value: float) -> str:
         return "—"
     if abs(value - round(value)) < 1e-9:
         return f"{int(round(value)):d}"
-    if abs(value) >= 100:
-        return f"{value:.1f}".replace(".", ",")
-    return f"{value:.3g}".replace(".", ",")
+    # Малое расхождение должно оставаться видимым и в объяснении находки.
+    return f"{value:.12g}".replace(".", ",")
 
 
-def same_value(a: float, b: float, rel_tol: float = 0.01, abs_tol: float = 1e-9) -> bool:
-    """Значения совпадают с учётом погрешности округления после пересчёта единиц (1 %)."""
+def same_value(a: float, b: float, rel_tol: float = 1e-9, abs_tol: float = 1e-9) -> bool:
+    """Численное равенство после пересчёта, без выдуманного технического допуска.
+
+    Технические допуски задаются границами самого требования. Округлённые
+    эквиваленты без указанной точности не считаются точными автоматически.
+    """
     if a is None or b is None:
         return False
     return abs(a - b) <= max(abs_tol, rel_tol * max(abs(a), abs(b)))

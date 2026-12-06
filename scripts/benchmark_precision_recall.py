@@ -22,6 +22,15 @@ ANALYSIS_DATE = "2026-12-05"
 D = Decimal
 
 
+def code_revision() -> str:
+    """Архив без .git тоже является допустимым способом запуска."""
+    try:
+        return subprocess.check_output(["git", "describe", "--always", "--dirty"], cwd=ROOT,
+                                       stderr=subprocess.DEVNULL, text=True).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "source-archive"
+
+
 @dataclass(frozen=True)
 class Indicator:
     title: str
@@ -317,7 +326,7 @@ def run(out):
         "expert_tp", "fn_missing_numeric_claim", "controls_with_both_sides_extracted", "expected_conflicts", "expected_controls",
     )}
     summary = {
-        "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+        "commit": code_revision(),
         "backend": "rules", "analysis_date": ANALYSIS_DATE, "number_of_runs": len(results),
         **totals, **metrics(totals["tp"], totals["fp"], totals["fn"]),
         "analysis_s": round(sum(row["analysis_s"] for row in results), 2),
